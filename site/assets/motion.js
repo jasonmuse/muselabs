@@ -36,7 +36,7 @@
         { rootMargin: "0px 0px -8% 0px" }
       );
       const fold = innerHeight * 0.92;
-      for (const el of document.querySelectorAll("main .section > h2, .steps li, .card, .phone > *, .plan, .faq details")) {
+      for (const el of document.querySelectorAll("main .section > h2, .steps li, .card, .phone > *, .plan, .faq details, .proj-shot, .proj-info")) {
         if (el.getBoundingClientRect().top < fold) continue;
         el.style.setProperty("--i", [...el.parentElement.children].indexOf(el) % 3);
         el.classList.add("reveal");
