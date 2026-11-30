@@ -176,6 +176,38 @@
   let prefs = { weights: {} }; let prefsDirty = false; let prefsTimer = null;
   let filter = 'all';
   try { filter = localStorage.getItem('musefeed.filter') || 'all'; } catch { /* fine */ }
+  // The Stream and the inbox (Moo, Nov 29). Topics match the API's (feed-api/stream.js) and the World tags, so a 👍 or
+  // 👎 on "world-games" means more or fewer games in the Stream too.
+  const TOPICS = {
+    games: { label: 'Games', emoji: '🎮', color: 'var(--violet)' },
+    anime: { label: 'Anime', emoji: '🍥', color: 'var(--pink)' },
+    movies: { label: 'Movies & TV', emoji: '🎬', color: 'var(--amber)' },
+    boston: { label: 'Boston', emoji: '🦞', color: 'var(--coral)' },
+    dev: { label: 'Apple & dev', emoji: '🍎', color: 'var(--sky)' },
+    ai: { label: 'AI', emoji: '🤖', color: 'var(--aqua)' },
+    music: { label: 'Music making', emoji: '🎛️', color: 'var(--orchid)' },
+  };
+  const TOPIC_KEYS = Object.keys(TOPICS);
+  const store = {
+    get: (k, d = null) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } },
+  };
+  let tab = store.get('musefeed.tab') === 'stream' ? 'stream' : 'feed';
+  let topic = store.get('musefeed.topic', 'all');
+  if (topic !== 'all' && topic !== 'saved' && !Object.hasOwn(TOPICS, topic)) topic = 'all';
+  const stream = new Map(); // story id → story, from every topic
+  const streamTag = {}; // topic → the API's stamp for the stories this page has
+  let streamAt = 0; let streamLoading = null;
+  let savedList = []; const savedPending = new Map(); // story id → true (being saved) or false (being unsaved)
+  let interests = []; let interestRe = null;
+  let streamOpened = Number(store.get('musefeed.streamOpened', '0')) || 0;
+  let streamSeen = new Set();
+  try { streamSeen = new Set(JSON.parse(store.get('musefeed.streamSeen', '[]'))); } catch { streamSeen = new Set(); }
+  // What came back since he last opened the inbox lights its badge. The first time on a device, that starts now.
+  let inboxSeen = Number(store.get('musefeed.inboxSeen', '0')) || 0;
+  if (!inboxSeen) { inboxSeen = Date.now(); store.set('musefeed.inboxSeen', String(inboxSeen)); }
+  // When the page last heard from its API, whether it's asking right now, and how many new things the last answer brought.
+  let syncedAt = 0; let syncing = false; let newSince = { n: 0, at: 0 }; let lastNew = 0;
   let seenBefore = null; const newIds = new Set();
   try { const raw = localStorage.getItem('musefeed.seen'); if (raw) seenBefore = new Set(JSON.parse(raw)); } catch { seenBefore = null; }
   // Shelf titles open in Muse Shelf: the app on an iPhone or iPad, the web app anywhere else.
@@ -207,7 +239,7 @@
   // While there are words in a box the page doesn't freeze for a morph, so typing never lags.
   const typing = () => { const a = document.activeElement; return !!a && a.tagName === 'TEXTAREA' && a.value.trim() !== ''; };
   function smooth(fn, sending = false) {
-    if (!canMorph || document.hidden || (!sending && typing()) || !$('#sheet').hidden || !$('#ask').hidden || !$('#lightbox').hidden) { fn(); return; }
+    if (!canMorph || document.hidden || (!sending && typing()) || !$('#sheet').hidden || !$('#ask').hidden || !$('#lightbox').hidden || !$('#inbox').hidden) { fn(); return; }
     let vt;
     try { vt = document.startViewTransition(fn); } catch { fn(); return; }
     morphing = vt;
@@ -324,7 +356,7 @@
     $('#who').textContent = login ? `Signed in as @${login}` : 'Signed in';
     screen('app');
     if (!items.size) skeleton();
-    load(true);
+    load(true).then(() => loadStream());
   }
 
   // Opens full: the last feed right away (or shimmering placeholders the first time), then one call that both
@@ -341,10 +373,13 @@
       const quiet = document.documentElement.classList.contains('quiet');
       $('#app').classList.add('first'); setTimeout(() => $('#app').classList.remove('first'), 1200);
       greet(quiet);
+      restoreStream(); // the Stream and Live now open full too, from the last time
       if (cached) {
+        // It opens live: the last feed at once, and the line up top says it's checking (Moo, Nov 29: "an instant
+        // update and refresh everytime I come back here").
         signedIn = true; login = str(cached.user && cached.user.login);
         $('#who').textContent = login ? `Signed in as @${login}` : 'Signed in';
-        statusNote = quiet ? '' : 'Updating'; live = quiet;
+        statusNote = ''; live = true; syncing = !quiet;
         const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
         if (!quiet && nav && nav.type === 'navigate') upTo = FIRST; // a fresh open starts at the top: see upTo
         screen('app', true); apply(cached, true);
@@ -352,20 +387,22 @@
         statusNote = 'Opening your feed';
         screen('app', true); skeleton();
       }
+      setTab(tab, { instant: true, opening: true }); // the tab he was on last
     }
     const r = await api('feed', { headers: cached && saved.etag ? { 'if-none-match': saved.etag } : {} });
     if (r.status === 304 && cached) { // the saved feed is still the latest: nothing to draw again
-      statusNote = ''; etag = saved.etag; live = true; everLoaded = true; banner('');
-      saveCache(cached); setStatus(); schedule();
+      statusNote = ''; etag = saved.etag; live = true; everLoaded = true; banner(''); syncedAt = now(); syncing = false;
+      saveCache(cached); setStatus(); schedule(); loadStream();
       return;
     }
     if (r.status === 200 && r.data) {
       signedIn = true; statusNote = ''; login = str(r.data.user && r.data.user.login) || login;
       $('#who').textContent = login ? `Signed in as @${login}` : 'Signed in';
-      etag = r.etag; live = true; everLoaded = true; banner('');
-      apply(r.data); saveCache(r.data); setStatus(); schedule();
+      etag = r.etag; live = true; everLoaded = true; banner(''); syncedAt = now(); syncing = false;
+      apply(r.data); saveCache(r.data); setStatus(); schedule(); loadStream();
       return;
     }
+    syncing = false;
     if (r.status === 401) return showGate();
     if (r.status === 503 && r.data && r.data.error === 'setup') return showSetup(r.data.missing);
     if (cached) {
@@ -389,7 +426,6 @@
     $('#gist').hidden = false; $('#gist-k').textContent = 'What matters right now';
     $('#gist-text').replaceChildren(el('span', { class: 'sk sk-line' }), el('span', { class: 'sk sk-line short' }));
     $('#gist-talk').replaceChildren();
-    $('#convo').hidden = true;
     $('#river').replaceChildren(...[0, 1, 2, 3].map((i) => el('li', { class: 'm node skel', 'aria-hidden': 'true', style: `--i:${i}` },
       el('div', { class: 'sk sk-tag' }), el('div', { class: 'sk sk-title' }), el('div', { class: 'sk sk-line' }), el('div', { class: 'sk sk-line short' }))));
   }
@@ -434,32 +470,58 @@
     await flushPrefs();
     await api('auth/out', { method: 'POST', body: {} });
     items.clear(); replies = []; mine.clear(); etag = null; dropCache();
+    stream.clear(); savedList = []; try { localStorage.removeItem('musefeed.stream'); } catch { /* fine */ }
     showGate('Signed out. This device won’t open your feed until you sign in again.');
   });
 
   // ---------- loading ----------
+  // Every minute while it's open (every 10 seconds while Muse OS owes an answer), every time he comes back to it,
+  // when he pulls down, and when he taps the live line: the saved feed is read again, and the Stream every couple of
+  // minutes. None of it wakes Muse OS, so none of it costs any usage; only Fresh feed does.
   function schedule() {
     clearTimeout(timer);
     if (!signedIn || document.hidden) return;
     const waiting = replies.some((r) => r.state !== 'done' && r.atMs > now() - 45 * 60e3);
-    timer = setTimeout(() => load(), waiting ? 10000 : 60000);
+    timer = setTimeout(() => { load(); if (now() - streamAt > 110e3) loadStream(); }, waiting ? 10000 : 60000);
+  }
+  // Coming back: at once, every time (and from the browser's back-forward memory, and to a window that's in front again).
+  let backAt = 0;
+  function cameBack() {
+    if (!signedIn || document.hidden || now() - backAt < 1500) return;
+    backAt = now();
+    syncNow();
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { clearTimeout(timer); flushPrefs(true); } else if (signedIn) load();
+    if (document.hidden) { clearTimeout(timer); flushPrefs(true); } else cameBack();
   });
+  addEventListener('pageshow', (e) => { if (e.persisted) cameBack(); });
+  addEventListener('focus', () => { if (now() - syncedAt > 30e3) cameBack(); });
+
+  // Both at once: the saved feed and the Stream. Says how many new things they brought.
+  async function syncNow(force = false) {
+    if (!signedIn) return 0;
+    syncing = true; setStatus();
+    const [a, b] = await Promise.all([load(force), loadStream(force)]);
+    syncing = false; setStatus();
+    return (a || 0) + (b || 0);
+  }
 
   async function load(force) {
-    if (loading || !signedIn) return;
-    loading = true;
-    const r = await api('feed', { headers: !force && etag ? { 'if-none-match': etag } : {} });
-    loading = false;
-    if (r.status === 304) { live = true; banner(''); }
-    else if (r.status === 200 && r.data) { etag = r.etag; live = true; everLoaded = true; banner(''); apply(r.data); saveCache(r.data); }
-    else if (r.status === 401) { return showGate('Your sign-in ran out. Sign in again.'); }
-    else if (r.status === 503 && r.data && r.data.error === 'setup') { return showSetup(r.data.missing); }
-    else if (r.status === 503 && r.data && r.data.error === 'vault_key') { live = false; banner(VAULT_KEY_NOTE); }
-    else { live = false; banner(r.offline ? 'Offline. The feed comes back by itself.' : 'The feed didn’t load. It tries again by itself.'); }
-    statusNote = ''; setStatus(); schedule();
+    if (!signedIn) return 0;
+    if (loading) return loading;
+    loading = (async () => {
+      const r = await api('feed', { headers: !force && etag ? { 'if-none-match': etag } : {} });
+      let n = 0;
+      if (r.status === 304) { live = true; banner(''); syncedAt = now(); }
+      else if (r.status === 200 && r.data) { etag = r.etag; live = true; everLoaded = true; banner(''); syncedAt = now(); apply(r.data); saveCache(r.data); n = lastNew; }
+      else if (r.status === 401) { showGate('Your sign-in ran out. Sign in again.'); return 0; }
+      else if (r.status === 503 && r.data && r.data.error === 'setup') { showSetup(r.data.missing); return 0; }
+      else if (r.status === 503 && r.data && r.data.error === 'vault_key') { live = false; banner(VAULT_KEY_NOTE); }
+      else { live = false; banner(r.offline ? 'Offline. The feed comes back by itself.' : 'The feed didn’t load. It tries again by itself.'); }
+      statusNote = ''; setStatus(); schedule();
+      return n;
+    })();
+    try { return await loading; } finally { loading = false; }
   }
   function banner(text) { if (text) $('#banner').textContent = text; reveal($('#banner-wrap'), !!text); }
   const VAULT_KEY_NOTE = 'Muse Feed can’t open your vault right now: GitHub refused its key (it may have run out). Tell Muse OS in your Inbox.';
@@ -474,10 +536,11 @@
   const replySig = (r) => [r.id, r.item, r.about, r.text, r.pictures, r.atMs, r.state, r.note, r.notePictures, r.answeredAt, r.pinged === false];
   const signature = () => JSON.stringify([[...items.values()], shelfNow, events, matters, updatedAt, filter, [...newIds], live || items.size > 0,
     Object.entries(orderBy).filter(([, v]) => v).sort(), Object.entries(prefs.weights).filter(([, v]) => v).map(([k, v]) => [k, Math.sign(v), v <= -3]).sort(),
-    replies.map(replySig)]);
+    replies.map(replySig), livePicks().map((s) => [s.id, s.title, s.forYou])]);
 
   function apply(data, instant) {
     const f = data.feed && typeof data.feed === 'object' ? data.feed : {};
+    const had = new Set(items.keys()); const first = !had.size;
     items.clear();
     for (const it of arr(f.items)) {
       if (!it || !it.title) continue;
@@ -507,6 +570,11 @@
     const fromVault = arr(data.replies).map((r) => ({ ...r, atMs: Date.parse(r.at) || 0 }));
     for (const r of fromVault) mine.delete(r.id);
     replies = [...fromVault, ...mine.values()];
+    // What he saved from the Stream (on any device), and the words Muse OS marks as his there.
+    if (Array.isArray(data.saved)) savedList = data.saved.map(storyOf).filter(Boolean);
+    setInterests(data.stream && Array.isArray(data.stream.interests) ? data.stream.interests : interests);
+    lastNew = first ? 0 : [...items.keys()].filter((id) => !had.has(id)).length;
+    if (lastNew) newSince = { n: lastNew, at: now() };
     if (seenBefore === null) seenBefore = new Set(items.keys()); // the very first visit: nothing is "new" yet
     for (const id of items.keys()) if (!seenBefore.has(id)) newIds.add(id);
     try { localStorage.setItem('musefeed.seen', JSON.stringify([...new Set([...seenBefore, ...items.keys()])].slice(-800))); } catch { /* fine */ }
@@ -516,42 +584,47 @@
     feedStamp = stamp;
     if (instant) paint();
     else if (signature() === painted) setStatus(); // the same page: only the status line may have changed
+    else if (tab === 'stream') paint(); // the Feed is out of sight: drawn without a morph, so no tap waits on one
     else smoothPaint();
   }
 
   // ---------- the live label ----------
-  // "Live" only while the feed is under an hour old; after that it says plainly when the feed is from, with a
-  // Fresh feed nudge (Moo, Nov 25: "its also still saying its live when its 630pm and it says 204pm rn on the feed").
-  let statusNote = ''; let statusFlip = null; let wordTimer = null;
+  // Live whenever the page is in touch with its API, which is every time he comes back, every minute while it's
+  // open, and whenever he pulls down: it never says "from 1:12pm · 4h ago" any more (Moo, Nov 29: "I hate seeing it
+  // say 3h ago like what, it's an rss feed it should be always live and flowing"). It says when it last checked and
+  // what that brought. When Muse OS last freshened the picks shows up in "What matters right now", and Fresh feed
+  // is the one button that asks Muse OS for a new set.
+  let statusNote = ''; let wordTimer = null;
   const refreshing = () => replies.some((r) => r.item === 'refresh' && r.state !== 'done' && r.atMs > now() - 15 * 60e3 && r.atMs > updatedAt);
+  const inApp = () => signedIn && !$('#app').hidden;
   function setStatus() {
     if (morphing) { const vt = morphing; vt.finished.then(() => setStatus(), () => setStatus()); return; } // after the cards land
-    const age = updatedAt ? now() - updatedAt : null;
-    const fresh = age != null && age < HOUR;
     let mode = 'off'; let label = statusNote;
     if (!label) {
       if (!signedIn) label = 'Waking up';
-      else if (!live) label = updatedAt ? `Reconnecting · from ${when(updatedAt)}` : everLoaded ? 'Reconnecting' : 'Opening your feed';
-      else if (!updatedAt || fresh) { mode = 'live'; label = updatedAt ? `Live · fresh from ${when(updatedAt)}` : 'Live'; }
-      else { mode = 'stale'; label = sameDay(updatedAt, now()) ? `from ${clock(updatedAt)} · ${ago(updatedAt)}` : `from ${when(updatedAt)}`; }
+      else if (!live) label = navigator.onLine === false ? 'Offline · your last feed' : everLoaded ? 'Reconnecting…' : 'Opening your feed';
+      else {
+        mode = 'live';
+        const brought = newSince.n && now() - newSince.at < 90e3;
+        label = syncing ? 'Live · checking…' : refreshing() ? 'Live · fresh one coming' : brought ? `Live · ${newSince.n} new` : !syncedAt || now() - syncedAt < 60e3 ? 'Live · just now' : `Live · ${ago(syncedAt)}`;
+      }
     }
     $('#statusline').dataset.mode = mode;
     $('#pulse').classList.toggle('off', mode !== 'live');
     morphText($('#status'), label);
     const btn = $('#refresh'); const coming = signedIn && refreshing();
-    if (signedIn && !$('#app').hidden) showSoftly(btn); else hideSoftly(btn); // it leaves with a small exit too
-    const nudging = mode === 'stale' || coming; const word = coming ? 'On its way…' : 'Fresh feed';
-    btn.classList.toggle('nudge', nudging);
+    for (const n of [btn, $('#inbox-btn')]) { if (inApp()) showSoftly(n); else hideSoftly(n); } // they leave with a small exit too
+    if (inApp()) { if ($('#tabs').hidden) showSoftly($('#tabs')); } else hideSoftly($('#tabs'));
     btn.classList.toggle('coming', coming);
     btn.disabled = coming;
     btn.setAttribute('aria-label', coming ? 'A fresh feed is on its way' : 'Fresh feed');
-    // While the nudge folds back into the ↻ its words stay put; they change once it's out of sight.
+    // While "On its way…" folds back into the sparkle its words stay put; they change once they're out of sight.
     clearTimeout(wordTimer);
-    if (nudging) morphText($('#refresh-t'), word);
-    else wordTimer = setTimeout(() => morphText($('#refresh-t'), word, true), 460);
-    clearTimeout(statusFlip);
-    if (fresh && signedIn) statusFlip = setTimeout(setStatus, HOUR - age + 1000);
+    if (coming) morphText($('#refresh-t'), 'On its way…');
+    else wordTimer = setTimeout(() => morphText($('#refresh-t'), 'Fresh feed', true), 460);
+    paintBadge();
   }
+  $('#statusline').addEventListener('click', () => { if (signedIn) syncNow(); }); // a tap checks again, at once (no Muse OS)
 
   // ---------- render ----------
   const FILTERS = [['all', 'Everything'], ['apps', 'Muse apps'], ['shelf', 'My shelf'], ['world', 'World'], ['day', 'My day'], ['agents', 'Agents'], ['mail', 'Mail']];
@@ -657,7 +730,7 @@
   const waitWords = (r) => (r.state === 'working' ? 'Muse OS is on it…'
     : r.state === 'done' ? 'Done.'
       : r.pinged === false ? `Saved. Muse OS sees it at the next check (${nextCheck()}).`
-        : `Sent to Muse OS ${ago(r.atMs)} · the answer shows up here`);
+        : `Sent to Muse OS ${ago(r.atMs)} · the answer is on its way`);
   function answerNode(r) {
     if (r.state === 'done' && (r.note || arr(r.notePictures).length)) {
       const t = answeredMs(r);
@@ -703,35 +776,6 @@
   const aboutBase = (r) => str(r.about).replace(/ · follow-up to:[\s\S]*$/, '');
   const aboutLabel = (r) => (r.item === 'feed' ? 'To Muse OS' : r.item === 'refresh' ? 'Fresh feed' : aboutBase(r).replace(/^\[[^\]]*\]\s*/, ''));
   const talkTarget = (r) => ({ id: r.item, title: aboutLabel(r), about: aboutBase(r) });
-  // Under the Say something box: the latest exchange while it's going, and everything older behind one 💬 chip.
-  function paintConvo() {
-    const list = replies.filter((r) => r.item !== 'gist' && !items.has(r.item)).sort(byTime);
-    const talk = list.filter((r) => r.item !== 'refresh');
-    const last = talk[talk.length - 1];
-    const open = last && current(last) ? last : null;
-    const groups = new Map();
-    for (const r of list) {
-      if (r === open) continue;
-      if (!groups.has(r.item)) groups.set(r.item, []);
-      groups.get(r.item).push(r);
-    }
-    const past = [...groups.values()].sort((a, b) => lastActive(b[b.length - 1]) - lastActive(a[a.length - 1])).slice(0, 8);
-    const count = past.reduce((n, rs) => n + rs.length, 0);
-    const box = $('#convo');
-    box.hidden = !open && !count;
-    // One row holds ↩ reply and the 💬 chip; the older talk opens underneath it.
-    const [chip, pastBody] = count ? fold('convo', `💬 ${count} ${open ? 'earlier' : 'with Muse OS'}`, el('div', { class: 'convo-list' },
-      past.map((rs) => el('section', { class: 'convo-group' },
-        el('div', { class: 'about', text: `${aboutLabel(rs[0])} · ${ago(lastActive(rs[rs.length - 1]))}` }),
-        el('ul', { class: 'talk' }, rs.flatMap(exchange)),
-        replyBtn(talkTarget(rs[rs.length - 1]), rs[rs.length - 1])))), 'chip-fold') : [null, null];
-    box.replaceChildren(...[ // (replaceChildren would print a null as the word "null")
-      open ? el('div', { class: 'convo-open' },
-        open.item !== 'feed' ? el('div', { class: 'about', text: `About: ${aboutLabel(open)}` }) : null,
-        el('ul', { class: 'talk' }, exchange(open))) : null,
-      open || chip ? el('div', { class: 'convo-row' }, open ? replyBtn(talkTarget(open), open) : null, chip) : null,
-      pastBody].filter(Boolean));
-  }
   const gistTarget = () => ({ id: 'gist', title: `What matters right now: ${matters}`, tag: 'The gist' });
   function paintGist() {
     // Read it to me sits in this panel's head, so the panel stays up whenever there's something to read,
@@ -874,7 +918,10 @@
       return c;
     };
     // Each strip sits after that many cards: the matching view puts its own strip first.
-    const spots = filter === 'day' ? [[0, nextStrip()], [3, shelfStrip()]] : filter === 'shelf' ? [[0, shelfStrip()], [3, nextStrip()]] : [[2, nextStrip()], [5, shelfStrip()]];
+    // Live now (the freshest headlines from the Stream) leads Everything and World, so the feed is never just the
+    // last check's (Moo, Nov 29: "it should be always live and flowing").
+    const spots = filter === 'day' ? [[0, nextStrip()], [3, shelfStrip()]] : filter === 'shelf' ? [[0, shelfStrip()], [3, nextStrip()]]
+      : filter === 'world' ? [[0, liveStrip()]] : filter === 'all' ? [[0, liveStrip()], [2, nextStrip()], [5, shelfStrip()]] : [[2, nextStrip()], [5, shelfStrip()]];
     const waiting = spots.filter(([, c]) => c);
     const out = [];
     const place = (n) => { while (waiting.length && waiting[0][0] <= n) out.push(waiting.shift()[1]); };
@@ -926,9 +973,11 @@
   function paint() {
     painted = signature();
     paintFilters();
-    paintConvo();
     paintGist();
     paintRiver();
+    paintPeek(); paintBadge();
+    if (!$('#inbox').hidden) { paintInbox(); seeSoon(); }
+    paintTopics(); if (tab === 'stream') streamSync();
     const mutedKinds = Object.keys(prefs.weights).filter(muted);
     $('#muted').hidden = !mutedKinds.length;
     $('#muted').replaceChildren(...(mutedKinds.length ? ['Hidden for you:', ...mutedKinds.map((k) => el('button', {
@@ -940,7 +989,7 @@
   }
   setInterval(() => {
     for (const s of document.querySelectorAll('[data-t]')) s.textContent = ago(+s.dataset.t);
-    if (signedIn) setStatus();
+    if (signedIn) { setStatus(); paintPeek(); }
   }, 30000);
 
   // ---------- 👍 / 👎 ----------
@@ -1096,7 +1145,7 @@
       // The words fade out of the box as they land underneath it, and the box eases back to one line.
       smooth(() => { sayText.value = ''; sayPics.clear(); growSay(canMorph && !document.hidden); syncSay(); paint(); }, true);
       schedule();
-      toast(r.data.pinged ? 'Sent. Muse OS answers right here.' : `Saved. Muse OS sees it at the next check (${nextCheck()}).`);
+      toast(r.data.pinged ? 'Sent. The answer lands in your inbox.' : `Saved. Muse OS sees it at the next check (${nextCheck()}).`);
       return;
     }
     syncSay();
@@ -1130,7 +1179,7 @@
       if (e.key === 'ArrowRight') stepLightbox(1);
       return;
     }
-    if ($('#sheet').hidden) return;
+    if ($('#sheet').hidden) { if (!$('#inbox').hidden && e.key === 'Escape') closeInbox(); return; }
     if (e.key === 'Escape') closeSheet();
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('#sheet-send').click();
   });
@@ -1148,7 +1197,8 @@
     const r = await api('send', { method: 'POST', body });
     if (r.status === 200 && r.data && r.data.reply) {
       remember(r.data.reply); closeSheet(smoothPaint); schedule(); // the sheet sinks away, then your words glide onto the card
-      toast(r.data.pinged ? 'Sent. Muse OS answers right on that card.' : `Saved. Muse OS sees it at the next check (${nextCheck()}).`);
+      const onCard = it.id !== 'feed' && it.id !== 'gist';
+      toast(!r.data.pinged ? `Saved. Muse OS sees it at the next check (${nextCheck()}).` : onCard ? 'Sent. Muse OS answers on that card, and in your inbox.' : 'Sent. The answer lands in your inbox.');
       return;
     }
     const msg = sendError(r);
@@ -1264,6 +1314,498 @@
     installEvent = null; $('#install').hidden = true;
   });
 
+  // ---------- the inbox ----------
+  // Moo, Nov 29: "Opening the feed into this huge block of text wasn't cool, maybe make an inbox button on the header
+  // or somewhere so I can read it and it can show there's a notification w a lil badge so I know I got something
+  // back". Everything he sent and every answer lives behind 📥 in the header; the feed opens straight on the feed.
+  // Under the Say box there's one line at most: the send that's on its way, or the answer that just came back.
+  const answered = (r) => r.state === 'done' && !!(r.note || arr(r.notePictures).length);
+  const unseen = () => replies.filter((r) => answered(r) && answeredMs(r) > inboxSeen);
+  const waitingNow = () => replies.filter((r) => r.state !== 'done' && now() - r.atMs < 3 * 864e5);
+  function paintBadge() {
+    const n = unseen().length; const waiting = waitingNow().length > 0;
+    for (const sel of ['#inbox-badge', '#mini-badge']) {
+      const b = $(sel); const was = Number(b.dataset.n) || 0;
+      b.dataset.n = String(n);
+      if (!n) { if (!b.hidden) hideSoftly(b); continue; }
+      b.textContent = n > 9 ? '9+' : String(n);
+      if (b.hidden) showSoftly(b);
+      else if (n > was && !reduced) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } // one more: it hops
+    }
+    const label = n ? `Inbox: ${n} new ${n === 1 ? 'answer' : 'answers'}` : waiting ? 'Inbox: Muse OS is on it' : 'Inbox';
+    for (const sel of ['#inbox-btn', '#mini-inbox']) { $(sel).classList.toggle('waiting', waiting && !n); $(sel).setAttribute('aria-label', label); }
+  }
+  function paintPeek() {
+    const back = unseen().sort((a, b) => answeredMs(b) - answeredMs(a))[0];
+    const wait = waitingNow().filter((r) => r.item !== 'refresh').sort(byTime).pop();
+    let icon = ''; let text = '';
+    if (back) { icon = '💬'; text = `Muse OS answered: ${str(back.note).replace(/\s+/g, ' ').trim().slice(0, 160) || 'a picture'}`; }
+    else if (wait) { icon = wait.state === 'working' ? '✳️' : '⏳'; text = waitWords(wait); }
+    if (text) { $('#peek-i').textContent = icon; $('#peek-t').textContent = text; $('#peek').classList.toggle('back', !!back); }
+    reveal($('#peek-wrap'), !!text);
+  }
+  function paintInbox() {
+    const groups = new Map();
+    for (const r of [...replies].sort(byTime)) { if (!groups.has(r.item)) groups.set(r.item, []); groups.get(r.item).push(r); }
+    const list = [...groups.values()].sort((a, b) => lastActive(b[b.length - 1]) - lastActive(a[a.length - 1])).slice(0, 30);
+    const box = $('#inbox-list');
+    if (!list.length) {
+      box.replaceChildren(el('p', { class: 'inbox-empty' }, el('b', { text: 'Nothing here yet' }), 'Say something to Muse OS, or ↩ reply on any card, and the answers land here.'));
+      return;
+    }
+    box.replaceChildren(...list.map((rs) => {
+      const last = rs[rs.length - 1];
+      const fresh = rs.some((r) => answered(r) && answeredMs(r) > inboxSeen);
+      return el('section', { class: `convo-group${fresh ? ' unread' : ''}` },
+        el('div', { class: 'about' }, fresh ? el('span', { class: 'new', text: 'new' }) : null, `${aboutLabel(last)} · ${ago(lastActive(last))}`),
+        threadNode(rs, { key: `inbox:${last.item}`, target: talkTarget(last) }));
+    }));
+  }
+  // Seen once it has been on screen a moment (its "new" marks stay up while the inbox is open).
+  let seenTimer = null;
+  function markSeen() {
+    clearTimeout(seenTimer);
+    const latest = Math.max(inboxSeen, ...replies.filter(answered).map(answeredMs));
+    if (latest > inboxSeen) { inboxSeen = latest; store.set('musefeed.inboxSeen', String(inboxSeen)); }
+    paintBadge(); paintPeek();
+  }
+  const seeSoon = () => { clearTimeout(seenTimer); seenTimer = setTimeout(markSeen, 900); };
+  function openInbox() {
+    if (!$('#inbox').hidden) return;
+    paintInbox();
+    $('#inbox-list').scrollTop = 0;
+    showSoftly($('#inbox')); $('#inbox-close').focus({ preventScroll: true });
+    seeSoon();
+  }
+  function closeInbox() { markSeen(); hideSoftly($('#inbox')); }
+  for (const sel of ['#inbox-btn', '#mini-inbox', '#peek']) $(sel).addEventListener('click', openInbox);
+  $('#inbox-close').addEventListener('click', closeInbox);
+  $('#inbox').addEventListener('click', (e) => { if (e.target === $('#inbox')) closeInbox(); });
+  $('#inbox-new').addEventListener('click', () => openReply({ id: 'feed', title: 'Muse OS' })); // the reply sheet rises over the inbox
+
+  // ---------- Feed and Stream ----------
+  // Two tabs under the header, on a bar that stays put as he scrolls. The Feed keeps its place; the Stream opens at
+  // its newest, at the bottom, like a chat.
+  let feedY = 0;
+  function setTab(next, { instant = false, opening = false } = {}) {
+    if (next === tab && !instant) { // the tab he's on: to its newest
+      if (tab === 'stream') toBottom(); else scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' });
+      return;
+    }
+    const go = () => {
+      if (!opening && tab === 'feed') feedY = scrollY;
+      tab = next; store.set('musefeed.tab', tab);
+      $('#view-feed').hidden = tab !== 'feed'; $('#view-stream').hidden = tab !== 'stream';
+      $('#tabs').dataset.tab = tab;
+      for (const [id, on] of [['#tab-feed', tab === 'feed'], ['#tab-stream', tab === 'stream']]) { $(id).setAttribute('aria-selected', String(on)); $(id).tabIndex = on ? 0 : -1; }
+      if (tab === 'stream') { paintTopics(); openStream(); } else { stopDrip(); if (!opening) scrollTo({ top: feedY, behavior: 'instant' }); }
+      paintNewPill(); paintStreamDot();
+    };
+    if (instant) { go(); return; }
+    const root = document.documentElement;
+    root.dataset.vt = next === 'stream' ? 'left' : 'right'; root.classList.add('vt-tab');
+    smooth(go);
+    const done = () => { delete root.dataset.vt; root.classList.remove('vt-tab'); };
+    if (morphing) morphing.finished.then(done, done); else done();
+  }
+  $('#tab-feed').addEventListener('click', () => setTab('feed'));
+  $('#tab-stream').addEventListener('click', () => setTab('stream'));
+  $('#tabs').addEventListener('keydown', (e) => { // arrow keys move between the two tabs
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault(); setTab(tab === 'feed' ? 'stream' : 'feed'); $(tab === 'feed' ? '#tab-feed' : '#tab-stream').focus();
+  });
+  // Once the header has scrolled away, a small 📥 rides on the tab bar so the inbox is always one tap away.
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([e]) => { const away = !e.isIntersecting; $('#tabs').classList.toggle('away', away); $('#mini-inbox').tabIndex = away ? 0 : -1; }).observe($('#top'));
+  }
+
+  // ---------- the Stream ----------
+  // Moo, Nov 29: "a super flowing tab with lots of stuff like a chat, of just a whoooole bunch of rss feeds with
+  // things you think I might find interesting I can just pick something that catches my eye out of like a running
+  // stream of feed and I can snag one that looks interesting". Real RSS from sites picked for his taste (the API
+  // reads them: feed-api/stream.js), newest at the bottom, new ones flowing in one at a time. A tap opens one,
+  // ☆ saves it (to the vault, so every device and Muse OS see it). Topics he's turned all the way down stay out.
+  const STREAM_KEEP = 'musefeed.stream';
+  const STORY = /^s[0-9a-z]{1,14}$/;
+  const kindOfTopic = (t) => `world-${t}`;
+  const topicOn = (t) => !muted(kindOfTopic(t));
+  const isSaved = (id) => (savedPending.has(id) ? savedPending.get(id) : savedList.some((s) => s.id === id));
+  function storyOf(s) {
+    if (!s || !STORY.test(str(s.id)) || !Object.hasOwn(TOPICS, s.topic) || !safeUrl(s.url) || !str(s.title)) return null;
+    const title = str(s.title).slice(0, 240); const summary = str(s.summary).slice(0, 260);
+    return { id: s.id, src: str(s.src).slice(0, 30), name: str(s.name).slice(0, 60) || 'A site', topic: s.topic, title, summary, url: s.url,
+      time: Number(s.time) || now(), at: Date.parse(s.at) || 0, got: Number(s.got) || 0, forYou: !!interestRe && interestRe.test(`${title} ${summary}`) };
+  }
+  // The words Muse OS marks as his (stream.json in the vault): a story that names one gets "✦ for you".
+  function setInterests(list) {
+    const words = arr(list).map(str).filter((w) => w.length >= 2).slice(0, 80);
+    if (JSON.stringify(words) === JSON.stringify(interests)) return;
+    interests = words;
+    const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try { interestRe = words.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map(esc).join('|')})(?![\\p{L}\\p{N}])`, 'iu') : null; } catch { interestRe = null; }
+    for (const s of stream.values()) s.forYou = !!interestRe && interestRe.test(`${s.title} ${s.summary}`);
+  }
+  function restoreStream() {
+    try {
+      const c = JSON.parse(store.get(STREAM_KEEP, 'null'));
+      if (!c || now() - c.at > 2 * 864e5) return;
+      for (const raw of arr(c.items)) { const s = storyOf(raw); if (s) stream.set(s.id, s); }
+    } catch { /* fine */ }
+  }
+  let keepTimer = null;
+  const keepStream = () => {
+    clearTimeout(keepTimer);
+    keepTimer = setTimeout(() => {
+      const list = [...stream.values()].sort((a, b) => b.time - a.time).slice(0, 200).map(({ forYou, at, ...s }) => s);
+      store.set(STREAM_KEEP, JSON.stringify({ at: now(), items: list }));
+      store.set('musefeed.streamSeen', JSON.stringify([...streamSeen].slice(-2500)));
+    }, 400);
+  };
+  // Every topic at once; each one's new stories join as soon as it answers. Says how many new ones came.
+  async function loadStream(force = false) {
+    if (!signedIn) return 0;
+    if (streamLoading) return streamLoading;
+    streamLoading = (async () => {
+      let added = 0;
+      await Promise.all(TOPIC_KEYS.filter(topicOn).map(async (t) => {
+        const r = await api(`stream?t=${t}`, { headers: !force && streamTag[t] ? { 'if-none-match': streamTag[t] } : {} });
+        if (r.status !== 200 || !r.data || !Array.isArray(r.data.items)) return;
+        streamTag[t] = r.etag;
+        let fresh = 0;
+        for (const raw of r.data.items) {
+          const s = storyOf(raw);
+          if (!s) continue;
+          const had = stream.get(s.id);
+          s.got = had ? had.got : now(); // when this page first had it
+          if (!had) fresh += 1;
+          stream.set(s.id, s);
+        }
+        added += fresh;
+        if (fresh) streamChanged();
+      }));
+      // Stories older than four days leave (the API stops sending them by then).
+      for (const [id, s] of stream) if (s.time < now() - 4 * 864e5 && !isSaved(id)) stream.delete(id);
+      streamAt = now();
+      if (!streamOpened) { streamOpened = now(); store.set('musefeed.streamOpened', String(streamOpened)); } // a first visit: what's there now isn't "new"
+      keepStream(); streamChanged();
+      return added;
+    })();
+    try { return await streamLoading; } finally { streamLoading = null; }
+  }
+  // New stories: Live now in the Feed gets them (only when its picks changed), and the open Stream lets them flow in.
+  let changedTimer = null;
+  function streamChanged() {
+    clearTimeout(changedTimer);
+    changedTimer = setTimeout(() => {
+      if (signedIn && !$('#app').hidden && signature() !== painted) { if (tab === 'stream') paint(); else smoothPaint(); }
+      else if (tab === 'stream') streamSync();
+      paintStreamDot();
+    }, 120);
+  }
+
+  const streamNodes = new Map(); // story id → its node, kept while the story is the same
+  let streamQueue = []; let dripTimer = null; let newBelow = 0;
+  const STREAM_MAX = 150;
+  const shownIds = () => [...$('#stream').children].filter((n) => n.dataset.id).map((n) => n.dataset.id);
+  function wanted() {
+    if (topic === 'saved') {
+      const pending = [...savedPending].filter(([, on]) => on).map(([id]) => stream.get(id)).filter(Boolean).map((s) => ({ ...s, at: now() }));
+      const list = [...pending, ...savedList.filter((s) => isSaved(s.id) && !savedPending.get(s.id))];
+      return list.sort((a, b) => (a.at || a.time) - (b.at || b.time)).slice(-STREAM_MAX);
+    }
+    return [...stream.values()].filter((s) => topicOn(s.topic) && (topic === 'all' || s.topic === topic))
+      .sort((a, b) => a.time - b.time || (a.id < b.id ? -1 : 1)).slice(-STREAM_MAX);
+  }
+  const dayOf = (t) => new Date(t).toDateString();
+  const dayWord = (t) => (sameDay(t, now()) ? 'Today' : sameDay(t, now() - 864e5) ? 'Yesterday' : told('long-day', { weekday: 'long', month: 'short', day: 'numeric' }, t));
+  function storyNode(s) {
+    const t = TOPICS[s.topic];
+    const sig = JSON.stringify([s.title, s.summary, s.url, s.name, s.forYou, s.time]);
+    const had = streamNodes.get(s.id);
+    if (had && had.sig === sig) { syncSave(had.node, s.id); return had.node; }
+    const save = el('button', { type: 'button', class: 's-save', onclick: (e) => toggleSave(s, e.currentTarget) }, el('span', { class: 'star', 'aria-hidden': 'true' }));
+    const node = el('li', { class: 's-item', 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
+      el('span', { class: 's-ava', 'aria-hidden': 'true', text: t.emoji }),
+      el('div', { class: 's-bub' },
+        el('a', { class: 's-link', href: s.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => tapped(s) },
+          el('span', { class: 's-meta' }, el('b', { text: s.name }), el('span', { class: 's-when', 'data-t': String(s.time), text: ago(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
+          el('span', { class: 's-title', text: s.title }),
+          s.summary ? el('span', { class: 's-sum', text: s.summary }) : null),
+        save));
+    streamNodes.set(s.id, { sig, node });
+    syncSave(node, s.id);
+    return node;
+  }
+  function syncSave(node, id) {
+    const btn = node.querySelector('.s-save'); if (!btn) return;
+    const on = isSaved(id);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', on ? 'Saved. Tap to unsave' : 'Save for later');
+    btn.title = on ? 'Saved: tap to unsave' : 'Save it for later';
+    btn.querySelector('.star').textContent = on ? '★' : '☆';
+  }
+  const dayNode = (t) => el('li', { class: 's-day', 'data-day': dayOf(t) }, el('span', { text: dayWord(t) }));
+  // The whole list, in order (with a line for each day), reusing every node it can.
+  function renderStream(list) {
+    const out = []; let day = '';
+    for (const s of list) { const d = dayOf(s.time); if (topic !== 'saved' && d !== day) { out.push(dayNode(s.time)); day = d; } out.push(storyNode(s)); }
+    if (!list.length) out.push(streamEmpty());
+    $('#stream').replaceChildren(...out);
+    for (const id of [...streamNodes.keys()]) if (!stream.has(id) && !savedList.some((s) => s.id === id)) streamNodes.delete(id);
+    paintStreamFoot();
+  }
+  function streamEmpty() {
+    if (topic === 'saved') return el('li', { class: 'empty s-empty' }, el('b', { text: 'Nothing saved yet' }), 'Tap ☆ on anything in the Stream and it waits here, on every device.');
+    if (!stream.size) { // the very first open: shimmering bubbles, never an empty box
+      return el('li', { class: 's-skel', 'aria-hidden': 'true' }, [0, 1, 2, 3].map((i) => el('div', { class: 's-item skel', style: `--i:${i}` },
+        el('span', { class: 's-ava sk' }), el('div', { class: 's-bub' }, el('div', { class: 'sk sk-tag' }), el('div', { class: 'sk sk-title' }), el('div', { class: 'sk sk-line short' })))));
+    }
+    return el('li', { class: 'empty s-empty' }, el('b', { text: 'All quiet here' }), 'Nothing new in this topic right now. It fills up by itself.');
+  }
+  // Opening the Stream: everything at once except the newest few he hasn't seen, which flow in one at a time.
+  function openStream() {
+    clearTimeout(dripTimer); streamQueue = []; showTyping(false);
+    const list = wanted();
+    const hold = reduced || topic === 'saved' ? [] : list.filter((s) => !streamSeen.has(s.id)).slice(-4);
+    const held = new Set(hold.map((s) => s.id));
+    renderStream(list.filter((s) => !held.has(s.id)));
+    streamQueue = hold; newBelow = 0;
+    toBottom(true);
+    for (const s of list) if (!held.has(s.id)) streamSeen.add(s.id);
+    streamOpened = now(); store.set('musefeed.streamOpened', String(streamOpened));
+    keepStream(); drip();
+  }
+  // Something changed while it's open (new stories, a topic hidden or back): new ones at the end join the queue,
+  // anything that belongs further up slips into its place, and what's gone folds away.
+  function streamSync() {
+    if (tab !== 'stream' || $('#view-stream').hidden) return;
+    const list = wanted(); const want = new Set(list.map((s) => s.id));
+    const shown = shownIds(); const shownSet = new Set(shown);
+    if (!shown.length && !streamQueue.length) { openStream(); return; }
+    let changed = false;
+    for (const n of [...$('#stream').children]) if (n.dataset.id && !want.has(n.dataset.id)) { n.remove(); changed = true; }
+    streamQueue = streamQueue.filter((s) => want.has(s.id));
+    for (const n of [...$('#stream').children]) if (n.classList.contains('empty') || n.classList.contains('s-skel')) n.remove();
+    const last = shown.length ? (stream.get(shown[shown.length - 1]) || {}).time || 0 : 0;
+    const queued = new Set(streamQueue.map((s) => s.id));
+    for (const s of list) {
+      if (shownSet.has(s.id) || queued.has(s.id)) continue;
+      if (s.time >= last) streamQueue.push(s);
+      else { insertInPlace(s); changed = true; }
+    }
+    streamQueue.sort((a, b) => a.time - b.time);
+    if (streamQueue.length > 6) appendStories(streamQueue.splice(0, streamQueue.length - 4)); // a big batch: the older ones at once
+    if (changed) tidyDays();
+    if (!$('#stream').children.length) $('#stream').append(streamEmpty());
+    paintStreamFoot(); drip();
+  }
+  function insertInPlace(s) {
+    const node = storyNode(s); node.classList.add('soft');
+    const after = [...$('#stream').children].find((n) => n.dataset.id && (stream.get(n.dataset.id) || {}).time > s.time);
+    $('#stream').insertBefore(node, after || null);
+    streamSeen.add(s.id);
+  }
+  // Day lines only where the day changes (after stories were added or taken away).
+  function tidyDays() {
+    if (topic === 'saved') return;
+    const kids = [...$('#stream').children]; let day = '';
+    for (const n of kids) {
+      if (n.classList.contains('s-day')) { n.remove(); continue; }
+      if (!n.dataset.id) continue;
+      if (n.dataset.day !== day) { $('#stream').insertBefore(dayNode((stream.get(n.dataset.id) || {}).time || now()), n); day = n.dataset.day; }
+    }
+  }
+  const nearBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 140;
+  function toBottom(instant = false) {
+    const top = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+    scrollTo({ top, behavior: instant || reduced ? 'instant' : 'smooth' });
+    newBelow = 0; paintNewPill();
+  }
+  // Adds stories at the bottom. If he's reading the newest, everything glides up to make room (a chat's move:
+  // the page jumps by the new height out of sight, and the whole list slides back up over that height); if he
+  // has scrolled up to read, nothing moves under him and "↓ N new" waits at the bottom instead.
+  function appendStories(list, typingToo = false) {
+    if (!list.length && !typingToo) return;
+    const follow = nearBottom() && !document.hidden;
+    const h0 = document.documentElement.scrollHeight;
+    for (const s of list) {
+      for (const n of [...$('#stream').children]) if (n.classList.contains('empty') || n.classList.contains('s-skel')) n.remove();
+      const lastItem = [...$('#stream').children].reverse().find((n) => n.dataset.id);
+      if (topic !== 'saved' && (!lastItem || lastItem.dataset.day !== dayOf(s.time))) $('#stream').append(dayNode(s.time));
+      const node = storyNode(s); node.classList.remove('soft');
+      if (!reduced) { node.classList.remove('in'); void node.offsetWidth; node.classList.add('in'); }
+      $('#stream').append(node);
+      streamSeen.add(s.id);
+    }
+    const extra = [...$('#stream').children].filter((n) => n.dataset.id).length - STREAM_MAX;
+    if (extra > 0) { let k = extra; for (const n of [...$('#stream').children]) { if (k <= 0) break; if (n.dataset.id) k -= 1; n.remove(); } tidyDays(); }
+    paintStreamFoot();
+    if (follow) glide(h0);
+    else if (list.length) { newBelow += list.length; paintNewPill(); }
+    keepStream();
+  }
+  function glide(h0) {
+    const h1 = document.documentElement.scrollHeight; const delta = h1 - h0;
+    scrollTo({ top: Math.max(0, h1 - innerHeight), behavior: 'instant' });
+    if (delta > 0 && !reduced && $('#streambox').animate) $('#streambox').animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  // The typing dots (three, breathing) while more is on its way, like someone writing back in a chat.
+  function showTyping(on) {
+    const t = $('#typing');
+    if (on === !t.hidden || reduced) { if (reduced) t.hidden = true; return; }
+    const follow = nearBottom(); const h0 = document.documentElement.scrollHeight;
+    if (on) showSoftly(t); else { hideSoftly(t); return; }
+    if (follow) glide(h0);
+  }
+  // One at a time: the dots, a beat, the story, a breath, the next.
+  function drip() {
+    clearTimeout(dripTimer);
+    if (!streamQueue.length || tab !== 'stream' || document.hidden) { showTyping(false); return; }
+    if (reduced) { appendStories(streamQueue.splice(0)); return; }
+    showTyping(true);
+    dripTimer = setTimeout(() => {
+      const s = streamQueue.shift();
+      if (s) appendStories([s]);
+      if (streamQueue.length) dripTimer = setTimeout(drip, 900 + Math.round(Math.random() * 900));
+      else showTyping(false);
+    }, 760);
+  }
+  function stopDrip() { clearTimeout(dripTimer); if (streamQueue.length) appendStories(streamQueue.splice(0)); showTyping(false); }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(dripTimer); else if (tab === 'stream') drip(); });
+  function paintNewPill() {
+    const p = $('#newpill');
+    const on = tab === 'stream' && newBelow > 0 && !nearBottom();
+    if (on) { $('#newpill-t').textContent = `${newBelow} new`; showSoftly(p); } else if (!p.hidden) hideSoftly(p);
+  }
+  $('#newpill').addEventListener('click', () => toBottom());
+  addEventListener('scroll', () => { if (newBelow && nearBottom()) { newBelow = 0; paintNewPill(); } }, { passive: true });
+  // While he's on the Feed, a small number on the Stream tab says how many new stories are waiting there.
+  function paintStreamDot() {
+    const d = $('#stream-new');
+    const n = tab === 'stream' || !streamOpened ? 0 : [...stream.values()].filter((s) => topicOn(s.topic) && !streamSeen.has(s.id) && (s.got || 0) > streamOpened).length;
+    if (n) { d.textContent = n > 99 ? '99+' : String(n); if (d.hidden) showSoftly(d); } else if (!d.hidden) hideSoftly(d);
+  }
+  function paintStreamFoot() {
+    const sites = new Set([...stream.values()].map((s) => s.src)).size;
+    $('#stream-foot-t').textContent = topic === 'saved' ? 'What you saved, on every device. Muse OS sees it too.'
+      : sites ? `Live from ${sites} sites picked for you · new ones flow in by themselves` : 'Reaching the sites picked for you…';
+  }
+  function paintTopics() {
+    const savedN = savedList.filter((s) => isSaved(s.id)).length + [...savedPending.values()].filter(Boolean).length;
+    const list = [['all', 'Everything', ''], ...TOPIC_KEYS.filter(topicOn).map((k) => [k, TOPICS[k].label, TOPICS[k].emoji]), ['saved', savedN ? `Saved · ${savedN}` : 'Saved', '★']];
+    if (!list.some(([k]) => k === topic)) { topic = 'all'; store.set('musefeed.topic', topic); }
+    const sig = JSON.stringify([list, topic]);
+    if ($('#topics').dataset.sig === sig) return;
+    $('#topics').dataset.sig = sig;
+    $('#topics').replaceChildren(...list.map(([k, label, emoji]) => el('button', {
+      type: 'button', 'aria-pressed': String(topic === k),
+      onclick: () => {
+        if (topic === k) { toBottom(); return; }
+        topic = k; store.set('musefeed.topic', k);
+        smooth(() => { paintTopics(); openStream(); });
+      },
+    }, emoji ? el('span', { 'aria-hidden': 'true', text: emoji }) : null, label)));
+  }
+  // Opening a story counts as seeing it; Muse OS learns from what he saves.
+  function tapped(s) { streamSeen.add(s.id); keepStream(); }
+  async function toggleSave(s, btn) {
+    if (savedPending.has(s.id)) return;
+    const on = !isSaved(s.id);
+    savedPending.set(s.id, on);
+    reflectSave(s.id, true);
+    tapWord(btn, on ? 'Saved for later' : 'Unsaved');
+    const r = await api('saved', { method: 'POST', body: on ? { id: s.id, topic: s.topic } : { id: s.id, remove: true } });
+    savedPending.delete(s.id);
+    if (r.status === 200 && r.data && Array.isArray(r.data.saved)) savedList = r.data.saved.map(storyOf).filter(Boolean);
+    else if (r.status === 401) { showGate('Your sign-in ran out. Sign in again.'); return; }
+    else toast(r.status === 404 ? 'That one just left the Stream, so it couldn’t be saved.' : r.status === 429 ? 'That’s a lot of saving at once. Try again in a few minutes.' : r.offline ? 'Not saved: you look offline.' : 'Not saved. Try once more.');
+    reflectSave(s.id, false);
+    paintTopics();
+    if (topic === 'saved' && tab === 'stream') smooth(() => renderStream(wanted()));
+    if (signature() !== painted) smoothPaint();
+  }
+  function reflectSave(id, pop) {
+    for (const n of document.querySelectorAll(`[data-id="${CSS.escape(id)}"]`)) {
+      syncSave(n, id);
+      const b = n.querySelector('.s-save');
+      if (pop && b && !reduced) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+    }
+  }
+
+  // Live now: the freshest few from the Stream, at the top of the Feed. Stories with his words first, then the newest
+  // (a topic he likes counts as a few hours newer), at most two from one topic so it stays a mix.
+  function livePicks() {
+    const pool = [...stream.values()].filter((s) => topicOn(s.topic) && s.time > now() - 12 * HOUR);
+    const picks = []; const per = {};
+    const take = (s) => { if (picks.length >= 8 || picks.includes(s) || (per[s.topic] || 0) >= 2) return; picks.push(s); per[s.topic] = (per[s.topic] || 0) + 1; };
+    pool.filter((s) => s.forYou).sort((a, b) => b.time - a.time).forEach(take);
+    const lean = (s) => s.time + Math.max(-2, Math.min(3, weight(kindOfTopic(s.topic)))) * 2 * HOUR;
+    pool.sort((a, b) => lean(b) - lean(a)).forEach(take);
+    return picks;
+  }
+  function liveStrip() {
+    const picks = livePicks();
+    if (!picks.length) return null;
+    return keep('strip:live', JSON.stringify(picks.map((s) => [s.id, s.title, s.forYou])), () => ({
+      node: el('li', { class: 'node strip-node live-node', 'data-vt': 'live-strip', style: '--dot:var(--aqua)' },
+        el('div', { class: 'm-head' }, el('span', { class: 'tag', text: 'Live now' }), el('span', { class: 'live-dot', 'aria-hidden': 'true' }),
+          el('button', { type: 'button', class: 'strip-more', onclick: () => setTab('stream'), text: 'The Stream ›' })),
+        el('div', { class: 'strip', 'aria-label': 'Live now', onscroll: (e) => stripAt.set('Live now', e.currentTarget.scrollLeft) }, picks.map((s) => el('a', {
+          class: 'ev live', href: s.url, target: '_blank', rel: 'noopener noreferrer', style: `--tc:${TOPICS[s.topic].color}`, onclick: () => tapped(s),
+        }, el('div', { class: 't' }, `${TOPICS[s.topic].emoji} ${s.name} · `, el('span', { 'data-t': String(s.time), text: ago(s.time) }), s.forYou ? ' · ✦' : ''),
+        el('div', { class: 'n2', text: s.title }))))),
+    }));
+  }
+
+  // ---------- pull down to check again (never wakes Muse OS) ----------
+  // On a phone: pull the top of the page down and let go. It re-reads the saved feed and the Stream, then says what
+  // that brought. The page follows the finger with a soft rubber band, and springs back.
+  const PULL = 72;
+  let pullY = null; let pullX = 0; let pulled = 0; let pullBusy = false;
+  const pulling = () => pullY != null || pullBusy;
+  const coarse = matchMedia('(pointer: coarse)');
+  const canPull = () => coarse.matches && inApp() && scrollY <= 0 && $('#sheet').hidden && $('#ask').hidden && $('#lightbox').hidden && $('#inbox').hidden;
+  function setPull(px) {
+    pulled = px;
+    const root = document.documentElement;
+    root.style.setProperty('--pull', `${px.toFixed(1)}px`);
+    $('#ptr').style.setProperty('--p', Math.min(1, px / PULL).toFixed(3));
+    const ready = px >= PULL;
+    if ($('#ptr').classList.contains('ready') !== ready && !pullBusy) { $('#ptr').classList.toggle('ready', ready); morphText($('#ptr-t'), ready ? 'Let go to check' : 'Pull to check'); }
+  }
+  addEventListener('touchstart', (e) => {
+    if (pullBusy || e.touches.length !== 1 || !canPull()) { pullY = null; return; }
+    pullY = e.touches[0].clientY; pullX = e.touches[0].clientX;
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (pullY == null) return;
+    const dy = e.touches[0].clientY - pullY; const dx = Math.abs(e.touches[0].clientX - pullX);
+    if (!pulled && dx > 10 && dx > dy) { pullY = null; return; } // sideways: a strip being swiped, not a pull
+    if (dy <= 0 || scrollY > 0) { if (pulled) setPull(0); document.documentElement.classList.remove('pulling'); return; }
+    document.documentElement.classList.add('pulling');
+    setPull(reduced ? Math.min(dy, PULL + 10) : 110 * (1 - Math.exp(-dy / 170)));
+  }, { passive: true });
+  async function letGo() {
+    if (pullY == null) return;
+    pullY = null;
+    const root = document.documentElement;
+    root.classList.remove('pulling');
+    if (pulled < PULL) { setPull(0); return; }
+    pullBusy = true; root.classList.add('pull-busy'); $('#ptr').classList.add('busy');
+    setPull(reduced ? 0 : 54); morphText($('#ptr-t'), 'Checking…');
+    const t0 = now();
+    const n = await syncNow();
+    if (now() - t0 < 500) await new Promise((done) => { setTimeout(done, 500 - (now() - t0)); }); // long enough to read
+    $('#ptr').classList.remove('busy'); $('#ptr').classList.add('done');
+    morphText($('#ptr-t'), n ? `${n} new` : 'You’re up to date');
+    setTimeout(() => {
+      root.classList.remove('pull-busy'); setPull(0);
+      setTimeout(() => { $('#ptr').classList.remove('done', 'ready'); morphText($('#ptr-t'), 'Pull to check', true); pullBusy = false; }, 450);
+    }, 900);
+  }
+  addEventListener('touchend', letGo, { passive: true });
+  addEventListener('touchcancel', letGo, { passive: true });
+
   // ---------- a new version of the page ----------
   // The service worker opens the page from the copy saved on this device, asks the server, and says when the
   // page's files changed. The page then loads the new ones by itself at a quiet moment (nothing half written,
@@ -1277,7 +1819,7 @@
   if (back) { document.documentElement.classList.add('quiet'); setTimeout(() => document.documentElement.classList.remove('quiet'), 1500); }
   let newer = false; let touched = 0; let checkedAt = now();
   const calm = () => !saying && !acting.size && !sayText.value.trim() && !sayPics.items.length && $('#sheet').hidden && $('#ask').hidden && $('#lightbox').hidden
-    && ($('#gate').hidden || $('#codebox').hidden) && !(synth && synth.speaking) && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')
+    && $('#inbox').hidden && !pulling() && !streamQueue.length && ($('#gate').hidden || $('#codebox').hidden) && !(synth && synth.speaking) && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')
     && (document.hidden || now() - touched > 1500);
   function renew() {
     if (!newer || !calm()) return;

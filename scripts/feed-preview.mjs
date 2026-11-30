@@ -1,0 +1,147 @@
+// Muse Feed on this computer, with sample data: the real page (site/feed/) under the real headers (site/_headers,
+// so the same Content-Security-Policy), and a stand-in for its API that never touches GitHub, the vault, the ⚡ task
+// or any real site. For trying the page and for PR pictures (which always use sample data).
+//
+//   node scripts/feed-preview.mjs            then open http://localhost:8788/feed/
+//   PORT=9000 node scripts/feed-preview.mjs
+//
+// What the stand-in does: you're signed in; the feed has a few cards of every kind; the Stream has stories in every
+// topic, and a new one arrives every 15 seconds (so it flows); anything you send is answered 12 seconds later (so
+// the inbox badge lights up); saving works until you stop it. Add ?empty=1 to the page's address for a first visit.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../site/', import.meta.url));
+const PORT = Number(process.env.PORT) || 8788;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.gif': 'image/gif', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' };
+
+// The headers site/_headers gives /feed/* on Cloudflare.
+async function feedHeaders() {
+  const text = await readFile(join(ROOT, '_headers'), 'utf8');
+  const out = {}; let on = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    if (!/^\s/.test(line)) { on = line.trim() === '/feed/*'; continue; }
+    if (on) { const i = line.indexOf(':'); out[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
+  }
+  return out;
+}
+
+const START = Date.now();
+const min = (m) => new Date(Date.now() - m * 60e3).toISOString();
+const iso = (t) => new Date(t).toISOString();
+
+// ---------- sample data (made up: nothing here is anyone's) ----------
+const feed = () => ({
+  v: 1, updated: min(95), by: 'Muse OS',
+  matters: 'Nothing needs you right now. The new Stream tab is filling up, and the Fresh feed button asks Muse OS for new picks.',
+  shelf: [{ title: 'A Long Adventure Game', type: 'game', progress: 12, total: 40, id: 'demo1' }, { title: 'A Cozy Anime', type: 'anime', progress: 5, total: 12, id: 'demo2' }],
+  soon: [{ title: 'Dinner with friends', start: iso(Date.now() + 3 * 3600e3) }, { title: 'Game night', start: iso(Date.now() + 27 * 3600e3) }],
+  items: [
+    { id: 'a1', source: 'agents', kind: 'agent-needs', tag: 'Your agents', title: 'A draft PR is ready for your look', detail: 'Pictures on the PR; merge when you like it.', time: min(40), hot: true },
+    { id: 'm1', source: 'muse', kind: 'new-user', tag: 'Muse Shelf', title: 'Someone new joined Muse Shelf', detail: 'That makes 7 people.', time: min(70) },
+    { id: 'w1', source: 'world', kind: 'world-games', tag: 'World · games', title: 'A big indie game gets a surprise update', detail: 'Free for everyone who owns it.', time: min(120), url: 'https://example.com/indie-update' },
+    { id: 's1', source: 'shelf', kind: 'shelf-done', tag: 'Your shelf', title: 'You finished A Short Mystery Show', detail: 'Rated it 4 stars.', time: min(180) },
+    { id: 'c1', source: 'mail', kind: 'mail-dev', tag: 'Mail', title: 'Your build finished processing', detail: 'From the app store.', time: min(200) },
+    { id: 'a2', source: 'agents', kind: 'agent', tag: 'Your agents', title: 'The morning check ran', detail: 'Nothing new today.', time: min(260) },
+  ],
+});
+const replies = [
+  { id: '20261129-180000-aaaaaa', at: min(300), item: 'feed', about: 'Say something (the box at the top of Muse Feed)', text: 'Can the feed feel more live?', state: 'done', note: 'Yes! It checks every time you come back now, and the Stream tab flows.', answeredAt: min(290), pictures: [], notePictures: [] },
+  { id: '20261129-181500-bbbbbb', at: min(150), item: 'w1', about: '[World · games] A big indie game gets a surprise update', text: 'more like this', state: 'done', note: 'Got it: more indie game news.', answeredAt: min(148), pictures: [], notePictures: [] },
+];
+const saved = [];
+const TOPICS = { games: 'Games', anime: 'Anime', movies: 'Movies & TV', boston: 'Boston', dev: 'Apple & indie dev', ai: 'AI', music: 'Music making' };
+const SITES = { games: [['polygon', 'Polygon'], ['itch', 'itch.io'], ['godot', 'Godot']], anime: [['ann', 'Anime News Network'], ['crunchyroll', 'Crunchyroll']], movies: [['slashfilm', '/Film'], ['deadline', 'Deadline']], boston: [['universalhub', 'Universal Hub'], ['wcvb', 'WCVB']], dev: [['9to5mac', '9to5Mac'], ['hn', 'Hacker News']], ai: [['simonw', 'Simon Willison'], ['decoder', 'The Decoder']], music: [['bpb', 'Bedroom Producers Blog'], ['gearnews', 'Gearnews']] };
+const HEADLINES = {
+  games: ['A tiny farming game hits a million players', 'Godot gets a new release candidate', 'A cozy puzzle game is free this week', 'Speedrunners find a new shortcut in an old classic', 'A pixel-art platformer gets a sequel', 'Five small games to play this weekend'],
+  anime: ['A beloved series announces its final season', 'A new trailer drops for a spring anime', 'An anime film breaks a box office record', 'A classic gets a 4K restoration'],
+  movies: ['A sci-fi sequel sets its release date', 'The best new shows to stream this week', 'A director talks about their next film', 'A surprise hit tops the box office'],
+  boston: ['A new noodle spot opens downtown', 'Weekend events around the city', 'Heavy rain expected Monday', 'A new mural goes up near the Common'],
+  dev: ['A new beta for the next phone software is out', 'A tiny tool makes app screenshots easy', 'How one indie developer shipped in a weekend', 'A popular framework gets faster builds'],
+  ai: ['A new open model tops the leaderboards', 'How people use AI to write code faster', 'A lab shares new research on reasoning', 'Notes on a new coding agent'],
+  music: ['A free synth plugin you can grab today', 'A drum machine gets a big update', 'Mixing tips for a punchier low end', 'A classic sampler returns'],
+};
+const story = (topic, n, ageMin) => {
+  const [src, name] = SITES[topic][n % SITES[topic].length];
+  const title = HEADLINES[topic][n % HEADLINES[topic].length];
+  return { id: `s${topic.slice(0, 3)}${n.toString(36)}`, src, name, topic, title, summary: `A made-up summary for "${title}", for trying the page.`, url: `https://example.com/${topic}/${n}`, time: Date.now() - ageMin * 60e3 };
+};
+const stories = Object.fromEntries(Object.keys(TOPICS).map((t, ti) => [t, HEADLINES[t].map((_, i) => story(t, i, 20 + i * 47 + ti * 13))]));
+// A new story every 15 seconds, round the topics, so the Stream visibly flows.
+let born = 0;
+setInterval(() => {
+  const keys = Object.keys(TOPICS); const t = keys[born % keys.length];
+  const s = story(t, 100 + born, 0); s.title = `Just in: ${HEADLINES[t][born % HEADLINES[t].length].toLowerCase()}`;
+  stories[t].unshift(s); born += 1;
+}, 15000).unref();
+
+// ---------- the stand-in API ----------
+function json(res, status, body, extra = {}) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra });
+  res.end(body == null ? '' : JSON.stringify(body));
+}
+async function bodyOf(req) { let s = ''; for await (const c of req) s += c; try { return JSON.parse(s || '{}'); } catch { return {}; } }
+const tag = (v) => `W/"${Buffer.from(JSON.stringify(v)).toString('base64').slice(-24)}"`;
+
+async function api(req, res, path, url) {
+  const empty = /empty=1/.test(req.headers.referer || '');
+  if (req.method === 'GET' && path === 'me') return json(res, 200, { login: 'you' });
+  if (req.method === 'GET' && path === 'feed') {
+    await new Promise((done) => { setTimeout(done, 700); }); // about as long as the real one takes to ask GitHub
+    for (const r of replies) if (r.state !== 'done' && r.dueAt && Date.now() >= r.dueAt) Object.assign(r, { state: 'done', note: r.item === 'refresh' ? 'Your fresh feed is in: 4 old cards pruned, 6 new ones. (A made-up answer.)' : 'Yes: it checks every time you come back now. (A made-up answer, so the inbox badge has something to show.)', answeredAt: iso(Date.now()) });
+    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] } };
+    const etag = tag([out.replies, out.saved, out.feed && out.feed.items.length]);
+    if (req.headers['if-none-match'] === etag) return json(res, 304, null, { etag });
+    return json(res, 200, out, { etag });
+  }
+  if (req.method === 'GET' && path === 'stream') {
+    const t = url.searchParams.get('t');
+    if (!Object.hasOwn(TOPICS, t)) return json(res, 400, { error: 'bad_topic' });
+    const items = empty ? [] : stories[t].slice(0, 40);
+    const etag = tag(items.map((s) => s.id));
+    if (req.headers['if-none-match'] === etag) return json(res, 304, null, { etag });
+    await new Promise((done) => { setTimeout(done, 150 + Math.random() * 500); }); // sites answer at their own pace
+    return json(res, 200, { topic: t, label: TOPICS[t], at: Date.now(), items }, { etag });
+  }
+  if (req.method === 'POST' && path === 'saved') {
+    const b = await bodyOf(req);
+    const i = saved.findIndex((s) => s.id === b.id);
+    if (b.remove) { if (i >= 0) saved.splice(i, 1); return json(res, 200, { ok: true, saved }); }
+    const s = Object.values(stories).flat().find((x) => x.id === b.id);
+    if (!s) return json(res, 404, { error: 'not_in_stream' });
+    if (i < 0) saved.unshift({ ...s, at: iso(Date.now()) });
+    return json(res, 200, { ok: true, saved });
+  }
+  if (req.method === 'POST' && path === 'send') {
+    const b = await bodyOf(req);
+    const d = new Date();
+    const r = { id: `${d.toISOString().slice(0, 10).replace(/-/g, '')}-${d.toISOString().slice(11, 19).replace(/:/g, '')}-${Math.random().toString(16).slice(2, 8)}`, at: d.toISOString(), item: String(b.item || 'feed'), about: String(b.about || ''), text: String(b.text || ''), state: 'sent', note: '', answeredAt: '', pictures: [], notePictures: [], dueAt: Date.now() + 12000 };
+    replies.push(r);
+    const { dueAt, ...pub } = r;
+    return json(res, 200, { reply: { ...pub, pinged: true }, pinged: true });
+  }
+  if (req.method === 'POST' && path === 'prefs') return json(res, 200, { ok: true });
+  if (req.method === 'POST' && path === 'auth/out') return json(res, 200, { ok: true });
+  return json(res, 404, { error: 'not_found' });
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, `http://localhost:${PORT}`);
+  if (url.pathname.startsWith('/feed/api/')) return api(req, res, url.pathname.slice('/feed/api/'.length).replace(/\/+$/, ''), url);
+  let path = decodeURIComponent(url.pathname);
+  if (path.endsWith('/')) path += 'index.html';
+  const file = normalize(join(ROOT, path));
+  if (!file.startsWith(normalize(ROOT))) { res.writeHead(403); return res.end(); }
+  try {
+    const data = await readFile(file);
+    const headers = { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' };
+    if (url.pathname.startsWith('/feed/')) Object.assign(headers, await feedHeaders());
+    res.writeHead(200, headers); res.end(data);
+  } catch {
+    res.writeHead(404); res.end('Not found');
+  }
+});
+server.listen(PORT, () => console.log(`Muse Feed with sample data: http://localhost:${PORT}/feed/ (started ${new Date(START).toLocaleTimeString()})`));
