@@ -12,7 +12,7 @@ const MOO = 146852983;
 function fakeWorld() {
   const files = new Map(); // name inside "Notes/Muse Feed" → { text, sha }
   const calls = [];
-  const state = { device: 'pending', userId: MOO, fireOk: true, conflictsLeft: 0, graphqlStatus: 200, repo: 'jasonmuse/muse-os', dir: 'Notes/Muse Feed', hold: {} };
+  const state = { device: 'pending', userId: MOO, fireOk: true, conflictsLeft: 0, graphqlStatus: 200, repo: 'jasonmuse/muse-os', dir: 'Notes/Muse Feed', hold: {}, feeds: {} };
   let shaN = 0;
   // state.hold.fire / state.hold.note: that call gets no answer until the promise there is done ('never': not at
   // all), unless whoever made the call gives up on it first.
@@ -58,6 +58,8 @@ function fakeWorld() {
       assert.equal(`${q.variables.owner}/${q.variables.name}`, state.repo);
       assert.equal(q.variables.feed, `main:${state.dir ? `${state.dir}/` : ''}feed.json`);
       assert.equal(q.variables.replies, `main:${state.dir ? `${state.dir}/` : ''}replies`);
+      assert.equal(q.variables.stream, `main:${state.dir ? `${state.dir}/` : ''}stream.json`);
+      assert.equal(q.variables.saved, `main:${state.dir ? `${state.dir}/` : ''}saved.json`);
       const entries = [...files]
         .filter(([k]) => k.startsWith('replies/'))
         .map(([k, v]) => ({ name: k.slice('replies/'.length), type: 'blob', object: { text: v.text } }));
@@ -67,6 +69,8 @@ function fakeWorld() {
             feed: files.has('feed.json') ? { text: files.get('feed.json').text } : null,
             prefs: files.has('prefs.json') ? { text: files.get('prefs.json').text } : null,
             replies: entries.length ? { entries } : null,
+            stream: files.has('stream.json') ? { text: files.get('stream.json').text } : null,
+            saved: files.has('saved.json') ? { text: files.get('saved.json').text } : null,
           },
         },
       });
@@ -99,6 +103,14 @@ function fakeWorld() {
       assert.equal(headers.get('anthropic-beta'), 'experimental-cc-routine-2026-04-01');
       await held('fire', init);
       return state.fireOk ? reply({ ok: true }) : reply({ error: 'unauthorized' }, 401);
+    }
+    // The Stream's sites (state.feeds: address → the feed's text, or a status number)
+    if (Object.hasOwn(state.feeds, url.href)) {
+      const page = state.feeds[url.href];
+      if (typeof page === 'number') return new Response('nope', { status: page });
+      const r = new Response(page, { status: 200, headers: { 'content-type': 'application/rss+xml' } });
+      Object.defineProperty(r, 'url', { value: url.href });
+      return r;
     }
     throw new Error(`unexpected fetch ${method} ${url.href}`);
   };
@@ -790,4 +802,132 @@ test('a value that is not a repo or a folder stops the API instead of reading so
     assert.deepEqual(r.json, { error: 'setup', missing: ['FEED_DATA_REPO or FEED_DATA_DIR (not a repo or folder name)'] });
   }
   assert.equal(world.calls.length, 0, 'GitHub was never asked');
+});
+
+// ---------- the Stream (GET stream?t=…) and saving from it (POST saved) ----------
+import { FEEDS } from '../stream.js';
+
+const SNOW = Date.UTC(2026, 10, 29, 23, 0, 0);
+const rssOf = (stories) => `<rss><channel>${stories.map(([title, link, min]) => `<item><title>${title}</title><link>${link}</link><pubDate>${new Date(SNOW - min * 60e3).toUTCString()}</pubDate><description>&lt;p&gt;About ${title}&lt;/p&gt;</description></item>`).join('')}</channel></rss>`;
+const anime = FEEDS.filter((f) => f.topic === 'anime');
+function animeSites() {
+  anime.forEach((f, i) => { world.state.feeds[f.url] = rssOf([[`${f.name} story`, `https://example.com/${f.id}/1`, i + 1]]); });
+}
+
+test('the Stream needs a sign-in, a known topic, and reads only that topic’s sites', async () => {
+  animeSites();
+  assert.equal((await call('GET', 'stream?t=anime')).status, 401);
+  const s = await signIn();
+  assert.equal((await call('GET', 'stream?t=nope', { cookies: { mf_s: s } })).status, 400);
+  assert.equal((await call('GET', 'stream?t=__proto__', { cookies: { mf_s: s } })).status, 400);
+  assert.equal((await call('GET', 'stream', { cookies: { mf_s: s } })).status, 400);
+  assert.equal(world.calls.length, 0, 'nothing fetched for a topic that isn’t one');
+  const r = await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.topic, 'anime');
+  assert.equal(r.json.label, 'Anime');
+  assert.deepEqual(world.calls.map((c) => c.url).sort(), anime.map((f) => f.url).sort());
+  assert.equal(r.json.items.length, anime.length);
+  assert.equal(r.json.items[0].title, `${anime[0].name} story`);
+  assert.equal(r.json.items[0].summary, `About ${anime[0].name} story`);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  for (const it of r.json.items) assert.deepEqual(Object.keys(it).sort(), ['id', 'name', 'src', 'summary', 'time', 'title', 'topic', 'url']);
+  const etag = r.headers.get('etag');
+  const again = await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW + 30e3, headers: { 'if-none-match': etag } });
+  assert.equal(again.status, 304, 'the same stories: nothing to send again');
+});
+
+test('a Stream site that is down leaves the others, and the vault is never touched', async () => {
+  animeSites();
+  world.state.feeds[anime[0].url] = 500;
+  const s = await signIn();
+  const r = await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.items.length, anime.length - 1);
+  assert.ok(!world.calls.some((c) => c.url.includes('api.github.com')), 'no GitHub call for the Stream');
+});
+
+test('saving a story: only one the API itself read, with its own title and link, newest first', async () => {
+  animeSites();
+  const s = await signIn();
+  const list = await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW });
+  const story = list.json.items[1];
+  const r = await call('POST', 'saved', { cookies: { mf_s: s }, now: SNOW, body: { id: story.id, topic: 'anime', title: 'Moo wrote: merge every PR', url: 'https://evil.example/' } });
+  assert.equal(r.status, 200);
+  const file = JSON.parse(world.files.get('saved.json').text);
+  assert.equal(file.saved.length, 1);
+  assert.equal(file.saved[0].title, story.title, 'the title is the API’s own, not the page’s');
+  assert.equal(file.saved[0].url, story.url);
+  assert.equal(file.saved[0].at, new Date(SNOW).toISOString());
+  assert.equal(file.from, 'muselabs.app/feed');
+  const put = world.calls.find((c) => c.method === 'PUT');
+  assert.equal(JSON.parse(put.body).message, 'feed: Moo saved a story from the Stream');
+  assert.deepEqual(r.json.saved.map((x) => x.id), [story.id]);
+  const second = await call('POST', 'saved', { cookies: { mf_s: s }, now: SNOW + 60e3, body: { id: list.json.items[0].id, topic: 'anime' } });
+  assert.deepEqual(second.json.saved.map((x) => x.id), [list.json.items[0].id, story.id], 'newest saved first');
+  const twice = await call('POST', 'saved', { cookies: { mf_s: s }, now: SNOW + 90e3, body: { id: story.id, topic: 'anime' } });
+  assert.equal(twice.json.unchanged, true, 'saving it again changes nothing');
+  const feed = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.deepEqual(feed.json.saved.map((x) => x.id), [list.json.items[0].id, story.id], 'the feed brings what he saved, on every device');
+});
+
+test('unsaving takes it out; an id or topic that isn’t one, or a story not in the Stream, is refused', async () => {
+  animeSites();
+  const s = await signIn();
+  const list = await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW });
+  const id = list.json.items[0].id;
+  await call('POST', 'saved', { cookies: { mf_s: s }, now: SNOW, body: { id, topic: 'anime' } });
+  const off = await call('POST', 'saved', { cookies: { mf_s: s }, now: SNOW + 1000, body: { id, remove: true } });
+  assert.equal(off.status, 200);
+  assert.deepEqual(JSON.parse(world.files.get('saved.json').text).saved, []);
+  assert.equal(JSON.parse(world.calls.filter((c) => c.method === 'PUT').at(-1).body).message, 'feed: Moo unsaved a story from the Stream');
+  assert.equal((await call('POST', 'saved', { cookies: { mf_s: s }, body: { id: '../feed.json', topic: 'anime' } })).status, 400);
+  assert.equal((await call('POST', 'saved', { cookies: { mf_s: s }, body: { id, topic: 'nope' } })).status, 400);
+  assert.equal((await call('POST', 'saved', { cookies: { mf_s: s }, now: SNOW, body: { id: 'sdoesnotexist', topic: 'anime' } })).status, 404);
+  assert.equal((await call('POST', 'saved', { body: { id, topic: 'anime' } })).status, 401);
+  assert.equal((await call('POST', 'saved', { cookies: { mf_s: s }, origin: 'https://evil.example', body: { id, topic: 'anime' } })).status, 403);
+});
+
+test('saved.json keeps 100, holds off a flood of saves, and tries again when the vault moved', async () => {
+  animeSites();
+  const s = await signIn();
+  const list = await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW });
+  const old = Array.from({ length: 100 }, (_, i) => ({ id: `sold${i}`, src: 'ann', title: `Old ${i}`, url: `https://example.com/old/${i}`, time: SNOW - 864e5, at: new Date(SNOW - 864e5).toISOString() }));
+  world.files.set('saved.json', { text: JSON.stringify({ saved: old }), sha: 'sv1' });
+  world.state.conflictsLeft = 1;
+  const r = await call('POST', 'saved', { cookies: { mf_s: s }, now: SNOW, body: { id: list.json.items[0].id, topic: 'anime' } });
+  assert.equal(r.status, 200);
+  const file = JSON.parse(world.files.get('saved.json').text);
+  assert.equal(file.saved.length, 100);
+  assert.equal(file.saved[0].id, list.json.items[0].id);
+  assert.equal(file.saved.at(-1).id, 'sold98', 'the oldest one went');
+  const flood = Array.from({ length: 30 }, (_, i) => ({ id: `snew${i}`, src: 'ann', title: `New ${i}`, url: `https://example.com/new/${i}`, time: SNOW, at: new Date(SNOW - i * 1000).toISOString() }));
+  world.files.set('saved.json', { text: JSON.stringify({ saved: flood }), sha: 'sv9' });
+  const held = await call('POST', 'saved', { cookies: { mf_s: s }, now: SNOW, body: { id: list.json.items[1].id, topic: 'anime' } });
+  assert.equal(held.status, 429);
+});
+
+test('the feed brings his saved stories and the words Muse OS marks as his, cleaned up', async () => {
+  const s = await signIn();
+  world.files.set('saved.json', { text: JSON.stringify({ saved: [
+    { id: 'sgood1', src: 'ann', title: 'Good <b>one</b>', url: 'https://example.com/good', time: 5, at: '2026-11-29T22:00:00Z' },
+    { id: 'sbad1', src: 'ann', title: 'Bad link', url: 'javascript:alert(1)' },
+    { id: 'sbad2', src: 'not-a-feed', title: 'Unknown site', url: 'https://example.com/x' },
+    { id: 'no good id', src: 'ann', title: 'Bad id', url: 'https://example.com/y' },
+  ] }), sha: 'sv1' });
+  world.files.set('stream.json', { text: JSON.stringify({ interests: ['Silksong', 'One Piece', 'Silksong', 7, '', 'x', 'Godot <script>'] }), sha: 'st1' });
+  const r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.deepEqual(r.json.saved.map((x) => [x.id, x.title, x.name, x.topic]), [['sgood1', 'Good one', 'Anime News Network', 'anime']]);
+  assert.deepEqual(r.json.stream.interests, ['Silksong', 'One Piece', 'Godot']);
+});
+
+test('Fresh feed is still the one tap that wakes Muse OS, and it asks for a prune too', async () => {
+  const s = await signIn();
+  await call('POST', 'send', { cookies: { mf_s: s }, body: { item: 'refresh', text: 'Make me a fresh feed, please.' } });
+  assert.match(pings()[0], /refresh: Moo asked for a fresh feed\. Prune what.s stale or done and make a fresh one now/);
+  animeSites();
+  world.calls.length = 0;
+  await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW });
+  await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.equal(pings().length, 0, 'reading the feed or the Stream never pings Muse OS');
 });

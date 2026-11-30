@@ -102,7 +102,7 @@ a { color: var(--aqua); }
 .top picture { display: contents; } /* the penguin holds still with Reduce Motion: a still picture stands in for the GIF */
 .hello { min-width: 0; flex: 1; }
 h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 6.2vw, 28px); line-height: 1.08; letter-spacing: -.025em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.status { display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 4px; font-family: var(--font-pixel); font-size: 10px; line-height: 14px; letter-spacing: .05em; text-transform: uppercase; color: var(--aqua); transition: color .45s var(--ease); }
+.status { all: unset; box-sizing: border-box; cursor: pointer; max-width: 100%; -webkit-tap-highlight-color: transparent; display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 4px; font-family: var(--font-pixel); font-size: 10px; line-height: 14px; letter-spacing: .05em; text-transform: uppercase; color: var(--aqua); transition: color .45s var(--ease); }
 .status[data-mode="stale"], .status[data-mode="off"] { color: var(--faint); }
 .pulse { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--aqua); flex: none; transition: background-color .45s var(--ease), opacity .45s var(--ease); }
 .pulse.off { background: var(--faint); opacity: .75; }
@@ -114,13 +114,15 @@ h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 
 .fresh { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 999px; cursor: pointer; white-space: nowrap;
   background: var(--soft); border: 1px solid var(--soft-line); color: var(--muted); font-size: 13.5px; font-weight: 650; -webkit-tap-highlight-color: transparent;
   transition: background-color .35s var(--ease), color .35s var(--ease), border-color .35s var(--ease), padding .42s var(--ease), transform .18s var(--ease); }
-.fresh-i { font-size: 16px; line-height: 1; }
+.fresh-i { width: 17px; height: 17px; display: block; flex: none; }
 /* The label grows out of the ↻ (a grid track eases with the words' real width, so it never jumps). */
 .fresh-l { display: inline-grid; grid-template-columns: 0fr; opacity: 0; transition: grid-template-columns .42s var(--ease), opacity .3s var(--ease), margin .42s var(--ease); }
 .fresh:hover { background: var(--soft-hi); color: var(--fg); }
-.fresh.nudge { padding: 0 11px 0 9px; color: var(--fg); background: color-mix(in srgb, var(--aqua) 16%, transparent); border-color: color-mix(in srgb, var(--aqua) 62%, transparent); }
-.fresh.nudge:hover { background: color-mix(in srgb, var(--aqua) 26%, transparent); }
-.fresh.nudge .fresh-l { grid-template-columns: 1fr; opacity: 1; margin-left: 5px; }
+.fresh.coming { color: var(--fg); background: color-mix(in srgb, var(--aqua) 16%, transparent); border-color: color-mix(in srgb, var(--aqua) 62%, transparent); }
+.fresh.coming:hover { background: color-mix(in srgb, var(--aqua) 26%, transparent); }
+/* On a phone the words stay folded (so the greeting keeps its room): the sparkle twinkles and the live line says
+   a fresh one is coming. With room to spare, the words show and roll over to "On its way…". */
+@media (min-width: 440px) { .fresh { padding: 0 12px 0 10px; } .fresh .fresh-l { grid-template-columns: 1fr; opacity: 1; margin-left: 6px; } }
 .fresh.coming { cursor: default; }
 .fresh .morph, .btn .morph, .morph:has(> .mt-in) { text-overflow: clip; } /* no "…" flashing by while the words roll over */
 .fresh:not([disabled]):active { transform: scale(.95); }
@@ -360,7 +362,6 @@ h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 
 .gate { view-transition-name: gate; } /* the sign-in card morphs between its states (the button, the code, an error line) */
 #toast { view-transition-name: toast; } /* a toast that's up stays on top while the cards morph (it used to drop behind them and pop back) */
 .say-box { view-transition-name: say; }
-#convo { view-transition-name: convo; }
 .filters { view-transition-name: filters; }
 .skel { pointer-events: none; }
 .skel::before { background: var(--line-hi); box-shadow: 0 0 0 2.5px var(--night); }
@@ -486,3 +487,203 @@ a.ev { display: block; color: inherit; text-decoration: none; -webkit-tap-highli
 a.ev:active { transform: scale(.97); }
 a.ev:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 @media (hover: hover) { a.ev.shelf:hover { border-color: color-mix(in srgb, var(--amber) 60%, transparent); background: color-mix(in srgb, var(--amber) 15%, var(--card)); } }
+
+/* ---------- Live, the inbox, the tabs and the Stream (Moo, Nov 29) ---------- */
+/* No browser bounce or pull-to-reload at the top: the page's own pull (below) checks again, without reloading. */
+html { overscroll-behavior-y: none; }
+
+/* The header's round buttons: the inbox, with a badge when something came back. */
+.hbtn { all: unset; box-sizing: border-box; position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  background: var(--soft); border: 1px solid var(--soft-line); color: var(--muted); transition: background-color .25s var(--ease), color .25s var(--ease), transform .18s var(--ease), border-color .25s var(--ease); }
+.hbtn svg { width: 19px; height: 19px; display: block; }
+.hbtn:hover { background: var(--soft-hi); color: var(--fg); }
+.hbtn:active { transform: scale(.92); }
+.hbtn:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+.badge { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center; box-sizing: border-box;
+  background: var(--pink); color: #fff; font: 700 11px/1 var(--font-body); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--night), 0 4px 12px -3px color-mix(in srgb, var(--pink) 70%, transparent); pointer-events: none; }
+/* While Muse OS owes an answer, a soft ring breathes around the inbox. */
+.hbtn.waiting { color: var(--aqua); border-color: color-mix(in srgb, var(--aqua) 55%, transparent); }
+.hbtn.waiting::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid var(--aqua); opacity: 0; pointer-events: none; }
+
+/* The tab bar: Feed and Stream, staying at the top as the page scrolls (no blur: the glow behind is already soft). */
+.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: flex; align-items: center; gap: 8px; margin: 12px -16px 0; padding: 8px 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--night) 94%, transparent) 70%, color-mix(in srgb, var(--night) 0%, transparent)); }
+.tabs::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: env(safe-area-inset-top, 0px); background: var(--night); } /* covers the status bar once it sticks */
+.seg { position: relative; flex: 1; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); max-width: 360px; }
+.seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: var(--solid); box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--violet) 60%, transparent);
+  transition: transform .42s var(--spring); }
+.tabs[data-tab="stream"] .seg-thumb { transform: translateX(100%); }
+.seg-tab { all: unset; box-sizing: border-box; position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  font-size: 14px; font-weight: 700; color: var(--muted); -webkit-tap-highlight-color: transparent; transition: color .3s var(--ease), transform .18s var(--ease); }
+.seg-tab[aria-selected="true"] { color: var(--on-solid); }
+.seg-tab:active { transform: scale(.96); }
+.seg-tab:focus-visible { outline: 2px solid var(--aqua); outline-offset: 1px; }
+.live-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--aqua); flex: none; }
+.live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--aqua); opacity: 0; }
+.seg-tab[aria-selected="true"] .live-dot, .seg-tab[aria-selected="true"] .live-dot::after { background: var(--on-solid); }
+.seg-new { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: inline-grid; place-items: center; box-sizing: border-box; background: var(--aqua); color: var(--on-link); font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums; }
+/* The small inbox button on the bar shows once the header has scrolled away. */
+.mini-inbox { opacity: 0; transform: scale(.7); pointer-events: none; margin-left: -42px; transition: opacity .3s var(--ease), transform .38s var(--spring), margin .38s var(--ease); }
+.tabs.away .mini-inbox { opacity: 1; transform: none; pointer-events: auto; margin-left: 0; }
+
+/* One line under the Say box: what is on its way, or what came back (a tap opens the inbox). */
+.peek { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 7px 12px; border-radius: 14px; -webkit-tap-highlight-color: transparent;
+  background: var(--soft); border: 1px solid var(--soft-line); font-size: 13px; color: var(--muted); transition: background-color .25s var(--ease), transform .18s var(--ease), border-color .25s var(--ease); }
+.peek:hover { background: var(--soft-hi); }
+.peek:active { transform: scale(.98); }
+.peek.back { color: var(--fg); background: color-mix(in srgb, var(--aqua) 12%, transparent); border-color: color-mix(in srgb, var(--aqua) 45%, transparent); }
+.peek-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.peek-go { flex: none; font-size: 12px; font-weight: 700; color: var(--aqua); }
+.peek-i { flex: none; }
+
+/* The inbox: a tall sheet with its own scroll, newest conversation first. */
+.inbox-sheet { max-height: min(88vh, 900px); grid-template-rows: auto auto minmax(0, 1fr); padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+.inbox-head { display: flex; align-items: center; gap: 8px; }
+.inbox-head h2 { flex: 1; }
+.inbox-head .chipbtn { padding: 6px 12px; font-size: 13.5px; }
+.sheet .inbox-sub { font-size: 13px; color: var(--faint); }
+.inbox-list { overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 18px; align-content: start; padding: 4px 2px 8px; margin: 0 -2px; }
+.inbox-list .convo-group { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.inbox-list .convo-group:last-child { border-bottom: 0; }
+.inbox-list .convo-group.unread .about { color: var(--fg); }
+.inbox-list .about { display: flex; align-items: center; gap: 6px; white-space: normal; }
+.inbox-list .about .new { flex: none; background: var(--aqua); }
+.inbox-list .thread { margin-top: 6px; }
+.inbox-empty { text-align: center; padding: 28px 10px; color: var(--muted); }
+.inbox-empty b { display: block; font-family: var(--font-display); font-size: 19px; color: var(--fg); margin-bottom: 4px; }
+
+/* ---------- the Stream: like a chat, newest at the bottom ---------- */
+.topics { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 10px -2px 0; padding: 2px; }
+.topics::-webkit-scrollbar { display: none; }
+.topics button { all: unset; box-sizing: border-box; cursor: pointer; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 650;
+  color: var(--muted); background: var(--soft); border: 1px solid transparent; -webkit-tap-highlight-color: transparent; transition: transform .18s var(--ease), background-color .22s var(--ease), color .22s var(--ease); }
+.topics button:hover { color: var(--fg); background: var(--soft-hi); }
+.topics button:active { transform: scale(.96); }
+.topics button[aria-pressed="true"] { color: var(--on-solid); background: var(--solid); }
+.streambox { margin-top: 14px; min-height: calc(100vh - 230px); display: flex; flex-direction: column; justify-content: flex-end; }
+.stream { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.s-day { justify-self: center; margin: 8px 0 2px; }
+.s-day span { display: inline-block; padding: 3px 11px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); font-family: var(--font-pixel); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.s-item { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; align-items: end; }
+.s-ava { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; line-height: 1;
+  background: color-mix(in srgb, var(--tc, var(--violet)) 22%, var(--card)); border: 1px solid color-mix(in srgb, var(--tc, var(--violet)) 45%, transparent); }
+.s-bub { position: relative; min-width: 0; border-radius: 18px 18px 18px 6px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--lift); transition: border-color .25s var(--ease), background-color .25s var(--ease), transform .18s var(--ease); }
+.s-link { display: grid; gap: 2px; padding: 9px 44px 10px 13px; color: inherit; text-decoration: none; border-radius: inherit; -webkit-tap-highlight-color: transparent; }
+.s-link:focus-visible { outline: 2px solid var(--tc, var(--aqua)); outline-offset: 2px; }
+.s-bub:has(.s-link:active) { transform: scale(.985); }
+@media (hover: hover) { .s-bub:hover { border-color: color-mix(in srgb, var(--tc, var(--violet)) 50%, transparent); background: var(--card-hi); } }
+.s-meta { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; font-size: 12px; color: var(--faint); line-height: 1.5; }
+.s-meta b { font-family: var(--font-pixel); font-weight: 400; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--tc, var(--violet)); }
+.s-you { font-size: 11px; font-weight: 700; color: var(--amber); }
+.s-title { font-weight: 650; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; color: var(--fg); }
+.s-sum { font-size: 13.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.s-save { all: unset; box-sizing: border-box; position: absolute; top: 5px; right: 5px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  color: var(--faint); font-size: 17px; line-height: 1; transition: color .22s var(--ease), background-color .22s var(--ease), transform .18s var(--ease); }
+.s-save:hover { background: var(--soft-hi); color: var(--fg); }
+.s-save:active { transform: scale(.88); }
+.s-save:focus-visible { outline: 2px solid var(--amber); outline-offset: 0; }
+.s-save[aria-pressed="true"] { color: var(--amber); }
+.s-save .tapword { bottom: calc(100% + 4px); left: auto; right: 0; translate: none; }
+.s-empty { list-style: none; }
+.s-skel { list-style: none; display: grid; gap: 10px; }
+.s-skel .s-bub { padding: 4px 14px 6px; }
+.typing { display: flex; align-items: center; margin-top: 10px; padding-left: 40px; }
+.dots { display: inline-flex; gap: 4px; padding: 11px 13px; border-radius: 16px 16px 16px 6px; background: var(--card); border: 1px solid var(--line); }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.stream-foot { margin: 16px 0 0; color: var(--faint); font-size: 12.5px; text-align: center; text-wrap: balance; }
+.stream-foot .pulse { display: inline-block; vertical-align: 1px; margin-right: 7px; }
+/* "3 new": waits at the bottom while he reads further up. */
+.newpill { all: unset; box-sizing: border-box; position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 25; transform: translateX(-50%); cursor: pointer; padding: 9px 16px; border-radius: 999px;
+  background: var(--solid); color: var(--on-solid); font-weight: 700; font-size: 14px; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .5); -webkit-tap-highlight-color: transparent; transition: transform .18s var(--ease); }
+.newpill:active { transform: translateX(-50%) scale(.95); }
+
+/* Live now: the freshest headlines, riding at the top of the Feed. */
+.live-node .m-head { gap: 7px; }
+.live-node .m-head .live-dot { width: 6px; height: 6px; }
+.strip-more { all: unset; cursor: pointer; margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--aqua); padding: 0 2px; border-radius: 6px; transition: transform .18s var(--ease), opacity .2s var(--ease); }
+.strip-more:active { transform: scale(.95); }
+.strip-more:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+.ev.live { width: 230px; max-width: 72vw; min-width: 0; display: block; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent;
+  background: color-mix(in srgb, var(--tc, var(--aqua)) 10%, var(--card)); border-color: color-mix(in srgb, var(--tc, var(--aqua)) 34%, transparent);
+  transition: transform .18s var(--ease), border-color .2s var(--ease), background-color .2s var(--ease); }
+.ev.live .t { color: var(--tc, var(--aqua)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev .n2 { font-weight: 600; font-size: 14px; line-height: 1.3; margin-top: 3px; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; }
+.ev.live:active { transform: scale(.97); }
+.ev.live:focus-visible { outline: 2px solid var(--tc, var(--aqua)); outline-offset: 2px; }
+@media (hover: hover) { .ev.live:hover { border-color: color-mix(in srgb, var(--tc, var(--aqua)) 60%, transparent); } }
+
+/* Pull down to check: the page follows the finger on a soft rubber band, a drop fills as it goes, and it springs back. */
+.ptr { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 35; pointer-events: none; --p: 0;
+  transform: translate(-50%, calc(var(--pull, 0px) * .8 - 38px)); opacity: var(--p); transition: transform .45s var(--spring), opacity .3s var(--ease); }
+html.pulling .ptr { transition: none; }
+.ptr-pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 9px; border-radius: 999px; background: var(--solid); color: var(--on-solid); font-weight: 650; font-size: 13px; box-shadow: 0 8px 22px -8px rgba(0, 0, 0, .5); }
+.ptr-drop { position: relative; width: 16px; height: 16px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--on-solid) 30%, transparent); overflow: hidden; flex: none; }
+.ptr-drop::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--p) * 100%); background: var(--aqua); }
+.ptr.ready .ptr-drop, .ptr.busy .ptr-drop, .ptr.done .ptr-drop { border-color: var(--aqua); }
+.ptr.busy, .ptr.done { opacity: 1; }
+.ptr.busy .ptr-drop::before, .ptr.done .ptr-drop::before { height: 100%; }
+html.pulling .wrap, html.pull-busy .wrap { transform: translateY(calc(var(--pull, 0px) * .62)); }
+.wrap { transition: transform .45s var(--spring); }
+html.pulling .wrap { transition: none; }
+
+.tabs { view-transition-name: tabs; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .badge:not([hidden]) { animation: popIn .32s var(--spring) backwards; }
+  .badge.bump { animation: bump .45s var(--spring); }
+  .badge.closing { animation: popOut .19s ease-in both; }
+  .hbtn.waiting::after { animation: breathe 2.4s ease-out infinite; --grow: 1.45; }
+  .hbtn:not([hidden]) { animation: popIn .36s var(--spring) backwards; }
+  .hbtn.closing { animation: popOut .19s ease-in both; }
+  .tabs:not([hidden]) { animation: breatheIn .45s var(--ease) backwards; animation-delay: 80ms; }
+  .tabs.closing { animation: fadeOut .19s ease-in both; }
+  .seg-new:not([hidden]) { animation: popIn .32s var(--spring) backwards; }
+  .seg-new.closing { animation: popOut .19s ease-in both; }
+  .live-dot::after { animation: breathe 2.4s ease-out infinite; --grow: 3; }
+  .s-item.in { animation: msgIn .5s var(--spring) backwards; }
+  .s-item.soft { animation: fadeIn .45s var(--ease) backwards; }
+  .s-item.skel { animation: breatheIn .5s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+  .typing:not([hidden]) { animation: msgIn .4s var(--spring) backwards; }
+  .typing.closing { animation: typingOut .2s ease-in both; }
+  .dots i { animation: dot 1.2s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: .15s; }
+  .dots i:nth-child(3) { animation-delay: .3s; }
+  .s-save.pop .star { display: inline-block; animation: starPop .5s var(--spring); }
+  .newpill:not([hidden]) { animation: pillIn .38s var(--spring) backwards; }
+  .newpill.closing { animation: pillOut .2s ease-in both; }
+  .ptr.busy .ptr-drop::before { animation: slosh 1.1s ease-in-out infinite; }
+  .ptr.done .ptr-pill { animation: bump .45s var(--spring); }
+  @keyframes bump { 40% { transform: scale(1.28); } }
+  @keyframes msgIn { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+  @keyframes typingOut { to { opacity: 0; transform: scale(.85); } }
+  @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
+  @keyframes starPop { 0% { transform: scale(1); } 40% { transform: scale(1.45) rotate(-12deg); } 100% { transform: scale(1); } }
+  @keyframes pillIn { from { opacity: 0; transform: translate(-50%, 16px) scale(.94); } to { transform: translate(-50%, 0); } }
+  @keyframes pillOut { to { opacity: 0; transform: translate(-50%, 12px); } }
+  @keyframes slosh { 50% { transform: translateY(18%); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.pulling .wrap, html.pull-busy .wrap { transform: none; }
+  .hbtn:active, .seg-tab:active, .peek:active, .topics button:active, .s-save:active, .ev.live:active, .strip-more:active, .s-bub:has(.s-link:active) { transform: none !important; }
+  .newpill:active { transform: translateX(-50%) !important; }
+}
+.quiet .hbtn:not([hidden]), .quiet .tabs:not([hidden]), .quiet .badge:not([hidden]), .quiet .seg-new:not([hidden]) { animation: none; }
+
+/* Switching tabs slides sideways, like turning a page: the Stream comes in from the right, the Feed from the left.
+   Only the tab bar stays put (it has its own name); the rest moves as one page while it happens. */
+html.vt-tab .gist, html.vt-tab .say-box, html.vt-tab .filters, html.vt-tab .river > *, html.vt-tab .peek { view-transition-name: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-vt="left"]::view-transition-old(root) { animation: vtOutLeft .38s var(--ease) both; }
+  html[data-vt="left"]::view-transition-new(root) { animation: vtInRight .38s var(--ease) both; }
+  html[data-vt="right"]::view-transition-old(root) { animation: vtOutRight .38s var(--ease) both; }
+  html[data-vt="right"]::view-transition-new(root) { animation: vtInLeft .38s var(--ease) both; }
+  @keyframes vtOutLeft { to { opacity: 0; transform: translateX(-14%); } }
+  @keyframes vtInRight { from { opacity: 0; transform: translateX(14%); } }
+  @keyframes vtOutRight { to { opacity: 0; transform: translateX(14%); } }
+  @keyframes vtInLeft { from { opacity: 0; transform: translateX(-14%); } }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fresh.coming .fresh-i { animation: twinkle 1.6s ease-in-out infinite; }
+  @keyframes twinkle { 50% { transform: scale(.78) rotate(18deg); opacity: .75; } }
+}

@@ -23,6 +23,7 @@
 //   FEED_DATA_DIR          its folder in that repo; "/" for the top of the repo (not secret)      (optional)
 
 import { clean, cookie, deriveKey, digest, json, parseJSON, readCookies, seal, toB64, unseal, utf8 } from './lib.js';
+import { FEEDS, TOPICS, httpsUrl, plainText, readTopic } from './stream.js';
 
 export const CONFIG = {
   owner: 'jasonmuse',
@@ -91,6 +92,8 @@ const ROUTES = {
   'POST send': send,
   'POST prefs': savePrefs,
   'GET picture': picture,
+  'GET stream': stream,
+  'POST saved': saveStory,
 };
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
@@ -263,15 +266,18 @@ function vaultTrouble(status, what) {
   return new HttpError(502, 'github', `${what} ${status}`);
 }
 
-const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!) {
+const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!) {
   repository(owner: $owner, name: $name) {
     feed: object(expression: $feed) { ... on Blob { text } }
     prefs: object(expression: $prefs) { ... on Blob { text } }
     replies: object(expression: $replies) { ... on Tree { entries { name type object { ... on Blob { text } } } } }
+    stream: object(expression: $stream) { ... on Blob { text } }
+    saved: object(expression: $saved) { ... on Blob { text } }
   }
 }`;
 
-// One GitHub call for everything the page shows: the feed, his 👍/👎 and every reply with its answer.
+// One GitHub call for everything the page shows: the feed, his 👍/👎, every reply with its answer, what he saved
+// from the Stream, and the words Muse OS marks as his (stream.json).
 async function readVault(env) {
   const where = place(env);
   const at = (p) => `${CONFIG.branch}:${[...where.dir, p].join('/')}`;
@@ -280,7 +286,7 @@ async function readVault(env) {
     headers: ghHeaders(env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
     body: JSON.stringify({
       query: VAULT_QUERY,
-      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies') },
+      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json') },
     }),
   });
   if (!r.ok) throw vaultTrouble(r.status, 'read');
@@ -293,7 +299,13 @@ async function readVault(env) {
     .map((e) => parseJSON(e.object && e.object.text))
     .filter((x) => x && typeof x.id === 'string')
     .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-  return { feed: parseJSON(repo.feed && repo.feed.text), prefs: parseJSON(repo.prefs && repo.prefs.text), replies };
+  return {
+    feed: parseJSON(repo.feed && repo.feed.text),
+    prefs: parseJSON(repo.prefs && repo.prefs.text),
+    replies,
+    stream: parseJSON(repo.stream && repo.stream.text),
+    saved: parseJSON(repo.saved && repo.saved.text),
+  };
 }
 
 async function getFile(env, name, { signal } = {}) {
@@ -381,7 +393,14 @@ async function picture(ctx) {
 async function getFeed(ctx) {
   const user = await needUser(ctx);
   const v = await readVault(ctx.env);
-  const out = { user: { login: user.login }, feed: v.feed, prefs: v.prefs, replies: v.replies.slice(0, 60).map(publicReply) };
+  const out = {
+    user: { login: user.login },
+    feed: v.feed,
+    prefs: v.prefs,
+    replies: v.replies.slice(0, 60).map(publicReply),
+    saved: savedList(v.saved),
+    stream: { interests: interestsOf(v.stream) },
+  };
   const etag = `W/"${await digest(JSON.stringify(out))}"`;
   const headers = { etag, ...(await renewal(ctx, user)) };
   if (ctx.request.headers.get('if-none-match') === etag) return json(null, 304, headers);
@@ -401,7 +420,8 @@ function replyId(now) {
 // someone's feedback) can never arrive looking like Moo's words. His words and the card they're about stay in
 // the reply file, each in its own field.
 function fireText(r) {
-  if (r.item === 'refresh') return `📰 Muse Feed · ${r.id} · refresh: Moo asked for a fresh feed. Make one now (Wiki/Projects/Muse Feed.md › Work site), then answer this reply.`;
+  // (Fresh feed is the one button that wakes Muse OS: the page re-reads the saved feed and the Stream by itself.)
+  if (r.item === 'refresh') return `📰 Muse Feed · ${r.id} · refresh: Moo asked for a fresh feed. Prune what's stale or done and make a fresh one now (Wiki/Projects/Muse Feed.md › Work site), then answer this reply.`;
   return `📰 Muse Feed · ${r.id} · reply: Moo sent something on Muse Feed. His words and what they're about are in the feed's replies/${r.id}.json (only "text" is his; the rest is card text). Answer in that file.`;
 }
 
@@ -580,6 +600,97 @@ async function savePrefs(ctx) {
     try {
       await putFile(ctx.env, 'prefs.json', content, 'feed: Moo tuned Muse Feed (👍/👎)', cur && cur.sha);
       return json({ ok: true, weights: sorted });
+    } catch (e) {
+      if (!(e instanceof HttpError && e.code === 'conflict') || tries >= 2) throw e;
+    }
+  }
+}
+
+// ---------- the Stream: real RSS from the sites in stream.js ----------
+// Read here, one topic a call, never by Muse OS (no usage). Only the fixed list is ever fetched: the page names a
+// topic, never an address.
+
+async function stream(ctx) {
+  const user = await needUser(ctx);
+  const topic = ctx.url.searchParams.get('t') || '';
+  if (!Object.hasOwn(TOPICS, topic)) throw new HttpError(400, 'bad_topic');
+  const got = await readTopic(topic, { now: ctx.now, later: ctx.later });
+  const items = got && Array.isArray(got.items) ? got.items : [];
+  const out = { topic, label: TOPICS[topic].label, at: got ? got.at : ctx.now, items };
+  const etag = `W/"${await digest(JSON.stringify([topic, items]))}"`; // (the same stories give the same stamp, whenever they were read)
+  const headers = { etag, ...(await renewal(ctx, user)) };
+  if (ctx.request.headers.get('if-none-match') === etag) return json(null, 304, headers);
+  return json(out, 200, headers);
+}
+
+// ---------- saved from the Stream ("I can snag one that looks interesting") ----------
+// saved.json in the feed's folder, newest first. Only a story the API itself just read can be saved: the page sends
+// its id and topic, and the title, link and source are taken from the API's own copy, so nothing the page says
+// goes into the vault as a story.
+const SAVED_MAX = 100;
+const STORY_ID = /^s[0-9a-z]{1,14}$/;
+const FEED_IDS = new Set(FEEDS.map((f) => f.id));
+
+function savedList(v) {
+  const list = v && Array.isArray(v.saved) ? v.saved : [];
+  const out = [];
+  for (const s of list) {
+    if (!s || !STORY_ID.test(String(s.id)) || !FEED_IDS.has(s.src)) continue;
+    const url = httpsUrl(s.url);
+    const title = plainText(s.title).slice(0, 200);
+    if (!url || !title) continue;
+    const feed = FEEDS.find((f) => f.id === s.src);
+    out.push({
+      id: s.id, src: s.src, name: feed.name, topic: feed.topic, title, summary: plainText(s.summary).slice(0, 240), url,
+      time: Number.isFinite(s.time) ? s.time : 0, at: typeof s.at === 'string' ? s.at.slice(0, 30) : '',
+    });
+    if (out.length >= SAVED_MAX) break;
+  }
+  return out;
+}
+
+// The words Muse OS marks as Moo's in the Stream (stream.json › interests): plain words, a few dozen at most.
+function interestsOf(v) {
+  const list = v && Array.isArray(v.interests) ? v.interests : [];
+  const out = [];
+  for (const w of list) {
+    const word = plainText(typeof w === 'string' ? w : '').slice(0, 40);
+    if (word.length >= 2 && !out.includes(word)) out.push(word);
+    if (out.length >= 80) break;
+  }
+  return out;
+}
+
+async function saveStory(ctx) {
+  await needUser(ctx);
+  const b = await readBody(ctx.request);
+  const id = String(b.id || '');
+  if (!STORY_ID.test(id)) throw new HttpError(400, 'bad_id');
+  const remove = b.remove === true;
+  let story = null;
+  if (!remove) {
+    const topic = String(b.topic || '');
+    if (!Object.hasOwn(TOPICS, topic)) throw new HttpError(400, 'bad_topic');
+    const find = (got) => (got && Array.isArray(got.items) ? got.items.find((it) => it.id === id) : null);
+    story = find(await readTopic(topic, { now: ctx.now, later: ctx.later })) || find(await readTopic(topic, { now: ctx.now, later: ctx.later, fresh: true }));
+    if (!story) throw new HttpError(404, 'not_in_stream');
+  }
+  for (let tries = 0; ; tries++) {
+    const cur = await getFile(ctx.env, 'saved.json');
+    const was = savedList(parseJSON(cur && cur.text));
+    if (!remove) {
+      // A sign-in that saves more than anyone would in ten minutes is held off (each save is a change in the vault).
+      const recent = was.filter((s) => Date.parse(s.at) > ctx.now - 10 * 60e3).length;
+      if (recent >= 30 && !was.some((s) => s.id === id)) return json({ error: 'too_many', wait: 600 }, 429, { 'retry-after': '600' });
+    }
+    const rest = was.filter((s) => s.id !== id);
+    if (remove && rest.length === was.length) return json({ ok: true, saved: was, unchanged: true });
+    if (!remove && rest.length < was.length) return json({ ok: true, saved: was, unchanged: true });
+    const next = remove ? rest : [{ ...story, at: new Date(ctx.now).toISOString() }, ...rest].slice(0, SAVED_MAX);
+    const content = `${JSON.stringify({ saved: next, updated: new Date(ctx.now).toISOString(), from: 'muselabs.app/feed' }, null, 2)}\n`;
+    try {
+      await putFile(ctx.env, 'saved.json', content, remove ? 'feed: Moo unsaved a story from the Stream' : 'feed: Moo saved a story from the Stream', cur && cur.sha);
+      return json({ ok: true, saved: savedList({ saved: next }) });
     } catch (e) {
       if (!(e instanceof HttpError && e.code === 'conflict') || tries >= 2) throw e;
     }
