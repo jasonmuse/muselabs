@@ -173,7 +173,9 @@ test('a broken site, a missing one or one that never answers leaves the rest of 
   pages[games[0].url] = 'hang'; pages[games[1].url] = 'down'; pages[games[2].url] = 404; pages[games[3].url] = '<html>not a feed</html>';
   globalThis.fetch = fakeWeb(pages).fetch; globalThis.caches = undefined;
   const t0 = Date.now();
-  const got = await readTopic('games', { now: NOW });
+  // (Node's AbortSignal.timeout doesn't keep the process awake by itself; Cloudflare doesn't need this.)
+  const awake = setInterval(() => {}, 20);
+  const got = await readTopic('games', { now: NOW }).finally(() => clearInterval(awake));
   assert.ok(Date.now() - t0 < 2000, 'the site that never answers is given up on');
   assert.deepEqual(got.items.map((it) => it.title).sort(), games.slice(4).map((f) => `${f.name} ok`).sort());
   assert.equal(got.feeds[games[0].id], 'error');
