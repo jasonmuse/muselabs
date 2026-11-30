@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Muse Shelf: track movies, shows, games and books in one app</title>
+    <meta
+      name="description"
+      content="Muse Shelf is a free iPhone app that keeps your movies, shows, anime, games, books and music in one place. Import from Letterboxd, Goodreads, TV Time, IMDb and StoryGraph, see what friends are into, and ask Muse for a pick."
+    />
+    <link rel="canonical" href="https://muselabs.app/shelf/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Muse Labs" />
+    <meta property="og:url" content="https://muselabs.app/shelf/" />
+    <meta property="og:title" content="Muse Shelf: everything you watch, play and read, on one shelf" />
+    <meta property="og:description" content="Movies, shows, anime, games, books and music in one free iPhone app. Bring your history from Letterboxd, Goodreads or TV Time." />
+    <meta property="og:image" content="https://muselabs.app/assets/og-muselabs.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0E0D13" />
+    <link rel="icon" href="/assets/penguin/muse-labs-favicon.png" />
+    <link rel="apple-touch-icon" href="/assets/penguin/muse-labs-touch.png" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <script src="/assets/motion.js" defer></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Muse Shelf",
+            "alternateName": "Muse Shelf: Movies, TV & Games",
+            "description": "A free iPhone app that keeps your movies, shows, anime, games, books and music in one place, with imports from Letterboxd, Goodreads, TV Time, IMDb and StoryGraph, friends, Ask Muse picks and a release calendar.",
+            "applicationCategory": "EntertainmentApplication",
+            "operatingSystem": "iOS",
+            "url": "https://muselabs.app/shelf/",
+            "downloadUrl": "https://apps.apple.com/us/app/muse-shelf-movies-tv-games/id6761553132",
+            "image": "https://muselabs.app/assets/shelf/muse-shelf-icon.webp",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "author": { "@type": "Person", "name": "Jason Muse" },
+            "publisher": { "@type": "Organization", "name": "Muse Labs", "url": "https://muselabs.app/" }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Is Muse Shelf free?",
+                "acceptedAnswer": { "@type": "Answer", "text": "Yes. Everything on this page is free, with ads. Muse Pro is optional: it removes the ads and adds moving backgrounds, your own Home title, cloud sync across your devices and your AI connected." }
+              },
+              {
+                "@type": "Question",
+                "name": "What can I track with Muse Shelf?",
+                "acceptedAnswer": { "@type": "Answer", "text": "Movies, TV shows, anime, video games, books and music, all on one shelf: what you're into now, what's up next and everything you've finished." }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I bring my history from another app?",
+                "acceptedAnswer": { "@type": "Answer", "text": "Yes. Muse Shelf reads the export files from Letterboxd, Goodreads, TV Time, IMDb and StoryGraph. Serializd and Backloggd don't have export files yet, so copy your list from their site and paste it; Muse sorts out a pasted list. In the app: Settings › Import from another app." }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Muse Shelf on Android?",
+                "acceptedAnswer": { "@type": "Answer", "text": "Not yet. Muse Shelf is on iPhone right now." }
+              },
+              {
+                "@type": "Question",
+                "name": "Who makes Muse Shelf?",
+                "acceptedAnswer": { "@type": "Answer", "text": "Jason Muse, one person in Boston, under the name Muse Labs." }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+    <style>
+      .brand img { border-radius: 8px; }
+      .store { display: inline-flex; align-items: center; gap: 10px; }
+      .store img { width: 28px; height: 28px; border-radius: 7px; }
+
+      /* Three real screens. On a phone they swipe sideways; on a wide screen they sit side by side. */
+      .shots {
+        display: flex; gap: 18px; max-width: 980px; margin: 40px auto 0; padding: 4px 22px 30px;
+        overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
+      }
+      .shots::-webkit-scrollbar { display: none; }
+      .shot { flex: none; margin: 0; scroll-snap-align: center; }
+      .shot:first-child { margin-left: auto; }
+      .shot:last-child { margin-right: auto; }
+      .shot img {
+        display: block; width: min(250px, 66vw); border: 6px solid var(--border); border-radius: 36px;
+        background: var(--surface); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+      }
+      .shot figcaption { margin-top: 12px; color: var(--dim); font-size: 14px; text-align: center; }
+
+      .imports { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; max-width: 980px; margin: 0 auto; padding: 0; list-style: none; }
+      .imports li { padding: 18px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--dim); }
+      .imports strong { display: block; margin-bottom: 4px; color: var(--text); }
+      .center { text-align: center; }
+      .guides { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; max-width: 820px; margin: 0 auto; }
+      .guide { display: block; padding: 20px 22px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); text-decoration: none; }
+      .guide span { display: block; margin-top: 4px; color: var(--dim); font-size: 15px; }
+
+      @media screen and (prefers-reduced-motion: no-preference) {
+        .shots { scroll-behavior: smooth; }
+        .shot img { transition: translate 420ms var(--spring), box-shadow 300ms var(--ease-out); }
+        .guide { transition: translate 320ms var(--spring), border-color 240ms var(--ease-out); -webkit-tap-highlight-color: transparent; }
+        .guide:active { scale: 0.98; transition: scale 100ms ease-out; }
+        @media (hover: hover) {
+          .shot img:hover { translate: 0 -6px; box-shadow: 0 40px 90px rgba(0, 0, 0, 0.6); }
+          .guide:hover { translate: 0 -2px; border-color: var(--primary); }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/shelf/"><img src="/assets/shelf/muse-shelf-icon.webp" alt="" width="32" height="32" />Muse Shelf</a>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#import">Bring your shelf</a>
+        <a href="#faq">Questions</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Track movies, shows, games and books <span class="grad">in one app.</span></h1>
+        <p class="lede">
+          Muse Shelf keeps the movies, shows, anime, games, books and music in your life together: what you're into now, what's up
+          next, and everything you've finished.
+        </p>
+        <div class="stores">
+          <a class="store" href="https://apps.apple.com/us/app/muse-shelf-movies-tv-games/id6761553132">
+            <img src="/assets/shelf/muse-shelf-icon.webp" alt="" width="28" height="28" />Get it on the App Store
+          </a>
+        </div>
+        <p class="fine">Free on iPhone · Muse Pro is optional</p>
+        <div class="shots">
+          <figure class="shot">
+            <img src="/assets/shelf/home.webp" alt="Muse Shelf's Home: games, movies, shows and books on shelves, with Muse the pixel penguin" width="600" height="1067" />
+            <figcaption>Your shelf</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="/assets/shelf/spin.webp" alt="Ask Muse spinning picks from an Up Next list" width="600" height="1067" />
+            <figcaption>Ask Muse for a pick</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="/assets/shelf/wrapped.webp" alt="Muse Wrapped: everything you finished this year" width="600" height="1067" />
+            <figcaption>Your year, wrapped</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <h2>What it does</h2>
+        <div class="features six">
+          <div class="card">
+            <h3>One shelf for everything</h3>
+            <p>Movies, shows, anime, games, books and music together, sorted into what you're on now, what's up next and what you've finished.</p>
+          </div>
+          <div class="card">
+            <h3>Bring your history</h3>
+            <p>Import from Letterboxd, Goodreads, TV Time, IMDb and StoryGraph, or paste any list and Muse sorts it out. Covers and details fill in by themselves.</p>
+          </div>
+          <div class="card">
+            <h3>Ask Muse for a pick</h3>
+            <p>Ask for "something cozy tonight" or "a game I can beat in one night". Can't decide? Spin the wheel over your Up Next.</p>
+          </div>
+          <div class="card">
+            <h3>See what friends are into</h3>
+            <p>Add friends, see what they're watching, reading and playing, and browse each other's shelves. Your notes stay private.</p>
+          </div>
+          <div class="card">
+            <h3>Never miss a release</h3>
+            <p>Release dates and new episodes land on your calendar, with alerts. Explore shows what's trending and what's coming out.</p>
+          </div>
+          <div class="card">
+            <h3>Make it yours</h3>
+            <p>Rate, review and track your progress, pick a theme for your mood, and get your year wrapped every December.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="import" class="section">
+        <h2>Bring your shelf</h2>
+        <p class="lede center">In Muse Shelf, open Settings › Import from another app, then choose the file you saved.</p>
+        <ul class="imports">
+          <li><strong>Letterboxd</strong>Films, watchlist, ratings and reviews: the export .zip from Settings › Data on letterboxd.com.</li>
+          <li><strong>Goodreads</strong>Books and shelves: the library .csv from My Books › Import and export.</li>
+          <li><strong>TV Time</strong>Shows and films: the gdpr-data.zip you saved before it shut down. <a href="/shelf/tv-time/">How to move from TV Time</a></li>
+          <li><strong>IMDb</strong>Ratings and watchlist: the .csv from Your ratings or Your watchlist › Export.</li>
+          <li><strong>StoryGraph</strong>Books: the library .csv from Manage account › Export StoryGraph library.</li>
+          <li><strong>Serializd and Backloggd</strong>No export files yet, so copy your list from their site and paste it. Muse sorts out a pasted list.</li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <h2>Free, with Muse Pro if you want more</h2>
+        <div class="plans">
+          <div class="plan">
+            <h3>Free</h3>
+            <p class="price">$0</p>
+            <ul>
+              <li>Everything on this page</li>
+              <li>Imports, friends, Ask Muse and the calendar</li>
+              <li>Ads keep it free</li>
+            </ul>
+          </div>
+          <div class="plan pro">
+            <h3>Muse Pro</h3>
+            <p class="price">Optional</p>
+            <ul>
+              <li>No ads</li>
+              <li>Backgrounds that move: daisies, aurora, starlight, waves, your favorite posters, even GIFs</li>
+              <li>A Home title in your own color, glow and font</li>
+              <li>Cloud sync across your devices, and your AI connected</li>
+            </ul>
+            <p class="fine">Monthly, yearly with a free first week for new subscribers, or once for lifetime, inside the app.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Guides</h2>
+        <div class="guides">
+          <a class="guide" href="/shelf/tv-time/">Moving from TV Time<span>TV Time shut down in July. If you saved your export, here's how to bring your shows over.</span></a>
+          <a class="guide" href="/shelf/compare/">What each tracking app does best<span>Letterboxd, Serializd, Trakt, Goodreads, StoryGraph and more, side by side.</span></a>
+        </div>
+      </section>
+
+      <section id="faq" class="section faq">
+        <h2>Questions</h2>
+        <details>
+          <summary>Is Muse Shelf free?</summary>
+          <p>Yes. Everything on this page is free, with ads. Muse Pro is optional: it removes the ads and adds moving backgrounds, your own Home title, cloud sync across your devices and your AI connected.</p>
+        </details>
+        <details>
+          <summary>What can I track?</summary>
+          <p>Movies, TV shows, anime, video games, books and music, all on one shelf: what you're into now, what's up next and everything you've finished.</p>
+        </details>
+        <details>
+          <summary>Can I bring my history from another app?</summary>
+          <p>Yes. Muse Shelf reads the export files from Letterboxd, Goodreads, TV Time, IMDb and StoryGraph. Serializd and Backloggd don't have export files yet, so copy your list from their site and paste it. In the app: Settings › Import from another app.</p>
+        </details>
+        <details>
+          <summary>Is it on Android?</summary>
+          <p>Not yet. Muse Shelf is on iPhone right now.</p>
+        </details>
+        <details>
+          <summary>Who makes it?</summary>
+          <p>Jason Muse, one person in Boston, under the name <a href="/">Muse Labs</a>. Updates come most nights.</p>
+        </details>
+        <details>
+          <summary>Where do I get help?</summary>
+          <p>In the app, open Settings › Help &amp; feedback and you'll get a reply right there. Help and the privacy policy are also at <a href="https://musemedia.app/">musemedia.app</a>.</p>
+        </details>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>© 2026 Jason Muse</span>
+      <a href="/">Muse Labs</a>
+      <a href="/shelf/tv-time/">Moving from TV Time</a>
+      <a href="/shelf/compare/">What each app does best</a>
+      <a href="https://musemedia.app/">Help</a>
+      <a href="mailto:admin@muselabs.app">admin@muselabs.app</a>
+    </footer>
+  </body>
+</html>
