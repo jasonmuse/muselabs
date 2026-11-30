@@ -26,11 +26,37 @@
       .stores { margin-bottom: 8px; }
       a.store.ghost { border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 650; }
 
-      .work { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
-      .work a { display: flex; gap: 16px; align-items: center; height: 100%; padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); text-decoration: none; }
-      .work img { flex: none; width: 64px; height: 64px; border-radius: 15px; object-fit: cover; }
-      .work strong { display: block; font-size: 18px; }
-      .work span { color: var(--dim); font-size: 15px; }
+      /* Things I've made: each one shows three real screens, so you see it without tapping away.
+         On a phone the screens swipe sideways; on a wide screen all three sit side by side. */
+      .projects { display: grid; gap: 24px; }
+      .proj { border: 1px solid var(--border); border-radius: 26px; overflow: hidden; background: var(--surface); }
+      .proj-shots {
+        --h: clamp(330px, 92vw, 440px);
+        display: flex; gap: 16px; padding: 30px 22px 36px;
+        overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 22px; scrollbar-width: none;
+        background: radial-gradient(85% 95% at 50% 100%, rgba(var(--tint), 0.34), transparent 72%), linear-gradient(180deg, #15131d, #0f0d16);
+      }
+      .proj-shots::-webkit-scrollbar { display: none; }
+      .proj-shots:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+      .proj-shot {
+        position: relative; flex: none; margin: 0; padding: 6px; border-radius: 30px; scroll-snap-align: start;
+        background: linear-gradient(160deg, #3a3550, #0d0c14 40%, #24203a);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 24px 44px -18px rgba(0, 0, 0, 0.9);
+      }
+      /* centered when all three fit, and starting at the left edge when they swipe */
+      .proj-shot:first-child { margin-left: auto; }
+      .proj-shot:last-child { margin-right: auto; }
+      .proj-shot img { display: block; width: auto; max-width: none; height: var(--h); border-radius: 24px; background: #0b0a10; }
+      .proj-info { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 18px 20px; border-top: 1px solid var(--border); color: var(--text); text-decoration: none; }
+      .proj-info > img { width: 52px; height: 52px; border-radius: 13px; object-fit: cover; }
+      .proj-info strong { display: block; font-size: 18px; }
+      .proj-info .about { display: block; color: var(--dim); font-size: 15px; line-height: 1.4; }
+      .proj-go { padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--raised); font-size: 14px; font-weight: 650; white-space: nowrap; }
+      /* on a phone the button sits under the words, so they get the whole width */
+      @media (max-width: 560px) {
+        .proj-info { grid-template-columns: auto 1fr; align-items: start; row-gap: 12px; }
+        .proj-go { grid-column: 2; justify-self: start; }
+      }
 
       .start { max-width: 640px; margin: 0 auto; padding: 28px; border: 1px solid var(--border); border-radius: 22px; background: linear-gradient(160deg, rgba(125, 107, 255, 0.14), var(--surface) 60%); }
       .start label { display: block; margin: 0 0 6px; font-weight: 650; }
@@ -52,15 +78,27 @@
       .toast[hidden] { display: none; }
 
       @media screen and (prefers-reduced-motion: no-preference) {
-        .work a { transition: translate 320ms var(--spring), border-color 240ms var(--ease-out); -webkit-tap-highlight-color: transparent; }
-        .work a:active { scale: 0.98; transition: scale 100ms var(--ease-out); }
+        .proj-shots { scroll-behavior: smooth; }
+        .proj-shot { transition: translate 420ms var(--spring), box-shadow 300ms var(--ease-out); }
+        .proj-info { transition: background-color 240ms var(--ease-out); -webkit-tap-highlight-color: transparent; }
+        .proj-go { transition: scale 320ms var(--spring), background-color 240ms var(--ease-out); }
+        .proj-info:active .proj-go { scale: 0.94; transition: scale 100ms var(--ease-out); }
+        /* each screen shimmers until its picture arrives, then the picture fades in (motion.js adds .fade and .loaded) */
+        .motion .proj-shot::before {
+          content: ""; position: absolute; inset: 6px; border-radius: 24px; pointer-events: none; opacity: 0;
+          background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.08) 50%, transparent 65%) 100% 0 / 250% 100% no-repeat, #16141f;
+          animation: shimmer 1400ms linear infinite paused; transition: opacity 420ms var(--ease-out);
+        }
+        .motion .proj-shot:has(img.fade:not(.loaded))::before { opacity: 1; animation-play-state: running; }
         .start input, .start select, .start textarea { transition: border-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out); }
         .start button.store { transition: translate 320ms var(--spring), scale 320ms var(--spring), box-shadow 260ms var(--ease-out); -webkit-tap-highlight-color: transparent; }
         .start button.store:active { scale: 0.97; transition: scale 100ms var(--ease-out); }
         .toast { animation: toast-in 420ms var(--spring) both; }
         .toast.leaving { animation: toast-out 260ms var(--ease-in) both; }
         @media (hover: hover) {
-          .work a:hover { translate: 0 -2px; border-color: #3d3752; }
+          .proj-shot:hover { translate: 0 -6px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 34px 54px -20px rgba(0, 0, 0, 0.95); }
+          .proj-info:hover { background-color: rgba(255, 255, 255, 0.025); }
+          .proj-info:hover .proj-go { background-color: #2b2738; }
           .start button.store:hover { translate: 0 -2px; box-shadow: 0 14px 30px -12px rgba(125, 107, 255, 0.65); }
         }
         @keyframes toast-in { from { opacity: 0; translate: -50% 24px; scale: 0.96; } }
@@ -110,26 +148,44 @@
 
       <section class="section" id="work" aria-labelledby="work-title">
         <h2 id="work-title">Things I've made</h2>
-        <ul class="work">
-          <li>
-            <a class="card" href="https://apps.apple.com/us/app/muse-shelf-movies-tv-games/id6761553132">
-              <img src="/assets/shelf/muse-shelf-icon.webp" alt="" width="64" height="64" loading="lazy" />
-              <span><strong>Muse Shelf</strong><span>An app for everything you watch, play and read. On the App Store.</span></span>
+        <div class="projects">
+          <article class="proj" style="--tint: 155, 140, 255">
+            <div class="proj-shots" role="region" aria-label="Muse Shelf screens" tabindex="0">
+              <figure class="proj-shot"><img src="/assets/shelf/home.webp" alt="Muse Shelf's Home: games, movies, shows and books on their shelves" width="600" height="1067" loading="lazy" /></figure>
+              <figure class="proj-shot"><img src="/assets/shelf/spin.webp" alt="Ask Muse spinning picks from your Up Next" width="600" height="1067" loading="lazy" /></figure>
+              <figure class="proj-shot"><img src="/assets/shelf/wrapped.webp" alt="The Wrapped preview: your year so far" width="600" height="1067" loading="lazy" /></figure>
+            </div>
+            <a class="proj-info" href="https://apps.apple.com/us/app/muse-shelf-movies-tv-games/id6761553132">
+              <img src="/assets/shelf/muse-shelf-icon.webp" alt="" width="52" height="52" loading="lazy" />
+              <span><strong>Muse Shelf</strong><span class="about">An app for everything you watch, play and read.</span></span>
+              <span class="proj-go">App Store <span aria-hidden="true">›</span></span>
             </a>
-          </li>
-          <li>
-            <a class="card" href="https://apps.apple.com/us/app/frog-quest/id6761079354">
-              <img src="/assets/work/frog-quest-icon.jpg" alt="" width="64" height="64" loading="lazy" />
-              <span><strong>Frog Quest+</strong><span>A climb-and-retry platformer game. On the App Store.</span></span>
+          </article>
+          <article class="proj" style="--tint: 236, 72, 95">
+            <div class="proj-shots" role="region" aria-label="I Love Boston screens" tabindex="0">
+              <figure class="proj-shot"><img src="/assets/work/iloveboston-shot-1.webp" alt="I Love Boston's page for Downtown Crossing: a map of what's near the sign, and Eat, Drinks, Shop, See" width="460" height="996" loading="lazy" /></figure>
+              <figure class="proj-shot"><img src="/assets/work/iloveboston-shot-2.webp" alt="The map of Downtown Crossing with shops and food spots pinned" width="460" height="996" loading="lazy" /></figure>
+              <figure class="proj-shot"><img src="/assets/work/iloveboston-shot-3.webp" alt="Today near the sign: market stalls and food carts that are open right now" width="460" height="996" loading="lazy" /></figure>
+            </div>
+            <a class="proj-info" href="https://jasonmuse.github.io/iloveboston/">
+              <img src="/assets/work/iloveboston.jpg" alt="" width="52" height="52" loading="lazy" />
+              <span><strong>I Love Boston</strong><span class="about">A city guide you open from a QR sign, built with a Downtown Crossing shop owner.</span></span>
+              <span class="proj-go">Try it <span aria-hidden="true">›</span></span>
             </a>
-          </li>
-          <li>
-            <a class="card" href="https://jasonmuse.github.io/iloveboston/">
-              <img src="/assets/work/iloveboston.jpg" alt="" width="64" height="64" loading="lazy" />
-              <span><strong>I Love Boston</strong><span>A city guide you open from a QR sign, built with a Downtown Crossing shop owner.</span></span>
+          </article>
+          <article class="proj" style="--tint: 94, 196, 112">
+            <div class="proj-shots" role="region" aria-label="Frog Quest+ screens" tabindex="0">
+              <figure class="proj-shot"><img src="/assets/work/frog-quest-shot-1.webp" alt="Frog Quest's title screen" width="460" height="995" loading="lazy" /></figure>
+              <figure class="proj-shot"><img src="/assets/work/frog-quest-shot-2.webp" alt="The frog hopping across grassy platforms" width="460" height="995" loading="lazy" /></figure>
+              <figure class="proj-shot"><img src="/assets/work/frog-quest-shot-3.webp" alt="A brick tower to climb, one ledge at a time" width="460" height="995" loading="lazy" /></figure>
+            </div>
+            <a class="proj-info" href="https://apps.apple.com/us/app/frog-quest/id6761079354">
+              <img src="/assets/work/frog-quest-icon.jpg" alt="" width="52" height="52" loading="lazy" />
+              <span><strong>Frog Quest+</strong><span class="about">A climb-and-retry platformer game for iPhone and iPad.</span></span>
+              <span class="proj-go">App Store <span aria-hidden="true">›</span></span>
             </a>
-          </li>
-        </ul>
+          </article>
+        </div>
       </section>
 
       <section class="section" aria-labelledby="how-title">
