@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Websites and apps for Boston businesses · Muse Labs</title>
+    <meta
+      name="description"
+      content="Jason Muse, a software engineer in Boston, builds websites, booking and menu pages, and simple apps for local businesses."
+    />
+    <link rel="canonical" href="https://muselabs.app/build/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Muse Labs" />
+    <meta property="og:url" content="https://muselabs.app/build/" />
+    <meta property="og:title" content="Websites and apps for Boston businesses" />
+    <meta property="og:description" content="Sites, booking and menu pages, and simple apps for local shops, made by a Boston software engineer." />
+    <meta property="og:image" content="https://muselabs.app/assets/og-muselabs.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0B0A10" />
+    <link rel="icon" href="/assets/penguin/muse-labs-favicon.png" />
+    <link rel="apple-touch-icon" href="/assets/penguin/muse-labs-touch.png" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <style>
+      .brand img { image-rendering: pixelated; }
+      .hero { padding-bottom: 8px; }
+      .stores { margin-bottom: 8px; }
+      a.store.ghost { border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 650; }
+
+      .work { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
+      .work a { display: flex; gap: 16px; align-items: center; height: 100%; padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); text-decoration: none; }
+      .work img { flex: none; width: 64px; height: 64px; border-radius: 15px; object-fit: cover; }
+      .work strong { display: block; font-size: 18px; }
+      .work span { color: var(--dim); font-size: 15px; }
+
+      .start { max-width: 640px; margin: 0 auto; padding: 28px; border: 1px solid var(--border); border-radius: 22px; background: linear-gradient(160deg, rgba(125, 107, 255, 0.14), var(--surface) 60%); }
+      .start label { display: block; margin: 0 0 6px; font-weight: 650; }
+      .start .row { margin-bottom: 18px; }
+      .start input, .start select, .start textarea {
+        width: 100%; padding: 13px 14px; border: 1px solid var(--border); border-radius: 12px;
+        background: var(--bg); color: var(--text); font: inherit; font-size: 16px;
+      }
+      .start textarea { min-height: 120px; resize: vertical; }
+      .start input:focus, .start select:focus, .start textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(155, 140, 255, 0.22); }
+      .start button.store { width: 100%; border: 0; font: inherit; font-size: 17px; font-weight: 750; cursor: pointer; }
+      .start .fine { margin: 14px 0 0; text-align: center; }
+
+      .toast {
+        position: fixed; left: 50%; bottom: 24px; z-index: 10; width: min(520px, calc(100% - 32px));
+        padding: 16px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--raised);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); translate: -50% 0; text-align: center;
+      }
+      .toast[hidden] { display: none; }
+
+      @media screen and (prefers-reduced-motion: no-preference) {
+        .work a { transition: translate 320ms var(--spring), border-color 240ms var(--ease-out); -webkit-tap-highlight-color: transparent; }
+        .work a:active { scale: 0.98; transition: scale 100ms var(--ease-out); }
+        .start input, .start select, .start textarea { transition: border-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out); }
+        .start button.store { transition: translate 320ms var(--spring), scale 320ms var(--spring), box-shadow 260ms var(--ease-out); -webkit-tap-highlight-color: transparent; }
+        .start button.store:active { scale: 0.97; transition: scale 100ms var(--ease-out); }
+        .toast { animation: toast-in 420ms var(--spring) both; }
+        .toast.leaving { animation: toast-out 260ms var(--ease-in) both; }
+        @media (hover: hover) {
+          .work a:hover { translate: 0 -2px; border-color: #3d3752; }
+          .start button.store:hover { translate: 0 -2px; box-shadow: 0 14px 30px -12px rgba(125, 107, 255, 0.65); }
+        }
+        @keyframes toast-in { from { opacity: 0; translate: -50% 24px; scale: 0.96; } }
+        @keyframes toast-out { to { opacity: 0; translate: -50% 16px; } }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/"><img src="/assets/penguin/muse-penguin.png" alt="" width="30" height="30" />Muse Labs</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Websites and apps for <span class="grad">Boston businesses.</span></h1>
+        <p class="lede">
+          I'm Jason, a software engineer in Boston. I build websites, booking and menu pages, and simple apps for local shops, so
+          people find you, book you and come back.
+        </p>
+        <div class="stores">
+          <a class="store" href="#start">Start a project</a>
+          <a class="store ghost" href="#work">See what I've made</a>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="make-title">
+        <h2 id="make-title">What I make</h2>
+        <div class="features">
+          <div class="card">
+            <h3>A website that works on phones</h3>
+            <p>Your hours, services, photos and how to find you, on a page that loads fast on any phone.</p>
+          </div>
+          <div class="card">
+            <h3>Booking and menu pages</h3>
+            <p>Let people book a time, order ahead or see today's menu without calling.</p>
+          </div>
+          <div class="card">
+            <h3>Simple apps</h3>
+            <p>Planners, loyalty cards, check-ins: small tools made for the way your shop works.</p>
+          </div>
+          <div class="card">
+            <h3>A fix-up for the site you have</h3>
+            <p>Already have one? I can make it faster, clearer and easier to keep up to date.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="work" aria-labelledby="work-title">
+        <h2 id="work-title">Things I've made</h2>
+        <ul class="work">
+          <li>
+            <a class="card" href="https://apps.apple.com/us/app/muse-shelf-movies-tv-games/id6761553132">
+              <img src="/assets/shelf/muse-shelf-icon.webp" alt="" width="64" height="64" loading="lazy" />
+              <span><strong>Muse Shelf</strong><span>An app for everything you watch, play and read. On the App Store.</span></span>
+            </a>
+          </li>
+          <li>
+            <a class="card" href="https://apps.apple.com/us/app/frog-quest/id6761079354">
+              <img src="/assets/work/frog-quest-icon.jpg" alt="" width="64" height="64" loading="lazy" />
+              <span><strong>Frog Quest+</strong><span>A climb-and-retry platformer game. On the App Store.</span></span>
+            </a>
+          </li>
+          <li>
+            <a class="card" href="https://jasonmuse.github.io/iloveboston/">
+              <img src="/assets/work/iloveboston.jpg" alt="" width="64" height="64" loading="lazy" />
+              <span><strong>I Love Boston</strong><span>A city guide you open from a QR sign, built with a Downtown Crossing shop owner.</span></span>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <section class="section" aria-labelledby="how-title">
+        <h2 id="how-title">How it works</h2>
+        <ol class="steps">
+          <li><strong>Tell me about your business</strong><span>What you do, who comes in, and what you want people to be able to do.</span></li>
+          <li><strong>See a first version</strong><span>I build it and show you, then we change whatever you want changed.</span></li>
+          <li><strong>It goes live</strong><span>On your own web address, and I can keep it up to date after.</span></li>
+        </ol>
+      </section>
+
+      <section class="section faq" id="start" aria-labelledby="start-title">
+        <h2 id="start-title">Start a project</h2>
+        <form class="start" id="start-form" action="mailto:admin@muselabs.app" method="post" enctype="text/plain">
+          <div class="row">
+            <label for="name">Your name</label>
+            <input id="name" name="name" autocomplete="name" required />
+          </div>
+          <div class="row">
+            <label for="business">Your business</label>
+            <input id="business" name="business" autocomplete="organization" placeholder="Name and neighborhood" required />
+          </div>
+          <div class="row">
+            <label for="need">What you need</label>
+            <select id="need" name="need">
+              <option>A new website</option>
+              <option>A booking or menu page</option>
+              <option>A simple app</option>
+              <option>A fix-up for my site</option>
+              <option>Not sure yet</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="note">Anything else</label>
+            <textarea id="note" name="note" placeholder="What should customers be able to do? Any sites you like?"></textarea>
+          </div>
+          <button class="store" type="submit">Send it</button>
+          <p class="fine">It opens your email with this filled in. Or write to <a href="mailto:admin@muselabs.app">admin@muselabs.app</a>.</p>
+        </form>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" hidden>Your email should open with everything filled in. Just hit send.</div>
+
+    <footer class="footer">
+      <span>© 2026 Jason Muse</span>
+      <a href="/">Muse Labs</a>
+      <a href="mailto:admin@muselabs.app">admin@muselabs.app</a>
+    </footer>
+
+    <script src="/assets/motion.js" defer></script>
+    <script>
+      // The form writes an email (no server): it fills in a message to admin@muselabs.app and opens the mail app.
+      (function () {
+        var form = document.getElementById("start-form");
+        var toast = document.getElementById("toast");
+        var timer = null;
+        form.addEventListener("submit", function (event) {
+          if (!form.reportValidity()) return;
+          event.preventDefault();
+          var get = function (id) { return document.getElementById(id).value.trim(); };
+          var subject = "New project: " + get("business");
+          var body = "Name: " + get("name") + "\nBusiness: " + get("business") + "\nWhat I need: " + get("need") +
+            (get("note") ? "\n\n" + get("note") : "") + "\n";
+          location.href = "mailto:admin@muselabs.app?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+          clearTimeout(timer);
+          toast.classList.remove("leaving");
+          toast.hidden = false;
+          timer = setTimeout(function () {
+            toast.classList.add("leaving");
+            setTimeout(function () { toast.hidden = true; toast.classList.remove("leaving"); }, 260);
+          }, 5200);
+        });
+      })();
+    </script>
+  </body>
+</html>

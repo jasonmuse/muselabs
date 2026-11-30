@@ -8,6 +8,7 @@
 /penguin/             200
 /penguin/privacy      200               Muse Penguin's privacy policy (App Store link)
 /frogquest/           200               Frog Quest's page (not linked from the homepage)
+/build/               200               websites and apps for Boston businesses (the page shops get)
 /app-ads.txt          200               AdMob checks this for Muse Shelf's ads
 /robots.txt           200
 /sitemap.xml          200
