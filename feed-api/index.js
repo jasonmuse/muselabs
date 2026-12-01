@@ -27,6 +27,7 @@
 import { clean, cookie, deriveKey, digest, json, parseJSON, readCookies, seal, toB64, unseal, utf8 } from './lib.js';
 import { FEEDS, TOPICS, httpsUrl, plainText, readTopic } from './stream.js';
 import { makePrRoutes } from './prs.js';
+import { makeGlanceRoutes } from './glance.js';
 
 export const CONFIG = {
   owner: 'jasonmuse',
@@ -101,6 +102,8 @@ const ROUTES = {
 };
 // The PRs panel (prs.js) gets the few helpers it needs from here.
 Object.assign(ROUTES, makePrRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, cookie, readCapped, behindTheAnswer, giveUpAfter, digest }));
+// Muse Penguin's glance (glance.js): the penguin's sign and Live Activity on his iPhone.
+Object.assign(ROUTES, makeGlanceRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, contentsPath: (env, name) => contentsPath(env, name), vaultTrouble, behindTheAnswer, giveUpAfter }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
@@ -118,7 +121,7 @@ export async function handle(request, rawEnv = {}, opts = {}) {
   if (!route) return json({ error: 'not_found' }, 404);
   const ctx = { request, env, url, now: opts.now ?? Date.now(), cookies: readCookies(request), later: typeof opts.later === 'function' ? opts.later : null };
   try {
-    if (request.method === 'POST') guardPost(request, url);
+    if (request.method === 'POST') guardPost(request, url, route.bearer === true);
     if (route !== ping) {
       const lack = missing(env);
       if (lack.length) return json({ error: 'setup', missing: lack }, 503);
@@ -131,8 +134,10 @@ export async function handle(request, rawEnv = {}, opts = {}) {
 }
 
 // A POST has to come from the feed page itself: same origin, sent as JSON (which other sites can't do without asking).
-function guardPost(request, url) {
-  if (request.headers.get('origin') !== url.origin) throw new HttpError(403, 'wrong_origin');
+// The few that carry a key of their own instead of the sign-in cookie (Muse Penguin's, glance.js) come from the app,
+// with no page and no origin; there's no cookie in them for another site to borrow, so only the JSON check applies.
+function guardPost(request, url, bearer = false) {
+  if (!bearer && request.headers.get('origin') !== url.origin) throw new HttpError(403, 'wrong_origin');
   if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) throw new HttpError(415, 'json_only');
 }
 

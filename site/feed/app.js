@@ -1777,6 +1777,23 @@
     installEvent = null; $('#install').hidden = true;
   });
 
+  // ---------- Muse Penguin ----------
+  // On his iPhone, one tap gives Muse Penguin a key of its own for the penguin's sign and its Live Activity
+  // (feed-api/glance.js): the app opens with it (musepenguin://hub?key=…), so there's nothing to copy or paste.
+  // Each phone is noted in the feed's folder, and FEED_SESSION_EPOCH ends every phone's key, like the sign-ins.
+  const onIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (onIPhone) showSoftly($('#penguin'));
+  $('#penguin').addEventListener('click', async () => {
+    const b = $('#penguin');
+    if (b.dataset.busy) return;
+    b.dataset.busy = '1';
+    const r = await api('glance/device', { method: 'POST', body: {} });
+    delete b.dataset.busy;
+    const link = r.status === 200 && r.data ? str(r.data.link) : '';
+    if (link.startsWith('musepenguin://hub?key=')) { toast('Opening Muse Penguin…'); location.href = link; return; }
+    toast(r.offline ? 'You look offline.' : r.data && r.data.error === 'too_many_devices' ? 'That’s as many phones as it takes.' : 'Couldn’t add it just now. Try again.');
+  });
+
   // ---------- the inbox ----------
   // Moo, Nov 29: "Opening the feed into this huge block of text wasn't cool, maybe make an inbox button on the header
   // or somewhere so I can read it and it can show there's a notification w a lil badge so I know I got something
