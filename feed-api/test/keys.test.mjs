@@ -128,7 +128,7 @@ test('if Cloudflare will not clear a preview key, the run says so loudly and the
 
 test('if it cannot look at the project, it clears every name it knows', opts, () => {
   const r = run({ preview: { FEED_GITHUB_TOKEN: old('secret_text') }, fail: ['GET 1'] });
-  assert.deepEqual(sentTo(r, 'preview'), [{ FEED_GITHUB_TOKEN: null, FEED_FIRE_TOKEN: null, FEED_SESSION_SECRET: null, FEED_GITHUB_CLIENT_ID: null, FEED_SESSION_EPOCH: null, FEED_DATA_REPO: null, FEED_DATA_DIR: null }]);
+  assert.deepEqual(sentTo(r, 'preview'), [{ FEED_GITHUB_TOKEN: null, FEED_FIRE_TOKEN: null, FEED_SESSION_SECRET: null, FEED_GITHUB_PR_TOKEN: null, FEED_GITHUB_CLIENT_ID: null, FEED_SESSION_EPOCH: null, FEED_DATA_REPO: null, FEED_DATA_DIR: null }]);
   assert.deepEqual(Object.keys(r.preview), []);
 });
 

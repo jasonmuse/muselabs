@@ -11,7 +11,7 @@
 # Needs CF_TOKEN, CF_ACCOUNT and PAGES_PROJECT, plus whichever FEED_* keys are set.
 set -uo pipefail
 
-SECRETS=(FEED_GITHUB_TOKEN FEED_FIRE_TOKEN FEED_SESSION_SECRET)   # the vault key, the ⚡ ping key, the cookie-signing key
+SECRETS=(FEED_GITHUB_TOKEN FEED_FIRE_TOKEN FEED_SESSION_SECRET FEED_GITHUB_PR_TOKEN)   # the vault key, the ⚡ ping key, the cookie-signing key, the PRs panel key
 PLAIN=(FEED_GITHUB_CLIENT_ID FEED_SESSION_EPOCH FEED_DATA_REPO FEED_DATA_DIR)   # not secret
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 warn() { echo "::warning title=Muse Feed keys::$1"; }

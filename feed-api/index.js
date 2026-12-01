@@ -21,9 +21,12 @@
 //   FEED_SESSION_EPOCH     any word or date; change it to sign every device out (not secret)      (optional)
 //   FEED_DATA_REPO         "owner/name" of the repo the feed's data is in, if not the vault (not secret) (optional)
 //   FEED_DATA_DIR          its folder in that repo; "/" for the top of the repo (not secret)      (optional)
+//   FEED_GITHUB_PR_TOKEN   a fine-grained token for the PRs panel: his repos, Pull requests + Contents read and
+//                          write, Commit statuses + Actions read (prs.js; without it only the PRs panel is off) (optional)
 
 import { clean, cookie, deriveKey, digest, json, parseJSON, readCookies, seal, toB64, unseal, utf8 } from './lib.js';
 import { FEEDS, TOPICS, httpsUrl, plainText, readTopic } from './stream.js';
+import { makePrRoutes } from './prs.js';
 
 export const CONFIG = {
   owner: 'jasonmuse',
@@ -95,6 +98,8 @@ const ROUTES = {
   'GET stream': stream,
   'POST saved': saveStory,
 };
+// The PRs panel (prs.js) gets the few helpers it needs from here.
+Object.assign(ROUTES, makePrRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, cookie }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
@@ -119,7 +124,7 @@ export async function handle(request, rawEnv = {}, opts = {}) {
     }
     return await route(ctx);
   } catch (e) {
-    if (e instanceof HttpError) return json({ error: e.code, ...(e.detail ? { detail: e.detail } : {}) }, e.status);
+    if (e instanceof HttpError) return json({ error: e.code, ...(e.detail ? { detail: e.detail } : {}), ...(e.wait ? { wait: e.wait } : {}) }, e.status, e.wait ? { 'retry-after': String(e.wait) } : {});
     return json({ error: 'server' }, 500);
   }
 }

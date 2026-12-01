@@ -31,6 +31,7 @@
           <button type="button" class="status" id="statusline" data-mode="off" title="Check for new things now (this never wakes Muse OS)"><span class="pulse off" id="pulse" aria-hidden="true"></span><span class="morph" id="status">Waking up</span></button>
         </div>
         <button type="button" class="hbtn inbox-btn" id="inbox-btn" title="Inbox: what you sent Muse OS, and its answers" aria-label="Inbox" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 13.4 6.4 7a2 2 0 0 1 1.9-1.4h7.4A2 2 0 0 1 17.6 7l2.2 6.4V17a2 2 0 0 1-2 2H6.2a2 2 0 0 1-2-2v-3.6ZM4.4 13.4h4l1.4 2.3h4.4l1.4-2.3h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="badge" id="inbox-badge" hidden></span></button>
+        <button type="button" class="hbtn prs-btn" id="prs-btn" title="Your pull requests: ready and merge, straight from here" aria-label="Pull requests" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="5.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="18.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="18.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6.5 7.7v8.6M17.5 16.3V10a3.5 3.5 0 0 0-3.5-3.5h-3.2m0 0 2.2-2.2m-2.2 2.2 2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="badge" id="prs-badge" hidden></span></button>
         <button type="button" class="fresh" id="refresh" title="Ask Muse OS to freshen up your feed: it prunes what's stale and brings new things" aria-label="Fresh feed" hidden><svg class="fresh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c.5 3.9 2.5 6 6.6 6.6-4.1.6-6.1 2.7-6.6 6.6-.5-3.9-2.5-6-6.6-6.6 4.1-.6 6.1-2.7 6.6-6.6ZM18.6 14.6c.2 1.7 1 2.5 2.6 2.7-1.6.2-2.4 1-2.6 2.7-.2-1.7-1-2.5-2.6-2.7 1.6-.2 2.4-1 2.6-2.7Z" fill="currentColor"/></svg><span class="fresh-l"><span class="morph" id="refresh-t">Fresh feed</span></span></button>
       </header>
 
@@ -107,15 +108,14 @@
         <div class="view" id="view-stream" role="tabpanel" aria-labelledby="tab-stream" hidden>
           <nav class="topics" id="topics" aria-label="Topics"></nav>
           <div class="streambox" id="streambox">
-            <ol class="stream" id="stream" aria-label="The Stream, newest at the bottom"></ol>
-            <div class="typing" id="typing" aria-hidden="true" hidden><span class="dots"><i></i><i></i><i></i></span></div>
+            <ol class="stream" id="stream" aria-label="The Stream, newest first"></ol>
             <p class="stream-foot" id="stream-foot"><span class="pulse" aria-hidden="true"></span><span id="stream-foot-t">Reaching the sites picked for you…</span></p>
           </div>
         </div>
       </main>
     </div>
 
-    <button type="button" class="newpill" id="newpill" hidden><span aria-hidden="true">↓</span> <span id="newpill-t">New</span></button>
+    <button type="button" class="newpill" id="newpill" hidden><span aria-hidden="true">↑</span> <span id="newpill-t">New</span></button>
 
     <div class="scrim" id="inbox" hidden>
       <div class="sheet inbox-sheet" role="dialog" aria-modal="true" aria-labelledby="inbox-title">
@@ -126,6 +126,29 @@
         </div>
         <p class="inbox-sub" id="inbox-sub">Everything you sent Muse OS, and what came back.</p>
         <div class="inbox-list" id="inbox-list"></div>
+      </div>
+    </div>
+    <div class="scrim" id="prs" hidden>
+      <div class="sheet inbox-sheet prs-sheet" role="dialog" aria-modal="true" aria-labelledby="prs-title">
+        <div class="inbox-head">
+          <h2 id="prs-title">Pull requests</h2>
+          <button type="button" class="chipbtn" id="prs-reload"><span class="morph" id="prs-reload-t"><span class="mt">Live</span></span></button>
+          <button type="button" class="iconbtn" id="prs-close" aria-label="Close"><span aria-hidden="true">✕</span></button>
+        </div>
+        <p class="inbox-sub" id="prs-sub">Your open PRs, live from GitHub. Ready and Merge happen right here, with no Muse OS turn.</p>
+        <div class="reveal" id="prs-err-wrap"><div><p class="err" id="prs-err"></p></div></div>
+        <ol class="inbox-list prs-list" id="prs-list"></ol>
+      </div>
+    </div>
+    <div class="scrim" id="confirm" hidden>
+      <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-lines">
+        <h2 id="confirm-title"></h2>
+        <ul class="confirm-lines" id="confirm-lines"></ul>
+        <div class="reveal" id="confirm-err-wrap"><div><p class="err" id="confirm-err"></p></div></div>
+        <div class="row">
+          <button type="button" class="btn" id="confirm-cancel">Cancel</button>
+          <button type="button" class="btn primary" id="confirm-go"><span class="morph" id="confirm-go-t"><span class="mt">Go</span></span></button>
+        </div>
       </div>
     </div>
     <div class="scrim" id="sheet" hidden>

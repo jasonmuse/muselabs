@@ -7,7 +7,7 @@
 //
 // What the stand-in does: you're signed in; the feed has a few cards of every kind; the Stream has stories in every
 // topic, and a new one arrives every 15 seconds (so it flows); anything you send is answered 12 seconds later (so
-// the inbox badge lights up); saving works until you stop it. Add ?empty=1 to the page's address for a first visit.
+// the inbox badge lights up); saving works until you stop it; the PRs panel has three made-up PRs. Add ?empty=1 to the page's address for a first visit.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -54,6 +54,12 @@ const replies = [
   { id: '20261129-181500-bbbbbb', at: min(150), item: 'w1', about: '[World · games] A big indie game gets a surprise update', text: 'more like this', state: 'done', note: 'Got it: more indie game news.', answeredAt: min(148), pictures: [], notePictures: [] },
 ];
 const saved = [];
+const sha = (c) => c.repeat(40);
+const prs = [
+  { repo: 'muselabs', number: 19, title: 'Muse Feed: a PRs panel, Merge with a passkey, and a Stream with the newest on top', url: 'https://github.com/', draft: false, ci: 'passing', mergeable: 'yes', sha: sha('a'), methods: ['squash'], updated: min(5) },
+  { repo: 'sample-app', number: 42, title: 'A made-up fix for a made-up bug', url: 'https://github.com/', draft: true, ci: 'running', mergeable: 'checking', sha: sha('b'), methods: ['squash', 'merge'], updated: min(30) },
+  { repo: 'tiny-game', number: 7, title: 'A pretend level select screen', url: 'https://github.com/', draft: false, ci: 'failing', mergeable: 'conflicts', sha: sha('c'), methods: ['merge'], updated: min(120) },
+];
 const TOPICS = { games: 'Games', anime: 'Anime', movies: 'Movies & TV', boston: 'Boston', dev: 'Apple & indie dev', ai: 'AI', music: 'Music making' };
 const SITES = { games: [['polygon', 'Polygon'], ['itch', 'itch.io'], ['godot', 'Godot']], anime: [['ann', 'Anime News Network'], ['crunchyroll', 'Crunchyroll']], movies: [['slashfilm', '/Film'], ['deadline', 'Deadline']], boston: [['universalhub', 'Universal Hub'], ['wcvb', 'WCVB']], dev: [['9to5mac', '9to5Mac'], ['hn', 'Hacker News']], ai: [['simonw', 'Simon Willison'], ['decoder', 'The Decoder']], music: [['bpb', 'Bedroom Producers Blog'], ['gearnews', 'Gearnews']] };
 const HEADLINES = {
@@ -123,6 +129,19 @@ async function api(req, res, path, url) {
     replies.push(r);
     const { dueAt, ...pub } = r;
     return json(res, 200, { reply: { ...pub, pinged: true }, pinged: true });
+  }
+  // The PRs panel: made-up PRs in made-up repos. Ready and Merge work until you stop it (no passkey is checked here).
+  if (req.method === 'GET' && path === 'prs') {
+    await new Promise((done) => { setTimeout(done, 400); });
+    return json(res, 200, { prs: empty ? [] : prs, at: Date.now(), csrf: 'preview', passkeys: ['preview-passkey'], unlocked: 0, canAddPasskey: false });
+  }
+  if (req.method === 'POST' && path === 'passkey/challenge') return json(res, 200, { challenge: 'cHJldmlldy1jaGFsbGVuZ2U', rpId: 'localhost', user: { id: 'cHJldmlldw', name: 'you', displayName: 'You' }, allow: ['cHJldmlldy1wYXNza2V5'] });
+  if (req.method === 'POST' && (path === 'pr/ready' || path === 'pr/merge')) {
+    const b = await bodyOf(req);
+    const i = prs.findIndex((p) => p.repo === b.repo && p.number === b.number);
+    if (i < 0) return json(res, 409, { error: 'not_open' });
+    if (path === 'pr/ready') prs[i] = { ...prs[i], draft: false }; else prs.splice(i, 1);
+    return json(res, 200, { ok: true, method: 'squash', logged: true });
   }
   if (req.method === 'GET' && path === 'picture') {
     // Sample pictures only (scripts/preview/), never the vault's.

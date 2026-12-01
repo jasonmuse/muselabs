@@ -110,6 +110,12 @@
     if (s < 60) return 'just now'; const m = Math.round(s / 60); if (m < 60) return `${m} min ago`;
     const hh = Math.floor(m / 60); if (hh < 24) return `${hh}h ago`; const d = Math.round(hh / 24); return d === 1 ? 'yesterday' : `${d} days ago`;
   };
+  const agoLive = (t) => {
+    const s = Math.max(0, Math.floor((now() - t) / 1000));
+    if (s < 60) return `${s}s ago`;
+    if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s ago`;
+    return ago(t);
+  };
   // One formatter each, made at its first use and kept. (toLocaleTimeString with options builds a new one at
   // every call, and one draw of the page asks for dozens of times of day: on a phone that was a third of a
   // draw's script time.)
@@ -243,7 +249,7 @@
   // While there are words in a box the page doesn't freeze for a morph, so typing never lags.
   const typing = () => { const a = document.activeElement; return !!a && a.tagName === 'TEXTAREA' && a.value.trim() !== ''; };
   function smooth(fn, sending = false) {
-    if (!canMorph || document.hidden || (!sending && typing()) || !$('#sheet').hidden || !$('#ask').hidden || !$('#lightbox').hidden || !$('#inbox').hidden) { fn(); return; }
+    if (!canMorph || document.hidden || (!sending && typing()) || !$('#sheet').hidden || !$('#ask').hidden || !$('#lightbox').hidden || !$('#inbox').hidden || !$('#prs').hidden || !$('#confirm').hidden) { fn(); return; }
     let vt;
     try { vt = document.startViewTransition(fn); } catch { fn(); return; }
     morphing = vt;
@@ -310,9 +316,11 @@
     setTimeout(() => { cur.remove(); next.classList.remove('mt-in'); }, 400);
   }
 
+  let csrf = ''; // from the API (GET prs), made from this sign-in; every POST sends it back
   async function api(path, { method = 'GET', body, headers = {}, keepalive = false } = {}) {
     const init = { method, credentials: 'same-origin', cache: 'no-store', headers: { ...headers }, keepalive };
     if (body !== undefined) { init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(body); }
+    if (method === 'POST' && csrf) init.headers['x-feed-csrf'] = csrf;
     let r;
     try { r = await fetch(`/feed/api/${path}`, init); } catch { return { status: 0, offline: true, data: null }; }
     let data = null;
@@ -361,6 +369,8 @@
     screen('app');
     if (!items.size) skeleton();
     load(true).then(() => loadStream());
+    loadPrs();
+    if (sessionStorage.getItem('musefeed.passkeyNext')) { sessionStorage.removeItem('musefeed.passkeyNext'); setTimeout(() => { openPrs(); toast('Signed in. Tap Merge to set up this device’s passkey.'); }, 600); }
   }
 
   // Opens full: the last feed right away (or shimmering placeholders the first time), then one call that both
@@ -396,14 +406,14 @@
     const r = await api('feed', { headers: cached && saved.etag ? { 'if-none-match': saved.etag } : {} });
     if (r.status === 304 && cached) { // the saved feed is still the latest: nothing to draw again
       statusNote = ''; etag = saved.etag; live = true; everLoaded = true; banner(''); syncedAt = now(); syncing = false;
-      saveCache(cached); setStatus(); schedule(); loadStream();
+      saveCache(cached); setStatus(); schedule(); loadStream(); loadPrs();
       return;
     }
     if (r.status === 200 && r.data) {
       signedIn = true; statusNote = ''; login = str(r.data.user && r.data.user.login) || login;
       $('#who').textContent = login ? `Signed in as @${login}` : 'Signed in';
       etag = r.etag; live = true; everLoaded = true; banner(''); syncedAt = now(); syncing = false;
-      apply(r.data); saveCache(r.data); setStatus(); schedule(); loadStream();
+      apply(r.data); saveCache(r.data); setStatus(); schedule(); loadStream(); loadPrs();
       return;
     }
     syncing = false;
@@ -617,7 +627,7 @@
     $('#pulse').classList.toggle('off', mode !== 'live');
     morphText($('#status'), label);
     const btn = $('#refresh'); const coming = signedIn && refreshing();
-    for (const n of [btn, $('#inbox-btn')]) { if (inApp()) showSoftly(n); else hideSoftly(n); } // they leave with a small exit too
+    for (const n of [btn, $('#inbox-btn'), $('#prs-btn')]) { if (inApp()) showSoftly(n); else hideSoftly(n); } // they leave with a small exit too
     if (inApp()) { if ($('#tabs').hidden) showSoftly($('#tabs')); } else hideSoftly($('#tabs'));
     btn.classList.toggle('coming', coming);
     btn.disabled = coming;
@@ -689,13 +699,15 @@
   // card !"): "OK post <id>" OKs that post, so the 📣 chat puts it in Buffer, and "Done post <id>" marks it done
   // (a post of his own goes up as posted). Either way the 📣 chat answers on the card.
   const ACTIONS = [
-    { re: /^Merge jasonmuse\/([A-Za-z0-9._-]{1,100})#([0-9]{1,6})$/, label: '✅ Merge', title: (m) => `Merge ${m[1]} #${m[2]}?` },
+    // (Nov 30: Merge no longer sends words to Muse OS. It merges straight from here, like the PRs panel, so a merge
+    // costs no usage: the same confirm sheet and the same passkey.)
+    { re: /^Merge jasonmuse\/([A-Za-z0-9._-]{1,100})#([0-9]{1,6})$/, label: '✅ Merge', title: (m) => `Merge ${m[1]} #${m[2]}?`, direct: (m) => ({ repo: m[1], number: Number(m[2]) }) },
     { re: /^OK post ([a-z0-9][a-z0-9-]{1,39})$/, label: '✅ OK it', title: () => 'OK this post?' },
     { re: /^Done post ([a-z0-9][a-z0-9-]{1,39})$/, label: '✓ Done', title: () => 'Mark this post done?' },
   ];
   function knownAction(a) {
     const text = str(a && a.text);
-    for (const shape of ACTIONS) { const m = shape.re.exec(text); if (m) return { text, label: shape.label, title: shape.title(m) }; }
+    for (const shape of ACTIONS) { const m = shape.re.exec(text); if (m) return { text, label: shape.label, title: shape.title(m), direct: shape.direct ? shape.direct(m) : null }; }
     return null;
   }
   const acting = new Set(); // cards with a button's words on their way
@@ -998,6 +1010,28 @@
     $('#read').hidden = !(synth && (items.size || matters));
     setStatus();
   }
+  // The Stream's times count by the second (Moo, Dec 1: "can I not get things like by the second … the times could
+  // be code so they're legit rolling up"): "42s ago", "4m 12s ago", then "2h ago". Only the digits that change roll
+  // up, and only for what's on screen; nothing ticks while the page is hidden.
+  function rollTo(node, text) {
+    const old = node.textContent;
+    if (old === text) return;
+    if (reduced || document.hidden || !node.isConnected) { node.textContent = text; return; }
+    const pad = text.length - old.length; // right-aligned: "9s" → "10s" rolls the digits that moved
+    node.replaceChildren(...[...text].map((ch, i) => {
+      const was = old[i - pad];
+      return ch === was ? ch : el('span', { class: 'tick-ch roll', text: ch });
+    }));
+  }
+  const onScreen = new IntersectionObserver((list) => { for (const e of list) e.target.classList.toggle('onscreen', e.isIntersecting); });
+  setInterval(() => {
+    if (document.hidden) return;
+    for (const s of document.querySelectorAll('[data-live]')) {
+      if (!s.dataset.watched) { s.dataset.watched = '1'; onScreen.observe(s); }
+      const text = agoLive(+s.dataset.live);
+      if (s.classList.contains('onscreen')) rollTo(s, text); else if (s.textContent !== text) s.textContent = text;
+    }
+  }, 1000);
   setInterval(() => {
     for (const s of document.querySelectorAll('[data-t]')) s.textContent = ago(+s.dataset.t);
     if (signedIn) { setStatus(); paintPeek(); }
@@ -1171,7 +1205,8 @@
   function openReply(it, prev) {
     replyTarget = it; followUp = prev || null;
     const tell = it.id === 'feed' && !prev;
-    $('#sheet-title').textContent = tell ? 'Tell Muse OS' : 'Reply to Muse OS';
+    $('#sheet-title').textContent = tell ? 'Tell Muse OS' : it.ask ? 'Ask Muse OS about this' : 'Reply to Muse OS';
+    $('#sheet-text').placeholder = it.ask ? 'What do you want to know? · is it worth reading · sum it up…' : 'I did this · this is wrong · more like this · remind me Friday…';
     $('#sheet-about').textContent = tell ? 'Anything at all: a task, a question, something for your feed, something that looks wrong. Pictures too.' : `About: ${it.title}`;
     $('#sheet-prev').hidden = !(prev && (prev.note || prev.text));
     if (prev) $('#sheet-prev').replaceChildren(el('b', { text: prev.note ? 'Muse OS' : 'You' }), ' ', ...(prev.note ? rich(prev.note) : [prev.text]));
@@ -1183,6 +1218,8 @@
   $('#sheet-cancel').addEventListener('click', closeSheet);
   $('#sheet').addEventListener('click', (e) => { if (e.target === $('#sheet')) closeSheet(); });
   document.addEventListener('keydown', (e) => {
+    if (!$('#confirm').hidden) { if (e.key === 'Escape') closeConfirm(); return; }
+    if (!$('#prs').hidden && $('#sheet').hidden) { if (e.key === 'Escape') closePrs(); return; }
     if (!$('#ask').hidden) { if (e.key === 'Escape') answer(false); return; }
     if (!$('#lightbox').hidden) {
       if (e.key === 'Escape') closeLightbox();
@@ -1208,7 +1245,7 @@
     const r = await api('send', { method: 'POST', body });
     if (r.status === 200 && r.data && r.data.reply) {
       remember(r.data.reply); closeSheet(smoothPaint); schedule(); // the sheet sinks away, then your words glide onto the card
-      const onCard = it.id !== 'feed' && it.id !== 'gist';
+      const onCard = it.id !== 'feed' && it.id !== 'gist' && !it.ask;
       toast(!r.data.pinged ? `Saved. Muse OS sees it at the next check (${nextCheck()}).` : onCard ? 'Sent. Muse OS answers on that card, and in your inbox.' : 'Sent. The answer lands in your inbox.');
       return;
     }
@@ -1239,6 +1276,7 @@
   $('#ask-go').addEventListener('click', () => answer(true));
   $('#ask').addEventListener('click', (e) => { if (e.target === $('#ask')) answer(false); });
   async function runAction(it, a, btn) {
+    if (a.direct) { prAction(a.direct, 'merge'); return; }
     if (asked || !$('#ask').hidden || acting.has(it.id)) return;
     if (!(await ask(it, a))) { if (btn.isConnected) btn.focus(); return; }
     acting.add(it.id); btn.disabled = true;
@@ -1253,6 +1291,279 @@
     const msg = sendError(r);
     if (msg) toast(msg);
     if (redrawn && signedIn) smoothPaint(); // so that one is live again too
+  }
+
+  // ---------- PRs: ready and merge, straight from here (Moo, Nov 30: "use web requests instead of every button being
+  // another prompt back to Claude") ----------
+  // His open pull requests come live from GitHub through the API (GET prs). Ready for review and Merge go straight
+  // to GitHub too, so neither costs a Muse OS turn. Each opens a confirm sheet that says exactly what happens; Merge
+  // also needs his passkey (or one from the last five minutes). Every one is logged in the feed's folder in the vault.
+  const PR_KEEP = 'musefeed.prs';
+  let prs = null; let prMeta = { passkeys: [], unlocked: 0, canAddPasskey: false }; let prState = ''; let prTimer = null; let prBusy = false; let prsAt = 0;
+  try { const c = JSON.parse(store.get(PR_KEEP, 'null')); if (c && Array.isArray(c.prs) && now() - c.at < 864e5) { prs = c.prs; prsAt = c.at; } } catch { /* fine */ }
+  const prKey = (p) => `${p.repo}#${p.number}`;
+  const METHOD = { squash: 'squash and merge', merge: 'a merge commit', rebase: 'rebase and merge' };
+  const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = (s) => Uint8Array.from(atob(str(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str(s).length + 3) % 4)), (c) => c.charCodeAt(0));
+  const canPasskey = () => !!(window.PublicKeyCredential && navigator.credentials);
+
+  async function loadPrs(fresh = false) {
+    if (!signedIn) return;
+    const r = await api(`prs${fresh ? '?fresh=1' : ''}`);
+    if (r.status === 200 && r.data && Array.isArray(r.data.prs)) {
+      csrf = str(r.data.csrf);
+      prMeta = { passkeys: arr(r.data.passkeys).map(str), unlocked: Number(r.data.unlocked) || 0, canAddPasskey: !!r.data.canAddPasskey };
+      prs = r.data.prs; prsAt = now(); prState = '';
+      store.set(PR_KEEP, JSON.stringify({ at: prsAt, prs }));
+    } else if (r.status === 401) { showGate('Your sign-in ran out. Sign in again.'); return; }
+    else if (r.status === 503 && r.data && r.data.error === 'pr_setup') prState = 'setup';
+    else if (r.status === 503 && r.data && r.data.error === 'pr_key') prState = 'key';
+    else prState = r.offline ? 'offline' : 'trouble';
+    paintPrsBadge();
+    if (!$('#prs').hidden) paintPrs();
+  }
+  function paintPrsBadge() {
+    const n = prs ? prs.length : 0; const b = $('#prs-badge');
+    $('#prs-btn').setAttribute('aria-label', n ? `Pull requests: ${n} open` : 'Pull requests');
+    if (n) { b.textContent = n > 99 ? '99+' : String(n); if (b.hidden) showSoftly(b); } else if (!b.hidden) hideSoftly(b);
+  }
+  const prNotes = {
+    setup: 'One step left: the PR key. It’s on Muse Hub (Steps), about two minutes on GitHub.',
+    key: 'GitHub refused the PR key, or it can’t see that repo. Muse Hub has the step to make a new one.',
+    offline: 'Offline. This is the last list; it updates by itself when you’re back.',
+    trouble: 'GitHub didn’t answer this time. It tries again by itself.',
+  };
+  const prNodes = new Map();
+  function prNode(p) {
+    const sig = JSON.stringify(p);
+    const had = prNodes.get(prKey(p));
+    if (had && had.sig === sig) return had.node;
+    const ci = { passing: ['ok', 'CI passing'], failing: ['bad', 'CI failing'], running: ['wait', 'CI running'], none: ['', 'No CI'] }[p.ci] || ['', 'No CI'];
+    const mg = { yes: ['ok', 'Can merge'], conflicts: ['bad', 'Conflicts'], checking: ['wait', 'Checking…'] }[p.mergeable] || ['wait', 'Checking…'];
+    const node = el('li', { class: 'pr', 'data-key': prKey(p) },
+      el('div', { class: 'pr-top' },
+        el('span', { class: 'pr-repo', text: `${p.repo} #${p.number}` }),
+        el('a', { class: 'pr-gh', href: safeUrl(p.url) || 'https://github.com/', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub ', el('span', { 'aria-hidden': 'true', text: '↗' }))),
+      el('div', { class: 'pr-title', text: p.title }),
+      el('div', { class: 'pr-chips' },
+        el('span', { class: `chip ${p.draft ? 'wait' : 'ok'}`, text: p.draft ? 'Draft' : 'Ready' }),
+        el('span', { class: `chip ${ci[0]}`, text: ci[1] }),
+        el('span', { class: `chip ${mg[0]}`, text: mg[1] })),
+      el('div', { class: 'pr-acts' },
+        p.draft ? el('button', { type: 'button', class: 'chipbtn', onclick: () => openConfirm(p, 'ready') }, 'Ready for review') : null,
+        !p.draft ? el('button', { type: 'button', class: 'actbtn', disabled: p.mergeable === 'conflicts', onclick: () => openConfirm(p, 'merge') }, '✅ Merge') : null));
+    prNodes.set(prKey(p), { sig, node });
+    return node;
+  }
+  // The list changes in place: rows that stay keep their spot, new ones ease in, gone ones fold away.
+  function paintPrs() {
+    const list = $('#prs-list');
+    const note = prNotes[prState] || '';
+    $('#prs-err').textContent = note || $('#prs-err').textContent; reveal($('#prs-err-wrap'), !!note);
+    morphText($('#prs-reload-t'), prBusy ? 'Checking…' : prsAt ? `Live · ${ago(prsAt)}` : 'Live');
+    if (!prs) {
+      if (prState) { list.replaceChildren(); return; }
+      list.replaceChildren(...[0, 1, 2].map((i) => el('li', { class: 'pr skel', 'aria-hidden': 'true', style: `--i:${i}` }, el('div', { class: 'sk sk-tag' }), el('div', { class: 'sk sk-title' }), el('div', { class: 'sk sk-line short' }))));
+      return;
+    }
+    const want = prs.map(prNode); const keep = new Set(want);
+    for (const n of [...list.children]) {
+      if (keep.has(n)) continue;
+      if (!n.dataset.key || reduced) { n.remove(); continue; }
+      if (n.classList.contains('leaving')) continue;
+      n.classList.add('leaving'); setTimeout(() => n.remove(), 260);
+    }
+    let at = null;
+    for (const n of [...want].reverse()) {
+      if (!n.isConnected) { if (!reduced && list.querySelector('.pr[data-key]')) n.classList.add('land'); list.insertBefore(n, at); } else if (n.nextSibling !== at && at) list.insertBefore(n, at);
+      at = n;
+    }
+    if (!prs.length && !list.querySelector('.inbox-empty')) list.append(el('li', { class: 'inbox-empty' }, el('b', { text: 'No open PRs' }), 'When an agent opens one in your repos, it shows up here by itself.'));
+    else if (prs.length) for (const n of list.querySelectorAll('.inbox-empty')) n.remove();
+  }
+  function openPrs() {
+    if (!$('#prs').hidden) return;
+    paintPrs(); showSoftly($('#prs')); $('#prs-close').focus({ preventScroll: true });
+    loadPrs(true);
+    clearInterval(prTimer);
+    prTimer = setInterval(() => { if (!document.hidden && $('#confirm').hidden) loadPrs(); else paintPrs(); }, 20e3);
+  }
+  function closePrs() { clearInterval(prTimer); hideSoftly($('#prs')); }
+  $('#prs-btn').addEventListener('click', openPrs);
+  $('#prs-close').addEventListener('click', closePrs);
+  $('#prs').addEventListener('click', (e) => { if (e.target === $('#prs')) closePrs(); });
+  $('#prs-reload').addEventListener('click', async () => { prBusy = true; paintPrs(); await loadPrs(true); prBusy = false; paintPrs(); });
+
+  // From a card's ✅ Merge: the PR from the live list, then the same confirm sheet.
+  async function prAction(t, kind) {
+    let p = prs && prs.find((x) => x.repo === t.repo && x.number === t.number);
+    if (!p) { await loadPrs(true); p = prs && prs.find((x) => x.repo === t.repo && x.number === t.number); }
+    if (!p) { toast(prState === 'setup' ? prNotes.setup : `${t.repo} #${t.number} isn’t open any more.`); return; }
+    openConfirm(p, kind);
+  }
+
+  // ---------- the confirm sheet (and the passkey) ----------
+  let confirming = null; // { p, kind, step: 'go' | 'add' | 'signin', challenge }
+  const confirmError = (text) => { if (text) $('#confirm-err').textContent = text; reveal($('#confirm-err-wrap'), !!text); };
+  const unlocked = () => prMeta.unlocked > now() + 5e3;
+  function mergeStep() {
+    if (unlocked()) return 'go';
+    if (!canPasskey()) return 'nopasskey';
+    if (prMeta.passkeys.length) return 'go'; // (a device without one finds out at the passkey, and is offered one)
+    return prMeta.canAddPasskey ? 'add' : 'signin';
+  }
+  function confirmLines(p, kind, step) {
+    const title = `“${p.title}”`;
+    if (kind === 'ready') return [title, 'It stops being a draft on GitHub, so it can be merged.', 'Nothing is merged yet. No Muse OS turn, and it’s logged in your vault.'];
+    const ci = { passing: 'CI passed.', failing: 'CI failed on this one. You can still merge.', running: 'CI is still running.', none: 'There’s no CI on it.' }[p.ci] || '';
+    const out = [title, `Merges it into its main branch on GitHub (${METHOD[p.methods && p.methods[0]] || METHOD.squash}).`, ci];
+    if (p.repo === 'muselabs') out.push('muselabs.app goes live with it about a minute later.');
+    if (step === 'add') out.push('First, this device makes a passkey for merges (once). Then tap Merge.');
+    else if (step === 'signin') out.push('Merges need a passkey on this device. Adding one needs a fresh GitHub sign-in (it keeps a stolen sign-in from adding its own).');
+    else if (step === 'nopasskey') out.push('This browser can’t do passkeys, so it can’t merge from here. GitHub can.');
+    else out.push(unlocked() ? 'Your passkey checked it’s you a moment ago. No Muse OS turn, and it’s logged in your vault.' : 'Your passkey checks it’s you. No Muse OS turn, and it’s logged in your vault.');
+    return out.filter(Boolean);
+  }
+  const goWord = (kind, step) => (kind === 'ready' ? 'Ready for review'
+    : step === 'add' ? '🔑 Make a passkey' : step === 'signin' ? 'Sign in again' : step === 'nopasskey' ? 'Open on GitHub ↗'
+      : unlocked() ? '✅ Merge' : '🔑 Merge');
+  async function openConfirm(p, kind) {
+    if (prBusy) return;
+    const step = kind === 'merge' ? mergeStep() : 'go';
+    confirming = { p, kind, step, challenge: null };
+    $('#confirm-title').textContent = kind === 'ready' ? `Mark ${p.repo} #${p.number} ready for review?` : `Merge ${p.repo} #${p.number}?`;
+    $('#confirm-lines').replaceChildren(...confirmLines(p, kind, confirming.step).map((t) => el('li', { text: t })));
+    confirmError(''); $('#confirm-go').disabled = false;
+    morphText($('#confirm-go-t'), goWord(kind, confirming.step), true);
+    showSoftly($('#confirm')); $('#confirm-cancel').focus({ preventScroll: true });
+    // The passkey's question is fetched now, so the tap on Merge goes straight to the passkey (Safari wants that).
+    if (kind === 'merge' && (confirming.step === 'go' || confirming.step === 'add') && !unlocked()) prefetchChallenge(confirming.step === 'add' ? 'register' : 'merge');
+  }
+  async function prefetchChallenge(purpose) {
+    const mine = confirming;
+    const r = await api('passkey/challenge', { method: 'POST', body: { purpose } });
+    if (mine !== confirming) return;
+    if (r.status === 200 && r.data) { mine.challenge = { ...r.data, purpose, at: now() }; return; }
+    if (r.status === 403 && r.data && r.data.error === 'csrf') { await loadPrs(); if (mine === confirming) prefetchChallenge(purpose); return; }
+    if (r.status === 403 && r.data && r.data.error === 'fresh_signin') { mine.step = 'signin'; refreshConfirm(); return; }
+    confirmError(r.offline ? 'You look offline.' : 'Couldn’t start the passkey check. Try again.');
+  }
+  function refreshConfirm() {
+    if (!confirming) return;
+    const { p, kind, step } = confirming;
+    $('#confirm-lines').replaceChildren(...confirmLines(p, kind, step).map((t) => el('li', { text: t })));
+    morphText($('#confirm-go-t'), goWord(kind, step));
+  }
+  function closeConfirm() { confirming = null; hideSoftly($('#confirm')); }
+  $('#confirm-cancel').addEventListener('click', closeConfirm);
+  $('#confirm').addEventListener('click', (e) => { if (e.target === $('#confirm')) closeConfirm(); });
+  const prError = (r, what) => {
+    const d = r.data || {};
+    if (r.offline) return 'You look offline. Nothing happened.';
+    if (r.status === 429) return `That’s a lot at once. Try again in ${Math.ceil((Number(d.wait) || 60) / 60)} min.`;
+    if (d.error === 'moved') return 'It changed since you looked. The list is fresh now: check it and tap again.';
+    if (d.error === 'not_mergeable') return `GitHub won’t merge it yet: ${str(d.detail) || 'it isn’t mergeable'}.`;
+    if (d.error === 'not_open') return 'It isn’t open any more.';
+    if (d.error === 'draft') return 'It’s still a draft. Mark it ready first.';
+    if (d.error === 'passkey' || d.error === 'passkey_needed') return `The passkey check didn’t pass${d.detail ? `: ${str(d.detail)}` : ''}. Nothing was merged.`;
+    if (d.error === 'pr_setup') return prNotes.setup;
+    if (d.error === 'pr_key') return prNotes.key;
+    return `${what} didn’t work this time. Nothing changed; try again.`;
+  };
+  $('#confirm-go').addEventListener('click', async () => {
+    const c = confirming; if (!c || prBusy) return;
+    const btn = $('#confirm-go');
+    const { p, kind } = c;
+    if (c.step === 'nopasskey') { window.open(safeUrl(p.url) || 'https://github.com/', '_blank', 'noopener'); closeConfirm(); return; }
+    if (c.step === 'signin') {
+      sessionStorage.setItem('musefeed.passkeyNext', '1');
+      closeConfirm(); closePrs();
+      await api('auth/out', { method: 'POST', body: {} });
+      showGate('Sign in again to make this device’s passkey for merges. Your feed comes right back.');
+      return;
+    }
+    confirmError(''); btn.disabled = true; prBusy = true;
+    try {
+      if (c.step === 'add') { await addPasskey(c); return; }
+      if (kind === 'ready') {
+        morphText($('#confirm-go-t'), 'Marking it ready…');
+        const r = await api('pr/ready', { method: 'POST', body: { repo: p.repo, number: p.number } });
+        if (r.status === 200) { closeConfirm(); toast(`${p.repo} #${p.number} is ready for review`); prs = prs.map((x) => (prKey(x) === prKey(p) ? { ...x, draft: false } : x)); paintPrs(); loadPrs(true); return; }
+        confirmError(prError(r, 'Ready for review'));
+        return;
+      }
+      let passkey;
+      if (!unlocked()) {
+        const ch = c.challenge;
+        if (!ch || ch.purpose !== 'merge' || now() - ch.at > 150e3) { confirmError('One moment: getting the passkey ready. Tap again.'); prefetchChallenge('merge'); return; }
+        morphText($('#confirm-go-t'), 'Checking your passkey…');
+        let cred;
+        try {
+          cred = await navigator.credentials.get({ publicKey: { challenge: unb64u(ch.challenge), rpId: ch.rpId, allowCredentials: arr(ch.allow).map((id) => ({ type: 'public-key', id: unb64u(id) })), userVerification: 'required', timeout: 60000 } });
+        } catch {
+          c.challenge = null; prefetchChallenge('merge');
+          if (prMeta.canAddPasskey) { c.step = 'add'; refreshConfirm(); prefetchChallenge('register'); confirmError('No passkey here for merges yet (or you cancelled). Make one on this device?'); return; }
+          c.step = 'signin'; refreshConfirm();
+          confirmError('Nothing was merged: the passkey was cancelled, or this device has no passkey for merges yet. Sign in again to make one here, or Cancel and tap Merge to retry.');
+          return;
+        }
+        const a = cred.response;
+        passkey = { id: cred.id, clientDataJSON: b64u(a.clientDataJSON), authenticatorData: b64u(a.authenticatorData), signature: b64u(a.signature) };
+        store.set('musefeed.passkey', cred.id);
+      }
+      morphText($('#confirm-go-t'), 'Merging…');
+      const r = await api('pr/merge', { method: 'POST', body: { repo: p.repo, number: p.number, sha: p.sha, ...(passkey ? { passkey } : {}) } });
+      c.challenge = null;
+      if (r.status === 200) {
+        prMeta.unlocked = now() + 5 * 60e3 - 10e3;
+        closeConfirm(); toast(`Merged ${p.repo} #${p.number} ✓`);
+        prs = prs.filter((x) => prKey(x) !== prKey(p)); paintPrs(); paintPrsBadge(); loadPrs(true);
+        return;
+      }
+      if (r.data && r.data.error === 'moved') loadPrs(true);
+      if (r.status === 403 && (!r.data || r.data.error !== 'csrf')) { prMeta.unlocked = 0; prefetchChallenge('merge'); }
+      if (r.data && r.data.error === 'csrf') loadPrs();
+      confirmError(prError(r, 'Merge'));
+    } finally {
+      prBusy = false; btn.disabled = false;
+      if (confirming === c) morphText($('#confirm-go-t'), goWord(kind, c.step));
+    }
+  });
+  // Once per device: a passkey just for Muse Feed merges (the API keeps only its public half, in the vault).
+  async function addPasskey(c) {
+    const ch = c.challenge;
+    if (!ch || ch.purpose !== 'register' || now() - ch.at > 150e3) { confirmError('One moment: getting it ready. Tap again.'); prefetchChallenge('register'); return; }
+    morphText($('#confirm-go-t'), 'Making the passkey…');
+    let cred;
+    try {
+      cred = await navigator.credentials.create({ publicKey: {
+        challenge: unb64u(ch.challenge), rp: { id: ch.rpId, name: 'Muse Feed' },
+        user: { id: unb64u(ch.user.id), name: str(ch.user.name), displayName: str(ch.user.displayName) },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        excludeCredentials: arr(ch.allow).map((id) => ({ type: 'public-key', id: unb64u(id) })),
+        authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' }, attestation: 'none', timeout: 60000,
+      } });
+    } catch (e) {
+      c.challenge = null; prefetchChallenge('register');
+      confirmError(e && e.name === 'InvalidStateError' ? 'This device already has one. Tap Merge.' : 'No passkey was made (cancelled?). Try again whenever you like.');
+      if (e && e.name === 'InvalidStateError') { store.set('musefeed.passkey', '1'); c.step = 'go'; refreshConfirm(); prefetchChallenge('merge'); }
+      return;
+    }
+    const a = cred.response;
+    const key = typeof a.getPublicKey === 'function' ? a.getPublicKey() : null;
+    if (!key) { confirmError('This browser can’t hand over the passkey’s public key. Try Safari or Chrome.'); return; }
+    const r = await api('passkey/register', { method: 'POST', body: { id: cred.id, alg: a.getPublicKeyAlgorithm(), publicKey: b64u(key), clientDataJSON: b64u(a.clientDataJSON) } });
+    c.challenge = null;
+    if (r.status !== 200) {
+      if (r.data && r.data.error === 'fresh_signin') { c.step = 'signin'; refreshConfirm(); return; }
+      confirmError(r.data && r.data.detail ? `The passkey wasn’t saved: ${str(r.data.detail)}.` : 'The passkey wasn’t saved. Try again.');
+      prefetchChallenge('register');
+      return;
+    }
+    store.set('musefeed.passkey', cred.id);
+    prMeta.passkeys = [...prMeta.passkeys, cred.id];
+    c.step = 'go'; refreshConfirm(); prefetchChallenge('merge');
+    toast('Passkey saved. Now tap Merge.');
   }
 
   // ---------- pictures, big ----------
@@ -1396,11 +1707,11 @@
 
   // ---------- Feed and Stream ----------
   // Two tabs under the header, on a bar that stays put as he scrolls. The Feed keeps its place; the Stream opens at
-  // its newest, at the bottom, like a chat.
+  // its newest, at the top (Moo, Nov 30: "I want the newest things in the stream to be at the top").
   let feedY = 0;
   function setTab(next, { instant = false, opening = false } = {}) {
     if (next === tab && !instant) { // the tab he's on: to its newest
-      if (tab === 'stream') toBottom(); else scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' });
+      toTop();
       return;
     }
     const go = () => {
@@ -1434,8 +1745,10 @@
   // Moo, Nov 29: "a super flowing tab with lots of stuff like a chat, of just a whoooole bunch of rss feeds with
   // things you think I might find interesting I can just pick something that catches my eye out of like a running
   // stream of feed and I can snag one that looks interesting". Real RSS from sites picked for his taste (the API
-  // reads them: feed-api/stream.js), newest at the bottom, new ones flowing in one at a time. A tap opens one,
-  // ☆ saves it (to the vault, so every device and Muse OS see it). Topics he's turned all the way down stay out.
+  // reads them: feed-api/stream.js), newest at the top, new ones gliding in one at a time (Nov 30). A tap opens a
+  // story in place: Read takes him to the article, Ask sends Muse OS his question about it ("click on things in the
+  // stream to expand them and then read the article if I want with a button after expanding or ask a question about
+  // it"). ☆ saves it (to the vault, so every device and Muse OS see it). Topics he's turned all the way down stay out.
   const STREAM_KEEP = 'musefeed.stream';
   const STORY = /^s[0-9a-z]{1,14}$/;
   const kindOfTopic = (t) => `world-${t}`;
@@ -1515,17 +1828,18 @@
   }
 
   const streamNodes = new Map(); // story id → its node, kept while the story is the same
-  let streamQueue = []; let dripTimer = null; let newBelow = 0;
+  let streamQueue = []; let dripTimer = null; let newAbove = 0;
+  const openStories = new Set(); // stories he tapped open: they stay open across redraws
   const STREAM_MAX = 150;
   const shownIds = () => [...$('#stream').children].filter((n) => n.dataset.id).map((n) => n.dataset.id);
   function wanted() {
     if (topic === 'saved') {
       const pending = [...savedPending].filter(([, on]) => on).map(([id]) => stream.get(id)).filter(Boolean).map((s) => ({ ...s, at: now() }));
       const list = [...pending, ...savedList.filter((s) => isSaved(s.id) && !savedPending.get(s.id))];
-      return list.sort((a, b) => (a.at || a.time) - (b.at || b.time)).slice(-STREAM_MAX);
+      return list.sort((a, b) => (b.at || b.time) - (a.at || a.time)).slice(0, STREAM_MAX);
     }
     return [...stream.values()].filter((s) => topicOn(s.topic) && (topic === 'all' || s.topic === topic))
-      .sort((a, b) => a.time - b.time || (a.id < b.id ? -1 : 1)).slice(-STREAM_MAX);
+      .sort((a, b) => b.time - a.time || (a.id < b.id ? 1 : -1)).slice(0, STREAM_MAX);
   }
   const dayOf = (t) => new Date(t).toDateString();
   const dayWord = (t) => (sameDay(t, now()) ? 'Today' : sameDay(t, now() - 864e5) ? 'Yesterday' : told('long-day', { weekday: 'long', month: 'short', day: 'numeric' }, t));
@@ -1535,13 +1849,17 @@
     const had = streamNodes.get(s.id);
     if (had && had.sig === sig) { syncSave(had.node, s.id); return had.node; }
     const save = el('button', { type: 'button', class: 's-save', onclick: (e) => toggleSave(s, e.currentTarget) }, el('span', { class: 'star', 'aria-hidden': 'true' }));
-    const node = el('li', { class: 's-item', 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
+    const open = openStories.has(s.id);
+    const node = el('li', { class: `s-item${open ? ' open' : ''}`, 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
       el('span', { class: 's-ava', 'aria-hidden': 'true', text: t.emoji }),
       el('div', { class: 's-bub' },
-        el('a', { class: 's-link', href: s.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => tapped(s) },
-          el('span', { class: 's-meta' }, el('b', { text: s.name }), el('span', { class: 's-when', 'data-t': String(s.time), text: ago(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
+        el('button', { type: 'button', class: 's-link', 'aria-expanded': String(open), onclick: () => toggleStory(s, node) },
+          el('span', { class: 's-meta' }, el('b', { text: s.name }), el('span', { class: 's-when', 'data-live': String(s.time), text: agoLive(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
           el('span', { class: 's-title', text: s.title }),
           s.summary ? el('span', { class: 's-sum', text: s.summary }) : null),
+        el('div', { class: 's-acts' },
+          el('a', { class: 's-read', href: s.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => tapped(s) }, `Read on ${s.name} `, el('span', { 'aria-hidden': 'true', text: '↗' })),
+          el('button', { type: 'button', class: 's-ask', onclick: () => askStory(s) }, el('span', { 'aria-hidden': 'true', text: '💬' }), ' Ask about it')),
         save));
     streamNodes.set(s.id, { sig, node });
     syncSave(node, s.id);
@@ -1555,7 +1873,7 @@
     btn.title = on ? 'Saved: tap to unsave' : 'Save it for later';
     btn.querySelector('.star').textContent = on ? '★' : '☆';
   }
-  const dayNode = (t) => el('li', { class: 's-day', 'data-day': dayOf(t) }, el('span', { text: dayWord(t) }));
+  const dayNode = (t) => el('li', { class: `s-day${sameDay(t, now()) ? ' today' : ''}`, 'data-day': dayOf(t) }, el('span', { text: dayWord(t) }));
   // The whole list, in order (with a line for each day), reusing every node it can.
   function renderStream(list) {
     const out = []; let day = '';
@@ -1575,44 +1893,46 @@
   }
   // Opening the Stream: everything at once except the newest few he hasn't seen, which flow in one at a time.
   function openStream() {
-    clearTimeout(dripTimer); streamQueue = []; showTyping(false);
+    clearTimeout(dripTimer); streamQueue = [];
     const list = wanted();
-    const hold = reduced || topic === 'saved' ? [] : list.filter((s) => !streamSeen.has(s.id)).slice(-4);
+    const hold = reduced || topic === 'saved' ? [] : list.filter((s) => !streamSeen.has(s.id)).slice(0, 4);
     const held = new Set(hold.map((s) => s.id));
     renderStream(list.filter((s) => !held.has(s.id)));
-    streamQueue = hold; newBelow = 0;
-    toBottom(true);
+    streamQueue = hold.reverse(); newAbove = 0; // oldest first, so the newest lands on top last
+    toTop(true);
     for (const s of list) if (!held.has(s.id)) streamSeen.add(s.id);
     streamOpened = now(); store.set('musefeed.streamOpened', String(streamOpened));
     keepStream(); drip();
   }
-  // Something changed while it's open (new stories, a topic hidden or back): new ones at the end join the queue,
-  // anything that belongs further up slips into its place, and what's gone folds away.
+  // Something changed while it's open (new stories, a topic hidden or back): new ones at the top join the queue,
+  // anything that belongs further down slips into its place, and what's gone goes. Nothing moves under his eyes.
   function streamSync() {
     if (tab !== 'stream' || $('#view-stream').hidden) return;
     const list = wanted(); const want = new Set(list.map((s) => s.id));
     const shown = shownIds(); const shownSet = new Set(shown);
     if (!shown.length && !streamQueue.length) { openStream(); return; }
-    let changed = false;
-    for (const n of [...$('#stream').children]) if (n.dataset.id && !want.has(n.dataset.id)) { n.remove(); changed = true; }
     streamQueue = streamQueue.filter((s) => want.has(s.id));
-    for (const n of [...$('#stream').children]) if (n.classList.contains('empty') || n.classList.contains('s-skel')) n.remove();
-    const last = shown.length ? (stream.get(shown[shown.length - 1]) || {}).time || 0 : 0;
+    const first = shown.length ? (stream.get(shown[0]) || {}).time || 0 : 0;
     const queued = new Set(streamQueue.map((s) => s.id));
-    for (const s of list) {
-      if (shownSet.has(s.id) || queued.has(s.id)) continue;
-      if (s.time >= last) streamQueue.push(s);
-      else { insertInPlace(s); changed = true; }
-    }
+    keepPlace(() => {
+      let changed = false;
+      for (const n of [...$('#stream').children]) if (n.dataset.id && !want.has(n.dataset.id)) { n.remove(); changed = true; }
+      for (const n of [...$('#stream').children]) if (n.classList.contains('empty') || n.classList.contains('s-skel')) n.remove();
+      for (const s of list) {
+        if (shownSet.has(s.id) || queued.has(s.id)) continue;
+        if (s.time >= first) streamQueue.push(s);
+        else { insertInPlace(s); changed = true; }
+      }
+      if (changed) tidyDays();
+      if (!$('#stream').children.length) $('#stream').append(streamEmpty());
+    });
     streamQueue.sort((a, b) => a.time - b.time);
-    if (streamQueue.length > 6) appendStories(streamQueue.splice(0, streamQueue.length - 4)); // a big batch: the older ones at once
-    if (changed) tidyDays();
-    if (!$('#stream').children.length) $('#stream').append(streamEmpty());
+    if (streamQueue.length > 6) prependStories(streamQueue.splice(0, streamQueue.length - 4)); // a big batch: the older ones at once
     paintStreamFoot(); drip();
   }
   function insertInPlace(s) {
     const node = storyNode(s); node.classList.add('soft');
-    const after = [...$('#stream').children].find((n) => n.dataset.id && (stream.get(n.dataset.id) || {}).time > s.time);
+    const after = [...$('#stream').children].find((n) => n.dataset.id && (stream.get(n.dataset.id) || {}).time < s.time);
     $('#stream').insertBefore(node, after || null);
     streamSeen.add(s.id);
   }
@@ -1626,70 +1946,75 @@
       if (n.dataset.day !== day) { $('#stream').insertBefore(dayNode((stream.get(n.dataset.id) || {}).time || now()), n); day = n.dataset.day; }
     }
   }
-  const nearBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 140;
-  function toBottom(instant = false) {
-    const top = Math.max(0, document.documentElement.scrollHeight - innerHeight);
-    scrollTo({ top, behavior: instant || reduced ? 'instant' : 'smooth' });
-    newBelow = 0; paintNewPill();
+  // The newest are at the top: he's "following" while the top of the list is on screen.
+  const nearTop = () => $('#stream').getBoundingClientRect().top > -60;
+  function toTop(instant = false) {
+    scrollTo({ top: 0, behavior: instant || reduced ? 'instant' : 'smooth' });
+    newAbove = 0; paintNewPill();
   }
-  // Adds stories at the bottom. If he's reading the newest, everything glides up to make room (a chat's move:
-  // the page jumps by the new height out of sight, and the whole list slides back up over that height); if he
-  // has scrolled up to read, nothing moves under him and "↓ N new" waits at the bottom instead.
-  function appendStories(list, typingToo = false) {
-    if (!list.length && !typingToo) return;
-    const follow = nearBottom() && !document.hidden;
-    const h0 = document.documentElement.scrollHeight;
-    for (const s of list) {
-      for (const n of [...$('#stream').children]) if (n.classList.contains('empty') || n.classList.contains('s-skel')) n.remove();
-      const lastItem = [...$('#stream').children].reverse().find((n) => n.dataset.id);
-      if (topic !== 'saved' && (!lastItem || lastItem.dataset.day !== dayOf(s.time))) $('#stream').append(dayNode(s.time));
-      const node = storyNode(s); node.classList.remove('soft');
-      if (!reduced) { node.classList.remove('in'); void node.offsetWidth; node.classList.add('in'); }
-      $('#stream').append(node);
-      streamSeen.add(s.id);
-    }
-    const extra = [...$('#stream').children].filter((n) => n.dataset.id).length - STREAM_MAX;
-    if (extra > 0) { let k = extra; for (const n of [...$('#stream').children]) { if (k <= 0) break; if (n.dataset.id) k -= 1; n.remove(); } tidyDays(); }
-    paintStreamFoot();
-    if (follow) glide(h0);
-    else if (list.length) { newBelow += list.length; paintNewPill(); }
-    keepStream();
+  // Changes above where he's reading never push what he's reading: the story at the top of the screen stays exactly
+  // where it was (browsers that anchor scrolling themselves are told not to here, so it's done once, the same way).
+  function keepPlace(fn) {
+    const anchor = [...$('#stream').children].find((n) => n.dataset.id && n.getBoundingClientRect().bottom > 0);
+    const y0 = anchor ? anchor.getBoundingClientRect().top : 0;
+    fn();
+    if (anchor && anchor.isConnected && !nearTop()) scrollBy({ top: anchor.getBoundingClientRect().top - y0, behavior: 'instant' });
   }
-  function glide(h0) {
-    const h1 = document.documentElement.scrollHeight; const delta = h1 - h0;
-    scrollTo({ top: Math.max(0, h1 - innerHeight), behavior: 'instant' });
-    if (delta > 0 && !reduced && $('#streambox').animate) $('#streambox').animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  // New stories join at the top. If he's looking at the top, each one opens its own space and glides in (the ones
+  // below ease down to make room); if he has scrolled down to read, nothing moves under him and "↑ N new" waits.
+  function prependStories(list) {
+    if (!list.length) return;
+    const follow = nearTop() && !document.hidden;
+    const box = $('#stream'); const added = [];
+    const put = () => {
+      for (const n of [...box.children]) if (n.classList.contains('empty') || n.classList.contains('s-skel')) n.remove();
+      for (const s of list) { // oldest first, so the newest ends on top
+        const node = storyNode(s); node.classList.remove('soft', 'in');
+        box.insertBefore(node, [...box.children].find((n) => n.dataset.id) || null);
+        streamSeen.add(s.id); added.push(node);
+      }
+      tidyDays();
+      const extra = [...box.children].filter((n) => n.dataset.id).length - STREAM_MAX;
+      if (extra > 0) { let k = extra; for (const n of [...box.children].reverse()) { if (k <= 0) break; if (n.dataset.id) k -= 1; n.remove(); } tidyDays(); }
+    };
+    if (follow) { put(); if (!reduced) added.forEach(grow); } else { keepPlace(put); newAbove += list.length; paintNewPill(); }
+    paintStreamFoot(); keepStream();
   }
-  // The typing dots (three, breathing) while more is on its way, like someone writing back in a chat.
-  function showTyping(on) {
-    const t = $('#typing');
-    if (on === !t.hidden || reduced) { if (reduced) t.hidden = true; return; }
-    const follow = nearBottom(); const h0 = document.documentElement.scrollHeight;
-    if (on) showSoftly(t); else { hideSoftly(t); return; }
-    if (follow) glide(h0);
+  // Opens from nothing to its full height while it fades and settles, so nothing below jumps.
+  function grow(node) {
+    if (!node.animate) return;
+    const h = node.offsetHeight;
+    node.classList.add('growing');
+    const a = node.animate([
+      { height: '0px', marginBottom: '-10px', opacity: 0, transform: 'translateY(-10px) scale(.97)' },
+      { height: `${h}px`, marginBottom: '0px', opacity: 1, transform: 'none' },
+    ], { duration: 460, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    const done = () => node.classList.remove('growing');
+    a.finished.then(done, done);
   }
-  // One at a time: the dots, a beat, the story, a breath, the next.
+  // One at a time: a beat, the story, a breath, the next.
   function drip() {
     clearTimeout(dripTimer);
-    if (!streamQueue.length || tab !== 'stream' || document.hidden) { showTyping(false); return; }
-    if (reduced) { appendStories(streamQueue.splice(0)); return; }
-    showTyping(true);
+    if (!streamQueue.length || tab !== 'stream' || document.hidden) return;
+    if (reduced || !nearTop()) { prependStories(streamQueue.splice(0)); return; }
     dripTimer = setTimeout(() => {
       const s = streamQueue.shift();
-      if (s) appendStories([s]);
-      if (streamQueue.length) dripTimer = setTimeout(drip, 900 + Math.round(Math.random() * 900));
-      else showTyping(false);
-    }, 760);
+      if (s) prependStories([s]);
+      if (streamQueue.length) drip();
+    }, 700 + Math.round(Math.random() * 700));
   }
-  function stopDrip() { clearTimeout(dripTimer); if (streamQueue.length) appendStories(streamQueue.splice(0)); showTyping(false); }
+  function stopDrip() { clearTimeout(dripTimer); if (streamQueue.length) prependStories(streamQueue.splice(0)); }
+  // Always fresh while he's looking at it: every 15 seconds the Stream asks again (the API reads each site at most
+  // once a minute, so this costs the sites nothing), and new stories glide in by themselves. Never while hidden.
+  setInterval(() => { if (signedIn && tab === 'stream' && !document.hidden && now() - streamAt > 14e3) loadStream(); }, 5e3);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(dripTimer); else if (tab === 'stream') drip(); });
   function paintNewPill() {
     const p = $('#newpill');
-    const on = tab === 'stream' && newBelow > 0 && !nearBottom();
-    if (on) { $('#newpill-t').textContent = `${newBelow} new`; showSoftly(p); } else if (!p.hidden) hideSoftly(p);
+    const on = tab === 'stream' && newAbove > 0 && !nearTop();
+    if (on) { $('#newpill-t').textContent = `${newAbove} new`; showSoftly(p); } else if (!p.hidden) hideSoftly(p);
   }
-  $('#newpill').addEventListener('click', () => toBottom());
-  addEventListener('scroll', () => { if (newBelow && nearBottom()) { newBelow = 0; paintNewPill(); } }, { passive: true });
+  $('#newpill').addEventListener('click', () => toTop());
+  addEventListener('scroll', () => { if (newAbove && nearTop()) { newAbove = 0; paintNewPill(); } }, { passive: true });
   // While he's on the Feed, a small number on the Stream tab says how many new stories are waiting there.
   function paintStreamDot() {
     const d = $('#stream-new');
@@ -1699,7 +2024,7 @@
   function paintStreamFoot() {
     const sites = new Set([...stream.values()].map((s) => s.src)).size;
     $('#stream-foot-t').textContent = topic === 'saved' ? 'What you saved, on every device. Muse OS sees it too.'
-      : sites ? `Live from ${sites} sites picked for you · new ones flow in by themselves` : 'Reaching the sites picked for you…';
+      : sites ? `Live from ${sites} sites picked for you · newest on top, new ones glide in by themselves` : 'Reaching the sites picked for you…';
   }
   function paintTopics() {
     const savedN = savedList.filter((s) => isSaved(s.id)).length + [...savedPending.values()].filter(Boolean).length;
@@ -1711,7 +2036,7 @@
     $('#topics').replaceChildren(...list.map(([k, label, emoji]) => el('button', {
       type: 'button', 'aria-pressed': String(topic === k),
       onclick: () => {
-        if (topic === k) { toBottom(); return; }
+        if (topic === k) { toTop(); return; }
         topic = k; store.set('musefeed.topic', k);
         smooth(() => { paintTopics(); openStream(); });
       },
@@ -1719,6 +2044,28 @@
   }
   // Opening a story counts as seeing it; Muse OS learns from what he saves.
   function tapped(s) { streamSeen.add(s.id); keepStream(); }
+  // A tap opens a story in place (the whole summary, Read and Ask) and a second tap folds it; the bubble eases
+  // between its two heights.
+  function toggleStory(s, node) {
+    const bub = node.querySelector('.s-bub');
+    const open = !node.classList.contains('open');
+    const h0 = bub.offsetHeight;
+    node.classList.toggle('open', open);
+    node.querySelector('.s-link').setAttribute('aria-expanded', String(open));
+    if (open) openStories.add(s.id); else openStories.delete(s.id);
+    tapped(s);
+    if (reduced || !bub.animate) return;
+    const h1 = bub.offsetHeight;
+    bub.classList.add('sizing');
+    const a = bub.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    const done = () => bub.classList.remove('sizing');
+    a.finished.then(done, done);
+  }
+  // Ask is real work for Muse OS, so it goes the usual way: the reply sheet, with the story as what it's about.
+  function askStory(s) {
+    tapped(s);
+    openReply({ id: `stream-${s.id}`, title: s.title, ask: true, about: `[Stream · ${s.name}] ${s.title} (${s.url})` });
+  }
   async function toggleSave(s, btn) {
     if (savedPending.has(s.id)) return;
     const on = !isSaved(s.id);
@@ -1775,7 +2122,7 @@
   let pullY = null; let pullX = 0; let pulled = 0; let pullBusy = false;
   const pulling = () => pullY != null || pullBusy;
   const coarse = matchMedia('(pointer: coarse)');
-  const canPull = () => coarse.matches && inApp() && scrollY <= 0 && $('#sheet').hidden && $('#ask').hidden && $('#lightbox').hidden && $('#inbox').hidden;
+  const canPull = () => coarse.matches && inApp() && scrollY <= 0 && $('#sheet').hidden && $('#ask').hidden && $('#lightbox').hidden && $('#inbox').hidden && $('#prs').hidden && $('#confirm').hidden;
   function setPull(px) {
     pulled = px;
     const root = document.documentElement;
@@ -1830,7 +2177,7 @@
   if (back) { document.documentElement.classList.add('quiet'); setTimeout(() => document.documentElement.classList.remove('quiet'), 1500); }
   let newer = false; let touched = 0; let checkedAt = now();
   const calm = () => !saying && !acting.size && !sayText.value.trim() && !sayPics.items.length && $('#sheet').hidden && $('#ask').hidden && $('#lightbox').hidden
-    && $('#inbox').hidden && !pulling() && !streamQueue.length && ($('#gate').hidden || $('#codebox').hidden) && !(synth && synth.speaking) && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')
+    && $('#inbox').hidden && $('#prs').hidden && $('#confirm').hidden && !prBusy && !pulling() && !streamQueue.length && ($('#gate').hidden || $('#codebox').hidden) && !(synth && synth.speaking) && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')
     && (document.hidden || now() - touched > 1500);
   function renew() {
     if (!newer || !calm()) return;
