@@ -5,7 +5,7 @@
 // page is told, so it loads the new one by itself at a quiet moment: a new version, a security fix above all,
 // arrives within moments of being online. Never touches the API (/feed/api/), which is private and live.
 const CACHE = 'muse-feed-v4';
-const SHELL = ['/feed/', '/feed/feed.css', '/feed/app.js', '/feed/manifest.webmanifest', '/feed/penguin.gif', '/feed/icon-192.png', '/feed/favicon.png'];
+const SHELL = ['/feed/', '/feed/feed.css', '/feed/app.js', '/feed/manifest.webmanifest', '/feed/penguin-16.png', '/feed/penguin-16-b.png', '/feed/icon-192.png', '/feed/favicon.png'];
 const FONTS = ['/assets/fonts/bricolage-grotesque-800.woff2', '/assets/fonts/bricolage-grotesque-700.woff2', '/assets/fonts/silkscreen-400.woff2'];
 const NEEDED = ['/feed/', '/feed/feed.css', '/feed/app.js']; // no page without these: if the server has lost one, the saved copy stays as it is
 const SETTLE = 2500; // a page that's opening gets this long to take its files before a new set goes in
