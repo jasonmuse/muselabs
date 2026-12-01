@@ -1446,7 +1446,7 @@
     if (n) { b.textContent = n > 99 ? '99+' : String(n); if (b.hidden) showSoftly(b); } else if (!b.hidden) hideSoftly(b);
   }
   const prNotes = {
-    setup: 'One step left: the PR key. It’s on Muse Hub (Steps), about two minutes on GitHub.',
+    setup: 'One step left: the PR key goes live with the next deploy (any merge, or Re-run on the last deploy in GitHub › Actions). Not made yet? It’s on Muse Hub (Steps), about two minutes.',
     key: 'GitHub refused the PR key, or it can’t see that repo. Muse Hub has the step to make a new one.',
     offline: 'Offline. This is the last list; it updates by itself when you’re back.',
     trouble: 'GitHub didn’t answer this time. It tries again by itself.',
