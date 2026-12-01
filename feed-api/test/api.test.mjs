@@ -831,7 +831,7 @@ test('the Stream needs a sign-in, a known topic, and reads only that topic’s s
   assert.equal(r.json.items[0].title, `${anime[0].name} story`);
   assert.equal(r.json.items[0].summary, `About ${anime[0].name} story`);
   assert.equal(r.headers.get('cache-control'), 'no-store');
-  for (const it of r.json.items) assert.deepEqual(Object.keys(it).sort(), ['id', 'name', 'src', 'summary', 'time', 'title', 'topic', 'url']);
+  for (const it of r.json.items) assert.deepEqual(Object.keys(it).filter((k) => k !== 'image').sort(), ['id', 'name', 'src', 'summary', 'time', 'title', 'topic', 'url']);
   const etag = r.headers.get('etag');
   const again = await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW + 30e3, headers: { 'if-none-match': etag } });
   assert.equal(again.status, 304, 'the same stories: nothing to send again');
@@ -930,4 +930,18 @@ test('Fresh feed is still the one tap that wakes Muse OS, and it asks for a prun
   await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW });
   await call('GET', 'feed', { cookies: { mf_s: s } });
   assert.equal(pings().length, 0, 'reading the feed or the Stream never pings Muse OS');
+});
+
+test('a story’s picture: only of a story the API read, only an image, signed in', async () => {
+  const f = anime[0];
+  world.state.feeds[f.url] = `<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title>Pic story</title><link>https://example.com/p/1</link><pubDate>${new Date(SNOW - 60e3).toUTCString()}</pubDate><media:thumbnail url="https://img.example.com/p.png"/></item></channel></rss>`;
+  anime.slice(1).forEach((g) => { world.state.feeds[g.url] = 404; });
+  world.state.feeds['https://img.example.com/p.png'] = 'not-a-picture';
+  const s = await signIn();
+  const list = await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW });
+  const story = list.json.items.find((it) => it.image);
+  assert.ok(story);
+  assert.equal((await call('GET', `thumb?t=anime&id=${story.id}`, { now: SNOW })).status, 401);
+  assert.equal((await call('GET', 'thumb?t=anime&id=snotthere', { cookies: { mf_s: s }, now: SNOW })).status, 404);
+  assert.equal((await call('GET', `thumb?t=anime&id=${story.id}`, { cookies: { mf_s: s }, now: SNOW })).status, 502, 'text that says it is a picture is not one');
 });

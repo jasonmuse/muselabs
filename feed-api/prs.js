@@ -45,13 +45,40 @@ const PR_QUERY = `query($q: String!) {
   search(type: ISSUE, query: $q, first: 40) {
     nodes {
       ... on PullRequest {
-        id number title url isDraft mergeable updatedAt headRefOid
+        id number title url isDraft mergeable updatedAt headRefOid body
         repository { name owner { login } squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed }
         commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       }
     }
   }
 }`;
+
+// The pictures, GIFs and videos in a PR's description (Dec 1: "Need the gifs and pics and even videos for the PRs"):
+// only ones GitHub itself holds (the PR pictures branch, uploads to GitHub), at most 8. The page never loads them
+// from GitHub: GET /feed/api/pr-media hands them over, signed in, one by one.
+const MEDIA_MAX = 8;
+const VIDEO_EXT = /\.(mp4|webm|mov)(?:$|\?)/i;
+export function mediaOf(body) {
+  const text = String(body || '').slice(0, 60000);
+  const found = [];
+  const add = (raw, kind) => {
+    let u;
+    try { u = new URL(raw.replace(/&amp;/g, '&')); } catch { return; }
+    if (u.protocol !== 'https:' || u.username || u.password) return;
+    const ok = (u.hostname === 'raw.githubusercontent.com' && u.pathname.startsWith(`/${PR_CONFIG.owner}/`))
+      || (u.hostname === 'github.com' && (/^\/user-attachments\/assets\/[0-9a-f-]{20,}$/i.test(u.pathname) || u.pathname.startsWith(`/${PR_CONFIG.owner}/`)))
+      || u.hostname === 'user-images.githubusercontent.com' || u.hostname === 'private-user-images.githubusercontent.com';
+    if (!ok || found.some((f) => f.url === u.href)) return;
+    found.push({ url: u.href, kind: kind || (VIDEO_EXT.test(u.pathname) ? 'video' : 'image') });
+  };
+  for (const m of text.matchAll(/<(img|video|source)\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/gi)) add(m[2], m[1].toLowerCase() === 'img' ? null : 'video');
+  for (const m of text.matchAll(/!\[[^\]]*\]\((https:\/\/[^)\s]+)\)/g)) add(m[1]);
+  // A GitHub upload alone on its line is how GitHub shows a video.
+  for (const m of text.matchAll(/^\s*(https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]{20,})\s*$/gim)) add(m[1], 'video');
+  return found.slice(0, MEDIA_MAX);
+}
+const MEDIA_TYPES = /^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm|quicktime))\b/i;
+const MEDIA_BYTES = { image: 12_000_000, video: 40_000_000 };
 
 const CI = { SUCCESS: 'passing', FAILURE: 'failing', ERROR: 'failing', PENDING: 'running', EXPECTED: 'running' };
 const MERGEABLE = { MERGEABLE: 'yes', CONFLICTING: 'conflicts', UNKNOWN: 'checking' };
@@ -122,6 +149,7 @@ export function makePrRoutes(kit) {
           sha: SHA.test(n.headRefOid || '') ? n.headRefOid : '',
           methods: methodsOf(n.repository),
           updated: String(n.updatedAt || ''),
+          media: mediaOf(n.body).map((m) => m.kind),
         };
       });
       listCache = { at: ctx.now, prs };
@@ -384,5 +412,56 @@ export function makePrRoutes(kit) {
     return json({ error: e.code, ...(e.detail ? { detail: e.detail } : {}) }, e.status, headers);
   }
 
-  return { 'GET prs': list, 'POST pr/ready': ready, 'POST pr/merge': merge, 'POST passkey/challenge': challenge, 'POST passkey/register': register };
+  // ---------- a PR's pictures and videos ----------
+  // Asked again from the PR itself (the page names a PR and a number, never an address). The PR key goes only to
+  // GitHub's own addresses; a hop to GitHub's file storage goes without it. Videos answer in ranges, so iPhones play them.
+  function slice(bytes, type, range) {
+    const head = { 'content-type': type, 'cache-control': 'private, max-age=86400', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'", 'referrer-policy': 'no-referrer' };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range || '');
+    if (!m || (!m[1] && !m[2])) return new Response(bytes, { status: 200, headers: { ...head, 'content-length': String(bytes.length) } });
+    let start = m[1] ? Number(m[1]) : Math.max(0, bytes.length - Number(m[2]));
+    let end = m[1] && m[2] ? Math.min(Number(m[2]), bytes.length - 1) : bytes.length - 1;
+    if (start >= bytes.length || start > end) return new Response(null, { status: 416, headers: { ...head, 'content-range': `bytes */${bytes.length}` } });
+    return new Response(bytes.subarray(start, end + 1), { status: 206, headers: { ...head, 'content-range': `bytes ${start}-${end}/${bytes.length}`, 'content-length': String(end - start + 1) } });
+  }
+  async function media(ctx) {
+    await needUser(ctx);
+    needToken(ctx.env);
+    if (!hit('media', 240, 60e3, ctx.now)) return json({ error: 'too_many', wait: 60 }, 429, { 'retry-after': '60' });
+    const t = target({ repo: ctx.url.searchParams.get('repo'), number: ctx.url.searchParams.get('n') });
+    const i = Number(ctx.url.searchParams.get('i'));
+    if (!Number.isInteger(i) || i < 0 || i >= MEDIA_MAX) throw new HttpError(400, 'bad_media');
+    const range = ctx.request.headers.get('range');
+    const box = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+    const p = await gh(ctx.env, `${t.path}/pulls/${t.number}`);
+    if (!p.ok) throw prTrouble(p.status, 'pull');
+    const item = mediaOf(p.body.body)[i];
+    if (!item) throw new HttpError(404, 'no_media');
+    const key = `https://muselabs.app/feed/api/_prmedia/${await kit.digest(item.url)}`;
+    if (box) {
+      try {
+        const got = await box.match(key);
+        if (got) return slice(new Uint8Array(await got.arrayBuffer()), got.headers.get('content-type'), range);
+      } catch { /* no cache here */ }
+    }
+    let url = item.url; let r = null;
+    for (let hops = 0; hops < 4; hops++) {
+      const own = /^https:\/\/(github\.com|raw\.githubusercontent\.com)\//.test(url);
+      r = await fetch(url, { redirect: 'manual', signal: kit.giveUpAfter(25), headers: { 'user-agent': 'muse-feed (muselabs.app/feed)', ...(own ? { authorization: `Bearer ${token(ctx.env)}` } : {}) } }).catch(() => null);
+      if (!r) throw new HttpError(502, 'media');
+      if (r.status < 300 || r.status >= 400) break;
+      const next = r.headers.get('location');
+      if (!next) break;
+      url = new URL(next, url).href;
+      if (!url.startsWith('https://')) throw new HttpError(502, 'media');
+    }
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!r.ok || !r.body || !MEDIA_TYPES.test(type)) throw new HttpError(502, 'media');
+    const bytes = await kit.readCapped(r, MEDIA_BYTES[type.startsWith('video/') ? 'video' : 'image']).catch(() => null);
+    if (!bytes) throw new HttpError(502, 'media');
+    if (box) await kit.behindTheAnswer(ctx, box.put(key, new Response(bytes.slice(), { headers: { 'content-type': type, 'cache-control': 'public, max-age=86400' } })));
+    return slice(bytes, type, range);
+  }
+
+  return { 'GET pr-media': media, 'GET prs': list, 'POST pr/ready': ready, 'POST pr/merge': merge, 'POST passkey/challenge': challenge, 'POST passkey/register': register };
 }

@@ -97,9 +97,10 @@ const ROUTES = {
   'GET picture': picture,
   'GET stream': stream,
   'POST saved': saveStory,
+  'GET thumb': thumb,
 };
 // The PRs panel (prs.js) gets the few helpers it needs from here.
-Object.assign(ROUTES, makePrRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, cookie }));
+Object.assign(ROUTES, makePrRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, cookie, readCapped, behindTheAnswer, giveUpAfter, digest }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
@@ -626,6 +627,69 @@ async function stream(ctx) {
   const headers = { etag, ...(await renewal(ctx, user)) };
   if (ctx.request.headers.get('if-none-match') === etag) return json(null, 304, headers);
   return json(out, 200, headers);
+}
+
+// ---------- a story's picture (Dec 1: "thumbnails on the stream") ----------
+// Only the picture of a story the API itself just read (the page names a topic and a story, never an address), only
+// over https, only an image (checked by its bytes), at most 2.5 MB and 6 seconds. Cloudflare keeps it a day.
+const THUMB = { bytes: 2_500_000, seconds: 6 };
+const IMAGE_TYPES = { jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif' };
+function sniffBytes(b) {
+  const is = (...x) => x.every((v, i) => b[i] === v);
+  if (is(0xff, 0xd8, 0xff)) return 'jpg';
+  if (is(0x89, 0x50, 0x4e, 0x47)) return 'png';
+  if (is(0x47, 0x49, 0x46, 0x38)) return 'gif';
+  if (is(0x52, 0x49, 0x46, 0x46) && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'webp';
+  if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70 && b[8] === 0x61 && b[9] === 0x76 && b[10] === 0x69) return 'avif';
+  return null;
+}
+export async function readCapped(r, max) {
+  const reader = r.body.getReader();
+  const parts = []; let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size); let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.byteLength; }
+  return out;
+}
+const imageResponse = (bytes, ext) => new Response(bytes, { status: 200, headers: {
+  'content-type': IMAGE_TYPES[ext], 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'", 'referrer-policy': 'no-referrer',
+} });
+
+async function thumb(ctx) {
+  await needUser(ctx);
+  const topic = ctx.url.searchParams.get('t') || '';
+  const id = ctx.url.searchParams.get('id') || '';
+  if (!Object.hasOwn(TOPICS, topic) || !STORY_ID.test(id)) throw new HttpError(400, 'bad_story');
+  const got = await readTopic(topic, { now: ctx.now, later: ctx.later });
+  const story = got && Array.isArray(got.items) ? got.items.find((it) => it.id === id) : null;
+  const src = story && httpsUrl(story.image);
+  if (!src) throw new HttpError(404, 'no_picture');
+  const box = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  const key = `https://muselabs.app/feed/api/_thumb/${await digest(src)}`;
+  if (box) {
+    try {
+      const hit = await box.match(key);
+      if (hit) { const b = new Uint8Array(await hit.arrayBuffer()); const e = sniffBytes(b); if (e) return imageResponse(b, e); }
+    } catch { /* no cache here */ }
+  }
+  let r;
+  try {
+    r = await fetch(src, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; MuseFeed/1.0; +https://muselabs.app/feed)', accept: 'image/avif,image/webp,image/*' }, redirect: 'follow', signal: giveUpAfter(THUMB.seconds) });
+  } catch { throw new HttpError(502, 'picture'); }
+  if (!r.ok || !r.body || !/^https:/i.test(r.url || src)) throw new HttpError(502, 'picture');
+  const bytes = await readCapped(r, THUMB.bytes).catch(() => null);
+  const ext = bytes && sniffBytes(bytes);
+  if (!ext) throw new HttpError(502, 'picture');
+  // (Cloudflare's cache won't keep a "private" answer, so its copy says public; only this code ever reads it.)
+  if (box) await behindTheAnswer(ctx, box.put(key, new Response(bytes.slice(), { headers: { 'content-type': IMAGE_TYPES[ext], 'cache-control': 'public, max-age=86400' } })));
+  return imageResponse(bytes, ext);
 }
 
 // ---------- saved from the Stream ("I can snag one that looks interesting") ----------

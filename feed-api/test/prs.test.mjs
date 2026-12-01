@@ -12,6 +12,9 @@ const ENV = { FEED_GITHUB_TOKEN: 'vault-token', FEED_GITHUB_CLIENT_ID: 'client-1
 const MOO = 146852983;
 const SHA = 'a'.repeat(40);
 const T0 = Date.UTC(2026, 11, 1, 15, 0, 0);
+const BODY = 'Pictures\n<img src="https://raw.githubusercontent.com/jasonmuse/muselabs/pr-media/x/1.gif" width="300">\n![a](https://evil.example/x.png)\n![b](https://raw.githubusercontent.com/other/repo/main/y.png)\nhttps://github.com/user-attachments/assets/0123456789abcdef0123456789abcdef\n';
+const GIF = Buffer.from('GIF89a-a-tiny-picture');
+const VIDEO = Buffer.from('0123456789'.repeat(10));
 
 function fakeGitHub() {
   const files = new Map();
@@ -25,6 +28,10 @@ function fakeGitHub() {
     const headers = new Headers(init.headers || {});
     const body = init.body == null ? '' : String(init.body);
     calls.push({ method, url: url.href, auth: headers.get('authorization'), body });
+    // PR media: a picture on the PR pictures branch, and a GitHub upload that hops to GitHub's file storage.
+    if (url.hostname === 'raw.githubusercontent.com') { assert.equal(headers.get('authorization'), 'Bearer pr-token'); return new Response(GIF, { status: 200, headers: { 'content-type': 'image/gif' } }); }
+    if (url.href === 'https://github.com/user-attachments/assets/0123456789abcdef0123456789abcdef') { assert.equal(init.redirect, 'manual'); return new Response(null, { status: 302, headers: { location: 'https://objects.example/video.mp4?sig=1' } }); }
+    if (url.hostname === 'objects.example') { assert.equal(headers.get('authorization'), null); return new Response(VIDEO, { status: 200, headers: { 'content-type': 'video/mp4' } }); }
     const vault = '/repos/jasonmuse/muse-os/contents/Notes/Muse%20Feed/';
     if (url.pathname.startsWith(vault)) {
       assert.equal(headers.get('authorization'), 'Bearer vault-token'); // the log and the passkeys go with the vault key
@@ -42,13 +49,13 @@ function fakeGitHub() {
       if (q.query.includes('markPullRequestReadyForReview')) { state.draft = false; return reply({ data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } }); }
       assert.match(q.variables.q, /user:jasonmuse/);
       return reply({ data: { search: { nodes: [
-        { id: 'PR_1', number: 18, title: 'A PR', url: 'x', isDraft: state.draft, mergeable: 'MERGEABLE', updatedAt: '2026-12-01T00:00:00Z', headRefOid: SHA,
+        { id: 'PR_1', number: 18, title: 'A PR', url: 'x', isDraft: state.draft, mergeable: 'MERGEABLE', updatedAt: '2026-12-01T00:00:00Z', headRefOid: SHA, body: BODY,
           repository: { name: 'muselabs', owner: { login: 'jasonmuse' }, squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: false },
           commits: { nodes: [{ commit: { statusCheckRollup: { state: 'SUCCESS' } } }] } },
         { id: 'PR_2', number: 3, title: 'Someone else’s', isDraft: false, mergeable: 'MERGEABLE', headRefOid: SHA, repository: { name: 'x', owner: { login: 'other' } }, commits: { nodes: [] } },
       ] } } });
     }
-    if (url.pathname === '/repos/jasonmuse/muselabs/pulls/18' && method === 'GET') return reply({ state: state.merged ? 'closed' : 'open', merged: state.merged, draft: state.draft, title: 'A PR', node_id: 'PR_1', head: { sha: state.sha } });
+    if (url.pathname === '/repos/jasonmuse/muselabs/pulls/18' && method === 'GET') return reply({ state: state.merged ? 'closed' : 'open', merged: state.merged, draft: state.draft, title: 'A PR', node_id: 'PR_1', head: { sha: state.sha }, body: BODY });
     if (url.pathname === '/repos/jasonmuse/muselabs' && method === 'GET') return reply(state.allow);
     if (url.pathname === '/repos/jasonmuse/muselabs/pulls/18/merge' && method === 'PUT') {
       const p = JSON.parse(body);
@@ -131,7 +138,7 @@ test('the list needs a sign-in, and without the PR key it says so (only the pane
 test('the list: only his repos, with draft, CI, mergeable, the merge methods and a GitHub link', async () => {
   const { list } = await signedIn();
   assert.equal(list.prs.length, 1);
-  assert.deepEqual(list.prs[0], { repo: 'muselabs', number: 18, title: 'A PR', url: 'https://github.com/jasonmuse/muselabs/pull/18', draft: true, ci: 'passing', mergeable: 'yes', sha: SHA, methods: ['squash'], updated: '2026-12-01T00:00:00Z' });
+  assert.deepEqual(list.prs[0], { repo: 'muselabs', number: 18, title: 'A PR', url: 'https://github.com/jasonmuse/muselabs/pull/18', draft: true, ci: 'passing', mergeable: 'yes', sha: SHA, methods: ['squash'], updated: '2026-12-01T00:00:00Z', media: ['image', 'video'] });
   assert.equal(typeof list.csrf, 'string');
   assert.deepEqual(list.passkeys, []);
   assert.equal(list.canAddPasskey, true);
@@ -253,4 +260,18 @@ test('ten actions in ten minutes, then it has to wait (counted from the log)', a
   assert.equal(r.status, 429);
   assert.ok(r.json.wait > 0);
   assert.equal(gh.state.draft, true);
+});
+
+test('a PR’s pictures and videos: only GitHub’s own, the key only to GitHub, videos in ranges', async () => {
+  const mf_s = await sessionCookie(T0 - 60e3);
+  const pic = await handle(new Request(`${ORIGIN}/feed/api/pr-media?repo=muselabs&n=18&i=0`, { headers: { cookie: `mf_s=${mf_s}` } }), ENV, { now: T0 });
+  assert.equal(pic.status, 200);
+  assert.equal(pic.headers.get('content-type'), 'image/gif');
+  assert.equal(Buffer.from(await pic.arrayBuffer()).toString(), GIF.toString());
+  const part = await handle(new Request(`${ORIGIN}/feed/api/pr-media?repo=muselabs&n=18&i=1`, { headers: { cookie: `mf_s=${mf_s}`, range: 'bytes=10-19' } }), ENV, { now: T0 });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 10-19/100');
+  assert.equal(Buffer.from(await part.arrayBuffer()).toString(), '0123456789');
+  assert.equal((await handle(new Request(`${ORIGIN}/feed/api/pr-media?repo=muselabs&n=18&i=2`, { headers: { cookie: `mf_s=${mf_s}` } }), ENV, { now: T0 })).status, 404); // (the other two weren't GitHub's)
+  assert.equal((await handle(new Request(`${ORIGIN}/feed/api/pr-media?repo=muselabs&n=18&i=0`), ENV, { now: T0 })).status, 401);
 });
