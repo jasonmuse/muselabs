@@ -94,15 +94,19 @@ button { font: inherit; color: inherit; }
 a { color: var(--aqua); }
 :focus-visible { outline: 2px solid var(--aqua); outline-offset: 3px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.probe { position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap; pointer-events: none; }
 .faint { color: var(--faint); }
 
 /* The header: one slim row (Moo, Nov 25: "look how much shi in the way before we can even get to the feed ?"). */
-.top { display: flex; align-items: center; gap: 10px; min-height: 48px; }
-.penguin { width: 40px; height: 40px; image-rendering: pixelated; flex: none; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--violet) 50%, transparent)); }
-.top picture { display: contents; } /* the penguin holds still with Reduce Motion: a still picture stands in for the GIF */
+.top { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+/* The penguin is 16x16 pixel art, drawn at a whole number of screen pixels per sprite pixel (app.js sets --peng
+   from the screen's density), so every pixel is square: at 40px it was 2.5 screen pixels each, and some came out
+   wider than others (Moo, Dec 1: "left eye pixel stretched"). Nothing moves or resizes it by a fraction. */
+.penguin { position: relative; width: var(--peng, 32px); height: var(--peng, 32px); image-rendering: crisp-edges; image-rendering: pixelated; flex: none; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--violet) 50%, transparent)); }
+canvas.penguin { width: var(--peng-box, 32px); height: var(--peng-box, 32px); }
 .hello { min-width: 0; flex: 1; }
-h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 6.2vw, 28px); line-height: 1.08; letter-spacing: -.025em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.status { all: unset; box-sizing: border-box; cursor: pointer; max-width: 100%; -webkit-tap-highlight-color: transparent; display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 4px; font-family: var(--font-pixel); font-size: 10px; line-height: 14px; letter-spacing: .05em; text-transform: uppercase; color: var(--aqua); transition: color .45s var(--ease); }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(20px, 5.4vw, 26px); line-height: 1.08; letter-spacing: -.025em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status { all: unset; box-sizing: border-box; cursor: pointer; max-width: 100%; -webkit-tap-highlight-color: transparent; display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 3px; font-family: var(--font-pixel); font-size: 10px; line-height: 14px; letter-spacing: .05em; text-transform: uppercase; color: var(--aqua); transition: color .45s var(--ease); }
 .status[data-mode="stale"], .status[data-mode="off"] { color: var(--faint); }
 .pulse { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--aqua); flex: none; transition: background-color .45s var(--ease), opacity .45s var(--ease); }
 .pulse.off { background: var(--faint); opacity: .75; }
@@ -111,7 +115,7 @@ h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 
 .pulse::after, .codebox .wait::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--aqua); opacity: 0; pointer-events: none; }
 .morph { position: relative; display: inline-block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; vertical-align: bottom; }
 .morph > .mt-out { position: absolute; left: 0; top: 0; pointer-events: none; }
-.fresh { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+.fresh { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 9px; border-radius: 999px; cursor: pointer; white-space: nowrap;
   background: var(--soft); border: 1px solid var(--soft-line); color: var(--muted); font-size: 13.5px; font-weight: 650; -webkit-tap-highlight-color: transparent;
   transition: background-color .35s var(--ease), color .35s var(--ease), border-color .35s var(--ease), padding .42s var(--ease), transform .18s var(--ease); }
 .fresh-i { width: 17px; height: 17px; display: block; flex: none; }
@@ -123,6 +127,17 @@ h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 
 /* On a phone the words stay folded (so the greeting keeps its room): the sparkle twinkles and the live line says
    a fresh one is coming. With room to spare, the words show and roll over to "On its way…". */
 @media (min-width: 440px) { .fresh { padding: 0 12px 0 10px; } .fresh .fresh-l { grid-template-columns: 1fr; opacity: 1; margin-left: 6px; } }
+/* A skinny window (a phone, or a narrow window beside his work): the top takes less room in both directions, so the
+   greeting and the live line keep whole words (Moo, Dec 1: "same with all theta header stuff at the top of the page"). */
+@media (max-width: 420px) {
+  .top { gap: 8px; min-height: 40px; }
+  .fresh { height: 30px; padding: 0 8px; }
+  .fresh-i { width: 16px; height: 16px; }
+}
+@media (max-width: 340px) {
+  .top { gap: 6px; }
+  h1 { font-size: 18px; }
+}
 .fresh.coming { cursor: default; }
 .fresh .morph, .btn .morph, .morph:has(> .mt-in) { text-overflow: clip; } /* no "…" flashing by while the words roll over */
 .fresh:not([disabled]):active { transform: scale(.95); }
@@ -255,8 +270,8 @@ h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 
 .m-head { display: flex; align-items: center; gap: 8px; min-height: var(--head); line-height: var(--head); font-size: 12px; color: var(--faint); flex-wrap: wrap; }
 .tag { font-family: var(--font-pixel); font-size: 10.5px; letter-spacing: .06em; color: var(--dot, var(--violet)); text-transform: uppercase; }
 .new { font-family: var(--font-pixel); font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: 6px; background: var(--dot, var(--violet)); color: var(--night); letter-spacing: .04em; }
-.m-title { margin: 3px 0 0; font-weight: 600; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
-.m-detail { margin: 3px 0 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.m-title { margin: 3px 0 0; font-weight: 600; font-size: 16px; line-height: 1.35; overflow-wrap: break-word; }
+.m-detail { margin: 3px 0 0; color: var(--muted); font-size: 14px; overflow-wrap: break-word; }
 .m-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .m-act button { all: unset; box-sizing: border-box; cursor: pointer; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); background: var(--soft); border: 1px solid transparent; -webkit-tap-highlight-color: transparent; }
 .m-act button:hover { background: var(--soft-hi); color: var(--fg); }
@@ -462,7 +477,6 @@ h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 
   .rail i { will-change: transform; animation: current 12s steps(180) infinite; }
   .m.arrive, .strip-node.arrive { animation: arrive .7s cubic-bezier(.2, .7, .2, 1) backwards, unblur .7s cubic-bezier(.2, .7, .2, 1) backwards; }
   .m.hot::after { animation: ring 2.6s var(--ease) infinite; }
-  .penguin { animation: bob 3.2s ease-in-out infinite; }
   @keyframes breathe { from { opacity: .55; transform: scale(1); } to { opacity: 0; transform: scale(var(--grow, 3.86)); } } /* a ring 10px wide, as before */
   @keyframes current { to { transform: translateY(-60%); } }
   /* A card rises and fades in out of a 4px blur. The blur is an animation of its own: a blur can't be handed
@@ -472,7 +486,6 @@ h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 
   @keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
   @keyframes unblur { from { filter: blur(4px); } }
   @keyframes ring { 0% { opacity: .6; transform: scale(1); } 75%, 100% { opacity: 0; transform: scale(2.3); } }
-  @keyframes bob { 50% { transform: translateY(-3px); } }
 }
 
 /* "What matters right now" folds away (Moo, Nov 24: "let me collapse it if i want"); it glides shut and open. */
@@ -494,12 +507,19 @@ a.ev:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 html { overscroll-behavior-y: none; }
 
 /* The header's round buttons: the inbox, with a badge when something came back. */
-.hbtn { all: unset; box-sizing: border-box; position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent;
+.hbtn { all: unset; box-sizing: border-box; position: relative; flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent;
   background: var(--soft); border: 1px solid var(--soft-line); color: var(--muted); transition: background-color .25s var(--ease), color .25s var(--ease), transform .18s var(--ease), border-color .25s var(--ease); }
-.hbtn svg { width: 19px; height: 19px; display: block; }
+.hbtn svg { width: 18px; height: 18px; display: block; }
 .hbtn:hover { background: var(--soft-hi); color: var(--fg); }
 .hbtn:active { transform: scale(.92); }
 .hbtn:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+@media (max-width: 420px) {
+  .hbtn { width: 30px; height: 30px; }
+  .hbtn svg { width: 17px; height: 17px; }
+  .tabs { margin-top: 6px; padding-block: 5px; }
+  .mini-inbox { margin-left: -38px; }
+  .say { margin-top: 10px; }
+}
 .badge { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center; box-sizing: border-box;
   background: var(--pink); color: #fff; font: 700 11px/1 var(--font-body); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--night), 0 4px 12px -3px color-mix(in srgb, var(--pink) 70%, transparent); pointer-events: none; }
 /* While Muse OS owes an answer, a soft ring breathes around the inbox. */
@@ -507,7 +527,7 @@ html { overscroll-behavior-y: none; }
 .hbtn.waiting::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid var(--aqua); opacity: 0; pointer-events: none; }
 
 /* The tab bar: Feed and Stream, staying at the top as the page scrolls (no blur: the glow behind is already soft). */
-.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: flex; align-items: center; gap: 8px; margin: 12px -16px 0; padding: 8px 16px; isolation: isolate; }
+.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: flex; align-items: center; gap: 8px; margin: 8px -16px 0; padding: 6px 16px; isolation: isolate; }
 /* No dark band behind the bar while it sits in the page (Moo, Dec 1: "the weird black background behind the feed and
    stream slider"): the glow shows through. Only once it sticks over the scrolled cards does a soft shade fade in,
    so the cards don't show through the tabs. */
@@ -521,7 +541,7 @@ html { overscroll-behavior-y: none; }
 .seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: var(--solid); box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--violet) 60%, transparent);
   transition: transform .42s var(--spring); }
 .tabs[data-tab="stream"] .seg-thumb { transform: translateX(100%); }
-.seg-tab { all: unset; box-sizing: border-box; position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+.seg-tab { all: unset; box-sizing: border-box; position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; cursor: pointer;
   font-size: 14px; font-weight: 700; color: var(--muted); -webkit-tap-highlight-color: transparent; transition: color .3s var(--ease), transform .18s var(--ease); }
 .seg-tab[aria-selected="true"] { color: var(--on-solid); }
 .seg-tab:active { transform: scale(.96); }
@@ -531,7 +551,7 @@ html { overscroll-behavior-y: none; }
 .seg-tab[aria-selected="true"] .live-dot, .seg-tab[aria-selected="true"] .live-dot::after { background: var(--on-solid); }
 .seg-new { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: inline-grid; place-items: center; box-sizing: border-box; background: var(--aqua); color: var(--on-link); font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums; }
 /* The small inbox button on the bar shows once the header has scrolled away. */
-.mini-inbox { opacity: 0; transform: scale(.7); pointer-events: none; margin-left: -42px; transition: opacity .3s var(--ease), transform .38s var(--spring), margin .38s var(--ease); }
+.mini-inbox { opacity: 0; transform: scale(.7); pointer-events: none; margin-left: -40px; transition: opacity .3s var(--ease), transform .38s var(--spring), margin .38s var(--ease); }
 .tabs.away .mini-inbox { opacity: 1; transform: none; pointer-events: auto; margin-left: 0; }
 
 /* One line under the Say box: what is on its way, or what came back (a tap opens the inbox). */
@@ -561,6 +581,9 @@ html { overscroll-behavior-y: none; }
 .inbox-empty b { display: block; font-family: var(--font-display); font-size: 19px; color: var(--fg); margin-bottom: 4px; }
 
 /* ---------- the Stream: like a chat, newest at the bottom ---------- */
+/* Its width decides its look (a container, so a skinny window or a phone gets the slim one): below 480px the
+   topic's little picture moves into the story's top line, and below 340px big pictures become small ones too. */
+#view-stream { container: stream / inline-size; }
 .topics { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 10px -2px 0; padding: 2px; }
 .topics::-webkit-scrollbar { display: none; }
 .topics button { all: unset; box-sizing: border-box; cursor: pointer; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 650;
@@ -574,33 +597,72 @@ html { overscroll-behavior-y: none; }
 .s-day.today { display: none; } /* every story says how long ago it was; only older days get a line */
 .tick-ch { display: inline-block; }
 .s-day span { display: inline-block; padding: 3px 11px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); font-family: var(--font-pixel); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
-.s-item { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; align-items: end; }
+.s-item { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; align-items: end; --pt: 9px; --px: 13px; --pb: 10px; --br: 18px; }
 .s-ava { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; line-height: 1;
   background: color-mix(in srgb, var(--tc, var(--violet)) 22%, var(--card)); border: 1px solid color-mix(in srgb, var(--tc, var(--violet)) 45%, transparent); }
-.s-bub { position: relative; min-width: 0; border-radius: 18px 18px 18px 6px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--lift); transition: border-color .25s var(--ease), background-color .25s var(--ease), transform .18s var(--ease); }
-.s-link { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; gap: 2px; padding: 9px 44px 10px 13px; color: inherit; text-decoration: none; border-radius: inherit; -webkit-tap-highlight-color: transparent; }
+.s-bub { position: relative; min-width: 0; border-radius: var(--br) var(--br) var(--br) 6px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--lift); transition: border-color .25s var(--ease), background-color .25s var(--ease), transform .18s var(--ease); }
+/* A story is one flowing block: its top line (site and time), then the title, with a small picture sitting at the
+   title's start and the words wrapping around it and on under it (Moo, Dec 1: "the thumbnails should be inline
+   smartly … always reducing dead space but keeping readability and padding"). No column is kept for anything. */
+.s-link { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flow-root; padding: var(--pt) var(--px) var(--pb); color: inherit; text-decoration: none; border-radius: inherit; -webkit-tap-highlight-color: transparent; }
 .s-link:focus-visible { outline: 2px solid var(--tc, var(--aqua)); outline-offset: 2px; }
 .s-bub:has(.s-link:active) { transform: scale(.985); }
 @media (hover: hover) { .s-bub:hover { border-color: color-mix(in srgb, var(--tc, var(--violet)) 50%, transparent); background: var(--card-hi); } }
-.s-meta { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; font-size: 12px; color: var(--faint); line-height: 1.5; }
-.s-meta b { font-family: var(--font-pixel); font-weight: 400; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--tc, var(--violet)); }
+/* Site and time always on one line: a long site name gives way ("Anime News Netw…"), the time never does. It
+   keeps clear of the star in the corner. */
+.s-meta { display: flex; align-items: baseline; gap: 7px; min-width: 0; margin-right: 26px; white-space: nowrap; font-size: 12px; color: var(--faint); line-height: 18px; }
+.s-meta b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-pixel); font-weight: 400; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--tc, var(--violet)); }
+.s-when, .s-you { flex: none; }
+.s-emo { display: none; flex: none; font-size: 12px; line-height: 1; align-self: center; }
 .s-you { font-size: 11px; font-weight: 700; color: var(--amber); }
-.s-title { font-weight: 650; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; color: var(--fg); }
-.s-sum { font-size: 13.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-/* Pictures and looks: a big picture across the top, a square beside the words, or a bigger headline. */
-.s-text { display: grid; gap: 2px; min-width: 0; }
-.s-pic { position: relative; display: block; overflow: hidden; background: color-mix(in srgb, var(--tc, var(--violet)) 18%, var(--soft)); }
+/* Titles wrap by word, never in the middle of one (only something with no spaces at all, like a long address, breaks). */
+.s-title { display: block; margin-top: 2px; font-weight: 650; font-size: 15px; line-height: 1.35; overflow-wrap: break-word; color: var(--fg); text-wrap: pretty; }
+.s-title::before { content: ""; float: right; width: 26px; height: 12px; } /* the star's corner: only the first line steps around it */
+.s-sum { margin-top: 2px; font-size: 13.5px; line-height: 1.4; color: var(--muted); overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Pictures and looks: a big picture across the top, a small one at the title's start, or a bigger headline. */
+.s-pic { position: relative; display: block; overflow: hidden; background: color-mix(in srgb, var(--tc, var(--violet)) 18%, var(--soft)); cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
 .s-pic img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.04); transition: opacity .45s var(--ease), transform .7s var(--ease); }
 .s-pic img.in { opacity: 1; transform: none; }
 .s-pic.wait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, #fff 10%, transparent) 50%, transparent 70%) 0 0 / 250% 100%; }
-.s-item.hero .s-pic { margin: -9px -44px 9px -13px; aspect-ratio: 16 / 9; border-radius: 17px 17px 0 0; }
-.s-item.hero .s-save { background: color-mix(in srgb, #0a0913 45%, transparent); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.s-item.hero .s-save[aria-pressed="true"] { color: var(--amber); }
-.s-item.side .s-link { grid-template-columns: 78px minmax(0, 1fr); column-gap: 12px; align-items: start; }
-.s-item.side .s-pic { width: 78px; height: 78px; border-radius: 13px; margin-top: 3px; }
+.s-item.side .s-pic, .s-item.hero .s-pic { float: left; width: 72px; height: 72px; margin: 3px 12px 2px 0; border-radius: 12px; }
+/* A big picture across the top, where there's room for one. */
+@container stream (min-width: 341px) {
+  .s-item.hero .s-link { display: flex; flex-direction: column; }
+  .s-item.hero:not(.pic-open) .s-pic { order: -1; float: none; width: auto; height: auto; margin: calc(-1 * var(--pt)) calc(-1 * var(--px)) var(--pt); aspect-ratio: 16 / 9; border-radius: calc(var(--br) - 1px) calc(var(--br) - 1px) 0 0; cursor: pointer; }
+  .s-item.hero .s-meta { margin-right: 0; }
+  .s-item.hero .s-title::before { display: none; }
+  .s-item.hero .s-save { background: color-mix(in srgb, #0a0913 45%, transparent); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .s-item.hero .s-save[aria-pressed="true"] { color: var(--amber); }
+}
+/* A tap on a small picture grows it to the card's whole width (and a second tap shrinks it back), with the
+   words moving under it: in the picture's own shape where it's known, between a tall 4:5 and a wide 2:1. */
+.s-item.pic-open .s-pic { float: none; width: auto; height: auto; aspect-ratio: var(--ar, 16 / 9); margin: 6px 0 8px; border-radius: 12px; cursor: zoom-out; }
+.s-item.pic-open .s-title::before { display: none; }
 .s-item.big .s-title { font-family: var(--font-display); font-size: 19px; line-height: 1.22; letter-spacing: -.01em; }
 .s-item.open .s-sum { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .s-item.open .s-bub { border-color: color-mix(in srgb, var(--tc, var(--violet)) 50%, transparent); background: var(--card-hi); }
+/* Skinny windows and phones: the topic's little picture rides in the top line instead of beside the bubble, and
+   the bubble's edge takes the topic's colour, softly (Moo, Dec 1: "the lil pfp for its category should be liek
+   inlein a row on the top or the border glow color or sumn subtle bc it takes up space"). */
+@container stream (max-width: 480px) {
+  .stream { gap: 8px; }
+  .s-item { grid-template-columns: minmax(0, 1fr); --pt: 8px; --px: 12px; --pb: 9px; --br: 16px; }
+  .s-ava { display: none; }
+  .s-emo { display: inline-block; }
+  .s-bub { border-radius: var(--br); border-color: color-mix(in srgb, var(--tc, var(--violet)) 30%, var(--line));
+    box-shadow: var(--lift), 0 0 14px -8px color-mix(in srgb, var(--tc, var(--violet)) 70%, transparent); }
+  .s-item.side .s-pic { width: 64px; height: 64px; margin-right: 11px; }
+  .topics { margin-top: 8px; gap: 5px; }
+  .topics button { padding: 5px 11px; font-size: 13px; }
+  .streambox { margin-top: 10px; }
+  .s-day { margin: 4px 0 0; }
+}
+@container stream (max-width: 340px) {
+  .s-item.side .s-pic, .s-item.hero .s-pic { width: 56px; height: 56px; margin: 3px 10px 1px 0; border-radius: 11px; }
+  .s-title { font-size: 14.5px; }
+  .s-item.big .s-title { font-size: 17.5px; }
+}
+.s-item.pic-open .s-pic { float: none; width: auto; height: auto; aspect-ratio: var(--ar, 16 / 9); margin: 6px 0 8px; border-radius: 12px; }
 .s-acts { display: none; flex-wrap: wrap; gap: 8px; padding: 0 13px 11px; }
 .s-item.open .s-acts { display: flex; }
 .s-read, .s-ask { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 7px 13px; border-radius: 999px; font-size: 13.5px; font-weight: 700; -webkit-tap-highlight-color: transparent; transition: transform .18s var(--ease), filter .2s var(--ease); }
@@ -708,6 +770,18 @@ html.pulling .wrap { transition: none; }
   .newpill:active { transform: translateX(-50%) !important; }
 }
 .quiet .hbtn:not([hidden]), .quiet .tabs:not([hidden]), .quiet .badge:not([hidden]), .quiet .seg-new:not([hidden]) { animation: none; }
+
+/* The Stream's own morphs (app.js › streamMorph: another topic, a picture growing) and a switch of the Feed's
+   filters run quicker than the page's other morphs: about 300ms, on the same curve as a story opening. */
+html.vt-stream::view-transition-group(*), html.vt-quick::view-transition-group(*) { animation-duration: .3s; }
+html.vt-stream::view-transition-old(root), html.vt-stream::view-transition-new(root),
+html.vt-quick::view-transition-old(root), html.vt-quick::view-transition-new(root) { animation-duration: .24s; }
+/* A growing picture: both of its shapes fill the box as it grows, cropped, never stretched. */
+::view-transition-group(st-pic) { overflow: clip; border-radius: 12px; }
+::view-transition-old(st-pic), ::view-transition-new(st-pic) { inline-size: 100%; block-size: 100%; object-fit: cover; }
+@media (prefers-reduced-motion: no-preference) {
+  .s-item.rise { animation: breatheIn .45s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+}
 
 /* Switching tabs slides sideways, like turning a page: the Stream comes in from the right, the Feed from the left.
    Only the tab bar stays put (it has its own name); the rest moves as one page while it happens. */

@@ -101,6 +101,77 @@
     step(); // (a hidden page gets no frames, so the drift waits there until it's back)
   })();
 
+  // ---------- the penguin, pixel-perfect ----------
+  // Muse Penguin is 16x16 pixel art, drawn only at a whole number of screen pixels per sprite pixel (2, 3, 4…,
+  // picked for this screen's density and zoom, for about 32px), so every pixel is square. At a set 40px it came
+  // out 2.5 screen pixels each on a plain screen, so some were wider than others (Moo, Dec 1: "left eye pixel
+  // stretched, pixesl done stretch"). A page is laid out in fractions of a pixel, though, and on a screen between
+  // densities (1.25x, 1.75x) no size in page pixels comes out exact, so the page draws the penguin itself: into a
+  // canvas exactly as many screen pixels big as the browser shows it, so nothing rescales it, frame by frame like
+  // the GIF it replaces (its head bobs). The plain picture stands in until the canvas has drawn.
+  (() => {
+    const img = $('.penguin');
+    if (!img) return;
+    const root = document.documentElement;
+    const cv = document.createElement('canvas');
+    cv.className = 'penguin'; cv.setAttribute('aria-hidden', 'true');
+    const ctx = cv.getContext('2d');
+    const frames = ['/feed/penguin-16.png', '/feed/penguin-16-b.png'].map((src) => { const f = new Image(); f.src = src; return f; });
+    let frame = 0; let ready = false; let watch = null; let timer = null;
+    const draw = () => {
+      if (!ready || !ctx || !cv.width) return;
+      const w = cv.width; const h = cv.height; const k = Math.max(1, Math.floor(Math.min(w, h) / 16));
+      ctx.clearRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(frames[frame], 0, 0, 16, 16, Math.floor((w - 16 * k) / 2), Math.floor((h - 16 * k) / 2), 16 * k, 16 * k);
+    };
+    // Its edges on whole screen pixels too: centred in the header it can land half a pixel off, and a browser
+    // that doesn't say how many screen pixels a canvas covers would then smear it. A nudge of less than one
+    // screen pixel (relative, so nothing around it moves) settles it.
+    const snap = () => {
+      const node = ready ? cv : img;
+      const dpr = window.devicePixelRatio || 1;
+      const r = node.getBoundingClientRect();
+      const x = (r.left - (parseFloat(node.style.left) || 0) + scrollX) * dpr; const y = (r.top - (parseFloat(node.style.top) || 0) + scrollY) * dpr;
+      node.style.left = `${(Math.round(x) - x) / dpr}px`; node.style.top = `${(Math.round(y) - y) / dpr}px`;
+    };
+    const fit = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const k = Math.max(1, Math.round((32 * dpr) / 16 - 0.01));
+      root.style.setProperty('--peng', `${(16 * k) / dpr}px`); // the picture: exact wherever the density allows it
+      root.style.setProperty('--peng-box', `${(16 * k + 0.5) / dpr}px`); // the canvas: never a screen pixel short of the drawing
+      if (watch && watch.removeEventListener) watch.removeEventListener('change', fit);
+      watch = matchMedia(`(resolution: ${dpr}dppx)`); // the next change of density: a zoom, or another screen
+      if (watch.addEventListener) watch.addEventListener('change', fit);
+      requestAnimationFrame(snap);
+    };
+    // The head bobs every 200ms while the page is in front, as in the GIF (and holds still with Reduce Motion).
+    const tick = () => {
+      clearInterval(timer); timer = null;
+      if (reduced || document.hidden || !ready) { if (frame) { frame = 0; draw(); } return; }
+      timer = setInterval(() => { frame = 1 - frame; draw(); }, 200);
+    };
+    fit();
+    addEventListener('resize', fit);
+    if ('ResizeObserver' in window) new ResizeObserver(() => snap()).observe($('#top')); // the header's own height can change (fonts, words)
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(snap);
+    document.addEventListener('visibilitychange', tick);
+    if (!ctx || !('ResizeObserver' in window)) return; // (the picture stays)
+    Promise.all(frames.map((f) => (f.decode ? f.decode() : new Promise((ok, no) => { f.onload = ok; f.onerror = no; })))).then(() => {
+      const sized = new ResizeObserver(([e]) => {
+        const box = e.devicePixelContentBoxSize && e.devicePixelContentBoxSize[0];
+        const dpr = window.devicePixelRatio || 1;
+        const w = box ? box.inlineSize : Math.round(e.contentRect.width * dpr);
+        const h = box ? box.blockSize : Math.round(e.contentRect.height * dpr);
+        if (w && h && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; draw(); }
+      });
+      ready = true;
+      img.replaceWith(cv);
+      try { sized.observe(cv, { box: 'device-pixel-content-box' }); } catch { sized.observe(cv); }
+      snap(); tick();
+    }, () => { /* the picture stays */ });
+  })();
+
   // ---------- time ----------
   const HOUR = 36e5;
   const now = () => Date.now();
@@ -246,14 +317,19 @@
   // shows at once while a fresh one loads, and a first visit gets shimmering placeholders instead of an empty box.
   const canMorph = typeof document.startViewTransition === 'function' && !reduced;
   let morphing = null; // the view transition that's running, if any
+  let streamNamed = []; // Stream stories named for a morph of their own (see nameStream)
   // While there are words in a box the page doesn't freeze for a morph, so typing never lags.
   const typing = () => { const a = document.activeElement; return !!a && a.tagName === 'TEXTAREA' && a.value.trim() !== ''; };
-  function smooth(fn, sending = false) {
-    if (!canMorph || document.hidden || (!sending && typing()) || !$('#sheet').hidden || !$('#ask').hidden || !$('#lightbox').hidden || !$('#inbox').hidden || !$('#prs').hidden || !$('#confirm').hidden) { fn(); return; }
+  const canSmooth = (sending = false) => canMorph && !document.hidden && (sending || !typing()) && $('#sheet').hidden && $('#ask').hidden && $('#lightbox').hidden && $('#inbox').hidden && $('#prs').hidden && $('#confirm').hidden;
+  function smooth(fn, sending = false, quick = false) {
+    if (!canSmooth(sending)) { fn(); return; }
+    nameStream(false); // (names a Stream morph gave its stories are done with)
+    const root = document.documentElement;
     let vt;
     try { vt = document.startViewTransition(fn); } catch { fn(); return; }
     morphing = vt;
-    const done = () => { if (morphing === vt) morphing = null; };
+    if (quick) root.classList.add('vt-quick'); // a switch of view: about 300ms (feed.css)
+    const done = () => { if (morphing === vt) { morphing = null; root.classList.remove('vt-quick'); } };
     vt.finished.then(done, done);
     if (vt.ready) vt.ready.catch(() => {});
   }
@@ -625,6 +701,7 @@
     }
     $('#statusline').dataset.mode = mode;
     $('#pulse').classList.toggle('off', mode !== 'live');
+    label = fitWords($('#statusline'), $('#statusline').parentElement.clientWidth - 14, shortForms(label)); // (its room is the greeting's width; the dot and its gap take 14px)
     morphText($('#status'), label);
     const btn = $('#refresh'); const coming = signedIn && refreshing();
     for (const n of [btn, $('#inbox-btn'), $('#prs-btn')]) { if (inApp()) showSoftly(n); else hideSoftly(n); } // they leave with a small exit too
@@ -652,13 +729,54 @@
     const hours = Math.max(0, (now() - it.time) / 36e5);
     return kindInfo(it.kind).base + Number(orderBy[it.kind] || 0) * 1.5 + (it.hot ? 3 : 0) + (newIds.has(it.id) ? 1 : 0) - hours / 10;
   }
-  let hello = '';
+  // A skinny window shows whole words up top instead of cut ones (Moo, Dec 1: "all i even see is M... and LI..."):
+  // the longest form that fits, so "Morning, Moo" becomes "Morning" and "Live · just now" becomes "Live" only
+  // when there isn't room. Measured in the line's own font, again whenever its room changes.
+  function fitWords(holder, room, options) {
+    if (!(room > 0)) return options[0]; // (not on screen yet: the long form, checked again once it is)
+    const probe = el('span', { class: 'probe', 'aria-hidden': 'true' });
+    holder.append(probe);
+    let pick = options[options.length - 1];
+    for (const t of options) { probe.textContent = t; if (probe.getBoundingClientRect().width <= room + 0.5) { pick = t; break; } }
+    probe.remove();
+    return pick;
+  }
+  let hello = ''; let helloFull = '';
   function greet(instant = false) {
     const h = new Date().getHours();
-    hello = h < 5 ? 'Up late, Moo' : h < 12 ? 'Morning, Moo' : h < 17 ? 'Afternoon, Moo' : 'Evening, Moo';
+    const part = h < 5 ? 'Up late' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
+    helloFull = `${part}, Moo`;
+    const h1 = $('#greet').parentElement;
+    hello = fitWords(h1, h1.clientWidth, [helloFull, part]);
     morphText($('#greet'), hello, instant); // rolls in (boot() says the first hello), and rolls over when the time of day changes
   }
   setInterval(() => greet(), 600000);
+  // The live line's shorter forms, longest first: "Live · 3 new", then "3 new" (what happened beats "Live"), then
+  // "Live". A plain time ("Live · 2 min ago") goes straight to "Live".
+  const shortForms = (label) => {
+    const [head, ...rest] = label.split(' · '); const tail = rest.join(' · ');
+    const out = [label];
+    if (tail && head === 'Live' && !/^just now$|ago$|^yesterday$/.test(tail)) out.push(tail.charAt(0).toUpperCase() + tail.slice(1));
+    if (tail) out.push(head);
+    if (label === 'Opening your feed') out.push('Opening');
+    return out;
+  };
+  if ('ResizeObserver' in window) {
+    let roomWas = 0;
+    new ResizeObserver(([e]) => {
+      const w = Math.round(e.contentRect.width);
+      if (!w || w === roomWas) return;
+      roomWas = w;
+      if (hello) greet();
+      setStatus();
+    }).observe($('.hello'));
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (hello) greet(); setStatus(); });
+  // The Say box's hint, shorter where its long one would wrap out of sight.
+  const narrowSay = matchMedia('(max-width: 400px)');
+  const sayHint = () => { $('#say-text').placeholder = narrowSay.matches ? 'Say something…' : 'Say something to Muse OS…'; };
+  sayHint();
+  if (narrowSay.addEventListener) narrowSay.addEventListener('change', sayHint);
 
   // Links in Muse OS's answers become small buttons with plain names (Moo, Nov 24: "make the buttons look nice").
   const LINK_NAMES = [
@@ -989,7 +1107,7 @@
       onclick: () => {
         filter = k; try { localStorage.setItem('musefeed.filter', k); } catch { /* fine */ }
         if (scrollY < innerHeight) upTo = FIRST; // (the chips are at the top, so a long view comes in the same way a fresh open does)
-        smoothPaint();
+        smooth(paint, false, true);
       },
     })));
   }
@@ -1640,7 +1758,7 @@
     const done = () => { btn.classList.remove('on'); btn.title = 'Read it to me'; btn.setAttribute('aria-label', 'Read it to me'); };
     if (synth.speaking) { synth.cancel(); done(); return; }
     const top = [...items.values()].filter((it) => !muted(it.kind)).sort((a, b) => score(b) - score(a)).slice(0, 7);
-    const lines = [`${hello}.`, matters ? plain(matters) : '', ...top.map((it) => `${plain(it.title)}. ${plain(it.detail)}`)].filter(Boolean);
+    const lines = [`${helloFull || hello}.`, matters ? plain(matters) : '', ...top.map((it) => `${plain(it.title)}. ${plain(it.detail)}`)].filter(Boolean);
     lines.forEach((t, i) => {
       const u = new SpeechSynthesisUtterance(t); u.rate = 1.03;
       if (i === lines.length - 1) u.onend = done;
@@ -1817,8 +1935,9 @@
       let added = 0;
       await Promise.all(TOPIC_KEYS.filter(topicOn).map(async (t) => {
         const r = await api(`stream?t=${t}`, { headers: !force && streamTag[t] ? { 'if-none-match': streamTag[t] } : {} });
+        if (r.status === 304) topicReady.add(t);
         if (r.status !== 200 || !r.data || !Array.isArray(r.data.items)) return;
-        streamTag[t] = r.etag;
+        streamTag[t] = r.etag; topicReady.add(t);
         let fresh = 0;
         for (const raw of r.data.items) {
           const s = storyOf(raw);
@@ -1854,6 +1973,9 @@
   const streamNodes = new Map(); // story id → its node, kept while the story is the same
   let streamQueue = []; let dripTimer = null; let newAbove = 0;
   const openStories = new Set(); // stories he tapped open: they stay open across redraws
+  const picOpen = new Set(); // stories whose picture he tapped big: they stay big across redraws
+  const topicReady = new Set(); // topics the API has answered for since the page opened
+  let streamGen = 0; let switching = false; // a switch of topic counts up, so anything still on its way for the last one is dropped
   const STREAM_MAX = 150;
   const shownIds = () => [...$('#stream').children].filter((n) => n.dataset.id).map((n) => n.dataset.id);
   function wanted() {
@@ -1887,6 +2009,8 @@
     a.finished.then(done, done);
   }
   const brokenPics = new Set(); // stories whose picture didn't load: drawn without one from then on
+  // Its own shape once it has arrived, kept between a tall 4:5 and a wide 2:1, for when it grows.
+  const shapeOf = (pic, im) => { const r = im.naturalWidth / im.naturalHeight; if (r > 0) pic.style.setProperty('--ar', String(Math.min(2, Math.max(0.8, r)).toFixed(3))); };
   function storyNode(s) {
     const t = TOPICS[s.topic];
     const sig = JSON.stringify([s.title, s.summary, s.url, s.name, s.forYou, s.time, s.img]);
@@ -1899,19 +2023,24 @@
     if (look === 'hero' || look === 'side') {
       pic = el('span', { class: 's-pic wait', 'aria-hidden': 'true' }, el('img', {
         src: `/feed/api/thumb?t=${encodeURIComponent(s.topic)}&id=${encodeURIComponent(s.id)}`, alt: '', loading: 'lazy', decoding: 'async',
-        onload: (e) => { e.currentTarget.classList.add('in'); pic.classList.remove('wait'); },
-        onerror: () => { brokenPics.add(s.id); easeHeight(node.querySelector('.s-bub'), () => { pic.remove(); node.classList.remove('hero', 'side'); node.classList.add(s.summary ? 'plain' : 'big'); }); },
+        onload: (e) => { const im = e.currentTarget; im.classList.add('in'); pic.classList.remove('wait'); shapeOf(pic, im); },
+        onerror: () => { brokenPics.add(s.id); picOpen.delete(s.id); easeHeight(node.querySelector('.s-bub'), () => { pic.remove(); node.classList.remove('hero', 'side', 'pic-open'); node.classList.add(s.summary ? 'plain' : 'big'); }); },
       }));
     }
-    const node = el('li', { class: `s-item ${look}${open ? ' open' : ''}`, 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
+    // A tap on a small picture grows it (and a big one shrinks back); a tap anywhere else opens the story, as before.
+    // A picture that's already across the top (where there's room) opens the story too.
+    const tap = (e) => {
+      if (pic && pic.isConnected && pic.contains(e.target) && (node.classList.contains('pic-open') || getComputedStyle(pic).float !== 'none')) togglePic(s, node);
+      else toggleStory(s, node);
+    };
+    const node = el('li', { class: `s-item ${look}${open ? ' open' : ''}${pic && picOpen.has(s.id) ? ' pic-open' : ''}`, 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
       el('span', { class: 's-ava', 'aria-hidden': 'true', text: t.emoji }),
       el('div', { class: 's-bub' },
-        el('button', { type: 'button', class: 's-link', 'aria-expanded': String(open), onclick: () => toggleStory(s, node) },
+        el('button', { type: 'button', class: 's-link', 'aria-expanded': String(open), onclick: tap },
+          el('span', { class: 's-meta' }, el('span', { class: 's-emo', 'aria-hidden': 'true', text: t.emoji }), el('b', { text: s.name }), el('span', { class: 's-when', 'data-live': String(s.time), text: agoLive(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
           pic,
-          el('span', { class: 's-text' },
-            el('span', { class: 's-meta' }, el('b', { text: s.name }), el('span', { class: 's-when', 'data-live': String(s.time), text: agoLive(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
-            el('span', { class: 's-title', text: s.title }),
-            s.summary ? el('span', { class: 's-sum', text: s.summary }) : null)),
+          el('span', { class: 's-title', text: s.title }),
+          s.summary ? el('span', { class: 's-sum', text: s.summary }) : null),
         el('div', { class: 's-acts' },
           el('a', { class: 's-read', href: s.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => tapped(s) }, `Read on ${s.name} `, el('span', { 'aria-hidden': 'true', text: '↗' })),
           el('button', { type: 'button', class: 's-ask', onclick: () => askStory(s) }, el('span', { 'aria-hidden': 'true', text: '💬' }), ' Ask about it')),
@@ -1940,19 +2069,29 @@
   }
   function streamEmpty() {
     if (topic === 'saved') return el('li', { class: 'empty s-empty' }, el('b', { text: 'Nothing saved yet' }), 'Tap ☆ on anything in the Stream and it waits here, on every device.');
-    if (!stream.size) { // the very first open: shimmering bubbles, never an empty box
+    const waiting = topic === 'all' ? !stream.size && !topicReady.size : !topicReady.has(topic) && ![...stream.values()].some((s) => s.topic === topic);
+    if (waiting) { // a first open, or a topic that hasn't answered yet: shimmering bubbles, never an empty box
       return el('li', { class: 's-skel', 'aria-hidden': 'true' }, [0, 1, 2, 3].map((i) => el('div', { class: 's-item skel', style: `--i:${i}` },
         el('span', { class: 's-ava sk' }), el('div', { class: 's-bub' }, el('div', { class: 'sk sk-tag' }), el('div', { class: 'sk sk-title' }), el('div', { class: 'sk sk-line short' })))));
     }
     return el('li', { class: 'empty s-empty' }, el('b', { text: 'All quiet here' }), 'Nothing new in this topic right now. It fills up by itself.');
   }
-  // Opening the Stream: everything at once except the newest few he hasn't seen, which flow in one at a time.
-  function openStream() {
+  // Opening the Stream: everything at once except the newest few he hasn't seen, which flow in one at a time. Only
+  // ones newer than everything he has seen flow in on top; an older one he hasn't seen simply sits in its place,
+  // so nothing old ever lands on top (Moo, Dec 1: "sometimes old entries pop up on top"). A switch of topic shows
+  // the whole topic at once, from what the page already has: nothing loads in a second later.
+  function openStream({ switched = false } = {}) {
     clearTimeout(dripTimer); streamQueue = [];
     const list = wanted();
-    const hold = reduced || topic === 'saved' ? [] : list.filter((s) => !streamSeen.has(s.id)).slice(0, 4);
+    const hold = [];
+    if (!reduced && !switched && topic !== 'saved') for (const s of list) { if (streamSeen.has(s.id) || hold.length >= 4) break; hold.push(s); }
     const held = new Set(hold.map((s) => s.id));
+    const fromShimmer = !!$('#stream > .s-skel');
     renderStream(list.filter((s) => !held.has(s.id)));
+    if (fromShimmer && !reduced) { // the first stories take the shimmer's place softly, one after another
+      let i = 0;
+      for (const n of $('#stream').children) { if (!n.dataset.id) continue; n.classList.add('rise'); n.style.setProperty('--i', String(i)); i += 1; if (i >= 8) break; }
+    }
     streamQueue = hold.reverse(); newAbove = 0; // oldest first, so the newest lands on top last
     toTop(true);
     for (const s of list) if (!held.has(s.id)) streamSeen.add(s.id);
@@ -1962,7 +2101,7 @@
   // Something changed while it's open (new stories, a topic hidden or back): new ones at the top join the queue,
   // anything that belongs further down slips into its place, and what's gone goes. Nothing moves under his eyes.
   function streamSync() {
-    if (tab !== 'stream' || $('#view-stream').hidden) return;
+    if (tab !== 'stream' || $('#view-stream').hidden || switching) return;
     const list = wanted(); const want = new Set(list.map((s) => s.id));
     const shown = shownIds(); const shownSet = new Set(shown);
     if (!shown.length && !streamQueue.length) { openStream(); return; }
@@ -2019,6 +2158,16 @@
   // below ease down to make room); if he has scrolled down to read, nothing moves under him and "↑ N new" waits.
   function prependStories(list) {
     if (!list.length) return;
+    if (topic !== 'saved') { // only what's newer than the top story goes on top; anything older slips into its own place
+      const top = [...$('#stream').children].find((n) => n.dataset.id);
+      const topTime = top ? (stream.get(top.dataset.id) || {}).time || 0 : 0;
+      const older = list.filter((s) => s.time < topTime);
+      if (older.length) {
+        keepPlace(() => { for (const s of older) insertInPlace(s); tidyDays(); });
+        list = list.filter((s) => s.time >= topTime);
+        if (!list.length) { paintStreamFoot(); keepStream(); return; }
+      }
+    }
     const follow = nearTop() && !document.hidden;
     const box = $('#stream'); const added = [];
     const put = () => {
@@ -2090,12 +2239,70 @@
     $('#topics').dataset.sig = sig;
     $('#topics').replaceChildren(...list.map(([k, label, emoji]) => el('button', {
       type: 'button', 'aria-pressed': String(topic === k),
-      onclick: () => {
-        if (topic === k) { toTop(); return; }
-        topic = k; store.set('musefeed.topic', k);
-        smooth(() => { paintTopics(); openStream(); });
-      },
+      onclick: () => { if (topic === k) toTop(); else switchTopic(k); },
     }, emoji ? el('span', { 'aria-hidden': 'true', text: emoji }) : null, label)));
+  }
+  // Another topic: at once, from the stories the page already has (or shimmering bubbles if that topic hasn't
+  // answered yet), and the list morphs into it in about 300ms: stories in both glide to their new places, the rest
+  // fade (Moo, Dec 1: "switching filters between streams is not smooth and things load in after a second").
+  // Whatever was still on its way for the topic he left (stories waiting to flow in, a redraw) is dropped.
+  function switchTopic(k) {
+    topic = k; store.set('musefeed.topic', k);
+    const gen = ++streamGen;
+    clearTimeout(dripTimer); streamQueue = []; newAbove = 0; paintNewPill();
+    switching = true;
+    streamMorph(() => {
+      if (gen !== streamGen) return; // he has already tapped another one: that one draws
+      switching = false;
+      paintTopics(); openStream({ switched: true });
+    });
+    if (now() - streamAt > 14e3) loadStream(); // and asks the sites again if it's been a while (new ones then flow in on top)
+  }
+  // The Stream's own morphs (another topic, a picture growing): each story near the screen gets a name for the
+  // moment, so it glides from where it was to where it is now while the rest fades, in about 300ms (feed.css ›
+  // html.vt-stream). Where the browser can't morph, a growing picture's bubble still eases to its new height.
+  function nameStream(on, pic) {
+    for (const n of streamNamed) n.style.viewTransitionName = '';
+    streamNamed = [];
+    if (!on || $('#view-stream').hidden) return;
+    const tall = innerHeight;
+    const kids = [...$('#stream').children].filter((n) => n.dataset.id || n.classList.contains('s-day'));
+    const boxes = kids.map((n) => n.getBoundingClientRect()); // every place first, then the names: one layout
+    kids.forEach((n, i) => {
+      if (boxes[i].bottom < -tall / 2 || boxes[i].top > tall * 1.5) return;
+      n.style.viewTransitionName = n.dataset.id ? `st-${vtName(n.dataset.id)}` : `sd-${vtName(n.dataset.day)}`;
+      streamNamed.push(n);
+    });
+    if (pic && pic.isConnected) { pic.style.viewTransitionName = 'st-pic'; streamNamed.push(pic); }
+  }
+  function streamMorph(fn, { pic = null, bub = null } = {}) {
+    if (!canSmooth()) {
+      if (!bub || reduced || !bub.animate) { fn(); return; }
+      const h0 = bub.offsetHeight; fn(); const h1 = bub.offsetHeight;
+      if (Math.abs(h1 - h0) < 1) return;
+      bub.classList.add('sizing');
+      const a = bub.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      const done = () => bub.classList.remove('sizing');
+      a.finished.then(done, done);
+      return;
+    }
+    const root = document.documentElement;
+    nameStream(true, pic);
+    let vt;
+    try { vt = document.startViewTransition(() => { fn(); nameStream(true, pic); }); } catch { nameStream(false); fn(); return; }
+    morphing = vt; root.classList.add('vt-stream');
+    const done = () => { if (morphing === vt) { morphing = null; nameStream(false); root.classList.remove('vt-stream'); } };
+    vt.finished.then(done, done);
+    if (vt.ready) vt.ready.catch(() => {});
+  }
+  // A tap on a story's small picture grows it to the card's whole width, the words moving under it, and a second
+  // tap shrinks it back (Moo, Dec 1: "ifi slick on the thumbnail, it should expand the thumbnail smoothly like that
+  // as well"). The picture itself zooms between its two shapes, cropped, never stretched.
+  function togglePic(s, node) {
+    const grow = !node.classList.contains('pic-open');
+    if (grow) picOpen.add(s.id); else picOpen.delete(s.id);
+    tapped(s);
+    streamMorph(() => node.classList.toggle('pic-open', grow), { pic: node.querySelector('.s-pic'), bub: node.querySelector('.s-bub') });
   }
   // Opening a story counts as seeing it; Muse OS learns from what he saves.
   function tapped(s) { streamSeen.add(s.id); keepStream(); }
