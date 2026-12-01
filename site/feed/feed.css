@@ -318,6 +318,7 @@ h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 
 .thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; white-space: normal; }
 .thumb { all: unset; box-sizing: border-box; cursor: zoom-in; width: 76px; height: 76px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line-hi); background: var(--deep); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumbs.wide .thumb { width: 100%; max-width: 520px; height: auto; aspect-ratio: 1200 / 630; border-radius: 14px; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .actbtn { all: unset; box-sizing: border-box; cursor: pointer; padding: 8px 18px; border-radius: 12px; background: var(--solid); color: var(--on-solid); font-weight: 700; font-size: 14px; box-shadow: 0 3px 14px -5px color-mix(in srgb, var(--violet) 75%, transparent); }
 .actbtn:hover { filter: brightness(1.06); }

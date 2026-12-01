@@ -40,6 +40,7 @@ const feed = () => ({
   shelf: [{ title: 'A Long Adventure Game', type: 'game', progress: 12, total: 40, id: 'demo1' }, { title: 'A Cozy Anime', type: 'anime', progress: 5, total: 12, id: 'demo2' }],
   soon: [{ title: 'Dinner with friends', start: iso(Date.now() + 3 * 3600e3) }, { title: 'Game night', start: iso(Date.now() + 27 * 3600e3) }],
   items: [
+    { id: 'social:demo-th-1', source: 'social', kind: 'social-ok', tag: 'Social · Threads', title: 'OK: a short thread for tonight at 6:30pm', detail: 'a made-up post: your shelf, your year, one app. Waiting on your OK.', time: min(20), hot: true, url: 'https://example.com/social-hub', linkText: 'Open Social Hub ↗', pictures: ['pictures/sample-social.jpg'], actions: [{ label: 'OK', text: 'OK post demo-th-1' }, { label: 'Done', text: 'Done post demo-th-1' }] },
     { id: 'a1', source: 'agents', kind: 'agent-needs', tag: 'Your agents', title: 'A draft PR is ready for your look', detail: 'Pictures on the PR; merge when you like it.', time: min(40), hot: true },
     { id: 'm1', source: 'muse', kind: 'new-user', tag: 'Muse Shelf', title: 'Someone new joined Muse Shelf', detail: 'That makes 7 people.', time: min(70) },
     { id: 'w1', source: 'world', kind: 'world-games', tag: 'World · games', title: 'A big indie game gets a surprise update', detail: 'Free for everyone who owns it.', time: min(120), url: 'https://example.com/indie-update' },
@@ -122,6 +123,12 @@ async function api(req, res, path, url) {
     replies.push(r);
     const { dueAt, ...pub } = r;
     return json(res, 200, { reply: { ...pub, pinged: true }, pinged: true });
+  }
+  if (req.method === 'GET' && path === 'picture') {
+    // Sample pictures only (scripts/preview/), never the vault's.
+    const name = /^pictures\/(sample-[a-z0-9-]{1,40}\.jpg)$/.exec(url.searchParams.get('path') || '');
+    if (!name) return json(res, 404, { error: 'not_found' });
+    try { const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url))); res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' }); return res.end(data); } catch { return json(res, 404, { error: 'not_found' }); }
   }
   if (req.method === 'POST' && path === 'prefs') return json(res, 200, { ok: true });
   if (req.method === 'POST' && path === 'auth/out') return json(res, 200, { ok: true });

@@ -142,6 +142,7 @@
     cal: { label: 'Calendar', dot: 'var(--sky)' },
     mail: { label: 'Mail', dot: 'var(--coral)' },
     agents: { label: 'Your agents', dot: 'var(--aqua)' },
+    social: { label: 'Social Hub', dot: 'var(--pink)' },
     vault: { label: 'Muse OS', dot: 'var(--violet)' },
   };
   const KINDS = {
@@ -161,6 +162,9 @@
     'mail-events': { base: 2, label: 'event invites' },
     'agent-needs': { base: 5, label: 'agents that need you' },
     agent: { base: 2, label: 'what your agents did' },
+    'social-ok': { base: 6, label: 'posts waiting on your OK' },
+    'social-post': { base: 5, label: 'posts for you to put up' },
+    'social-done': { base: 2, label: 'posts that are set or up' },
     today: { base: 5, label: 'reminders for today' },
     event: { base: 3, label: 'calendar things' },
   };
@@ -681,8 +685,13 @@
   // knows, and the button's name and the question it asks are the page's own, never the card's.
   // A new kind of button gets added here and in the vault's scripts/feed.py, which writes the cards and checks
   // the very same shape. Merge is only ever for one of Moo's own repos: "Merge jasonmuse/<repo>#<number>".
+  // A Social Hub card's two (Moo, Nov 30: "There should be a link to it so I can ok it and mark it as done on this
+  // card !"): "OK post <id>" OKs that post, so the 📣 chat puts it in Buffer, and "Done post <id>" marks it done
+  // (a post of his own goes up as posted). Either way the 📣 chat answers on the card.
   const ACTIONS = [
     { re: /^Merge jasonmuse\/([A-Za-z0-9._-]{1,100})#([0-9]{1,6})$/, label: '✅ Merge', title: (m) => `Merge ${m[1]} #${m[2]}?` },
+    { re: /^OK post ([a-z0-9][a-z0-9-]{1,39})$/, label: '✅ OK it', title: () => 'OK this post?' },
+    { re: /^Done post ([a-z0-9][a-z0-9-]{1,39})$/, label: '✓ Done', title: () => 'Mark this post done?' },
   ];
   function knownAction(a) {
     const text = str(a && a.text);
@@ -697,10 +706,12 @@
   // A picture's frame shimmers until the picture has arrived, then it fades in. The cards are drawn again at
   // every update, so a picture that has arrived once shows at once after that (no fading in over and over).
   const arrived = new Set();
-  function thumbs(paths) {
+  // A Social Hub card's picture is the post itself, so it shows wide enough to read (Moo, Nov 30: "And a thumbnail
+  // so I can see it !"); a tap still opens it big.
+  function thumbs(paths, wide) {
     const list = arr(paths).filter((p) => PIC.test(p));
     if (!list.length) return null;
-    return el('div', { class: 'thumbs' }, list.map((p, i) => {
+    return el('div', { class: `thumbs${wide ? ' wide' : ''}` }, list.map((p, i) => {
       const here = arrived.has(p);
       const frame = el('button', { type: 'button', class: `thumb${here ? '' : ' wait'}`, 'aria-label': 'Open the picture', onclick: () => openLightbox(list, i) },
         el('img', {
@@ -810,7 +821,7 @@
       el('p', { class: 'm-title', text: it.title }),
       it.detail || it.link ? el('p', { class: 'm-detail' }, it.detail || '', it.link ? [it.detail ? ' ' : '', el('a', { href: it.link, target: it.link.startsWith('https://') ? '_blank' : null, rel: it.link.startsWith('https://') ? 'noopener noreferrer' : null, text: it.linkText || 'Open ↗' })] : null) : null,
       it.links.length ? el('div', { class: 'pills' }, it.links.map((l) => pill(l.url, l.label))) : null,
-      thumbs(it.pictures),
+      thumbs(it.pictures, it.source === 'social'),
       it.actions.length ? el('div', { class: 'acts' }, it.actions.map((a) => el('button', { type: 'button', class: 'actbtn', disabled: acting.has(it.id), onclick: (e) => runAction(it, a, e.currentTarget), text: a.label }))) : null,
       el('div', { class: 'm-act' },
         more, less,
