@@ -714,7 +714,7 @@
 
   // Pictures live in the vault (Notes/Muse Feed/pictures/); the API hands them over only to Moo.
   const PIC = /^pictures\/[A-Za-z0-9._-]{1,120}\.(jpe?g|png|webp|gif)$/;
-  const picUrl = (p) => `/feed/api/picture?path=${encodeURIComponent(p)}`;
+  const picUrl = (p) => (str(p).startsWith('/feed/api/') ? p : `/feed/api/picture?path=${encodeURIComponent(p)}`);
   // A picture's frame shimmers until the picture has arrived, then it fades in. The cards are drawn again at
   // every update, so a picture that has arrived once shows at once after that (no fading in over and over).
   const arrived = new Set();
@@ -1333,6 +1333,27 @@
     offline: 'Offline. This is the last list; it updates by itself when you’re back.',
     trouble: 'GitHub didn’t answer this time. It tries again by itself.',
   };
+  // A PR's pictures, GIFs and videos, straight from its description (Dec 1: "Need the gifs and pics and even videos
+  // for the PRs"). Pictures open big on a tap; videos play by themselves, muted and looping, like GIFs (a tap
+  // shows their controls). Each frame shimmers until its picture is in, then it fades in.
+  function prMedia(p) {
+    const kinds = arr(p.media).slice(0, 8);
+    if (!kinds.length) return null;
+    const src = (i) => `/feed/api/pr-media?repo=${encodeURIComponent(p.repo)}&n=${p.number}&i=${i}`;
+    const pics = kinds.map((k, i) => (k === 'video' ? null : src(i))).filter(Boolean);
+    return el('div', { class: 'pr-media' }, kinds.map((kind, i) => {
+      if (kind === 'video') {
+        const v = el('video', { class: 'pr-m wait', src: src(i), loop: true, playsinline: true, autoplay: true, preload: 'metadata', 'aria-label': 'A video from the PR' });
+        v.muted = true; v.defaultMuted = true;
+        v.addEventListener('loadeddata', () => v.classList.remove('wait'));
+        v.addEventListener('click', () => { v.controls = !v.controls; });
+        return v;
+      }
+      const frame = el('button', { type: 'button', class: 'pr-m wait', 'aria-label': 'Open the picture', onclick: () => openLightbox(pics, pics.indexOf(src(i))) },
+        el('img', { src: src(i), alt: '', loading: 'lazy', decoding: 'async', onload: (e) => { e.currentTarget.classList.add('in'); frame.classList.remove('wait'); }, onerror: () => frame.remove() }));
+      return frame;
+    }));
+  }
   const prNodes = new Map();
   function prNode(p) {
     const sig = JSON.stringify(p);
@@ -1345,6 +1366,7 @@
         el('span', { class: 'pr-repo', text: `${p.repo} #${p.number}` }),
         el('a', { class: 'pr-gh', href: safeUrl(p.url) || 'https://github.com/', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub ', el('span', { 'aria-hidden': 'true', text: '↗' }))),
       el('div', { class: 'pr-title', text: p.title }),
+      prMedia(p),
       el('div', { class: 'pr-chips' },
         el('span', { class: `chip ${p.draft ? 'wait' : 'ok'}`, text: p.draft ? 'Draft' : 'Ready' }),
         el('span', { class: `chip ${ci[0]}`, text: ci[1] }),
@@ -1384,11 +1406,12 @@
   function openPrs() {
     if (!$('#prs').hidden) return;
     paintPrs(); showSoftly($('#prs')); $('#prs-close').focus({ preventScroll: true });
+    if (!reduced) for (const v of $('#prs-list').querySelectorAll('video')) v.play().catch(() => {});
     loadPrs(true);
     clearInterval(prTimer);
     prTimer = setInterval(() => { if (!document.hidden && $('#confirm').hidden) loadPrs(); else paintPrs(); }, 20e3);
   }
-  function closePrs() { clearInterval(prTimer); hideSoftly($('#prs')); }
+  function closePrs() { clearInterval(prTimer); hideSoftly($('#prs'), () => { for (const v of $('#prs-list').querySelectorAll('video')) v.pause(); }); }
   $('#prs-btn').addEventListener('click', openPrs);
   $('#prs-close').addEventListener('click', closePrs);
   $('#prs').addEventListener('click', (e) => { if (e.target === $('#prs')) closePrs(); });
@@ -1758,7 +1781,8 @@
     if (!s || !STORY.test(str(s.id)) || !Object.hasOwn(TOPICS, s.topic) || !safeUrl(s.url) || !str(s.title)) return null;
     const title = str(s.title).slice(0, 240); const summary = str(s.summary).slice(0, 260);
     return { id: s.id, src: str(s.src).slice(0, 30), name: str(s.name).slice(0, 60) || 'A site', topic: s.topic, title, summary, url: s.url,
-      time: Number(s.time) || now(), at: Date.parse(s.at) || 0, got: Number(s.got) || 0, forYou: !!interestRe && interestRe.test(`${title} ${summary}`) };
+      time: Number(s.time) || now(), at: Date.parse(s.at) || 0, got: Number(s.got) || 0, forYou: !!interestRe && interestRe.test(`${title} ${summary}`),
+      img: !!(s.image || s.img) };
   }
   // The words Muse OS marks as his (stream.json in the vault): a story that names one gets "✦ for you".
   function setInterests(list) {
@@ -1843,20 +1867,51 @@
   }
   const dayOf = (t) => new Date(t).toDateString();
   const dayWord = (t) => (sameDay(t, now()) ? 'Today' : sameDay(t, now() - 864e5) ? 'Yesterday' : told('long-day', { weekday: 'long', month: 'short', day: 'numeric' }, t));
+  // Each story gets its own look, the same one every time (Moo, Dec 1: "thumbnails on the stream with varied
+  // formatting to make it feel nice and fresh"): a big picture across the top (for about one in four with a picture,
+  // and for anything "for you"), a small square beside the words, or for words alone, a bigger headline now and then.
+  const looks = (s) => {
+    const h = parseInt(vtName(s.id).slice(1), 36);
+    if (s.img) return s.forYou || h % 4 === 0 ? 'hero' : 'side';
+    return !s.summary || h % 5 === 0 ? 'big' : 'plain';
+  };
+  // A height change inside a bubble (a picture that never came) eases instead of jumping.
+  function easeHeight(box, fn) {
+    const h0 = box.offsetHeight; fn();
+    if (reduced || !box.animate || !box.isConnected) return;
+    const h1 = box.offsetHeight;
+    if (Math.abs(h1 - h0) < 1) return;
+    box.classList.add('sizing');
+    const a = box.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    const done = () => box.classList.remove('sizing');
+    a.finished.then(done, done);
+  }
+  const brokenPics = new Set(); // stories whose picture didn't load: drawn without one from then on
   function storyNode(s) {
     const t = TOPICS[s.topic];
-    const sig = JSON.stringify([s.title, s.summary, s.url, s.name, s.forYou, s.time]);
+    const sig = JSON.stringify([s.title, s.summary, s.url, s.name, s.forYou, s.time, s.img]);
     const had = streamNodes.get(s.id);
     if (had && had.sig === sig) { syncSave(had.node, s.id); return had.node; }
     const save = el('button', { type: 'button', class: 's-save', onclick: (e) => toggleSave(s, e.currentTarget) }, el('span', { class: 'star', 'aria-hidden': 'true' }));
     const open = openStories.has(s.id);
-    const node = el('li', { class: `s-item${open ? ' open' : ''}`, 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
+    const look = looks({ ...s, img: s.img && !brokenPics.has(s.id) });
+    let pic = null;
+    if (look === 'hero' || look === 'side') {
+      pic = el('span', { class: 's-pic wait', 'aria-hidden': 'true' }, el('img', {
+        src: `/feed/api/thumb?t=${encodeURIComponent(s.topic)}&id=${encodeURIComponent(s.id)}`, alt: '', loading: 'lazy', decoding: 'async',
+        onload: (e) => { e.currentTarget.classList.add('in'); pic.classList.remove('wait'); },
+        onerror: () => { brokenPics.add(s.id); easeHeight(node.querySelector('.s-bub'), () => { pic.remove(); node.classList.remove('hero', 'side'); node.classList.add(s.summary ? 'plain' : 'big'); }); },
+      }));
+    }
+    const node = el('li', { class: `s-item ${look}${open ? ' open' : ''}`, 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
       el('span', { class: 's-ava', 'aria-hidden': 'true', text: t.emoji }),
       el('div', { class: 's-bub' },
         el('button', { type: 'button', class: 's-link', 'aria-expanded': String(open), onclick: () => toggleStory(s, node) },
-          el('span', { class: 's-meta' }, el('b', { text: s.name }), el('span', { class: 's-when', 'data-live': String(s.time), text: agoLive(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
-          el('span', { class: 's-title', text: s.title }),
-          s.summary ? el('span', { class: 's-sum', text: s.summary }) : null),
+          pic,
+          el('span', { class: 's-text' },
+            el('span', { class: 's-meta' }, el('b', { text: s.name }), el('span', { class: 's-when', 'data-live': String(s.time), text: agoLive(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
+            el('span', { class: 's-title', text: s.title }),
+            s.summary ? el('span', { class: 's-sum', text: s.summary }) : null)),
         el('div', { class: 's-acts' },
           el('a', { class: 's-read', href: s.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => tapped(s) }, `Read on ${s.name} `, el('span', { 'aria-hidden': 'true', text: '↗' })),
           el('button', { type: 'button', class: 's-ask', onclick: () => askStory(s) }, el('span', { 'aria-hidden': 'true', text: '💬' }), ' Ask about it')),

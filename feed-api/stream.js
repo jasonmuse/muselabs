@@ -191,6 +191,24 @@ export function itemId(src, key) {
   return `s${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
 }
 
+// A story's picture, from the feed itself: media:thumbnail, media:content or an image enclosure, else the first
+// picture in its text. An https address or nothing; the page never loads it directly (GET /feed/api/thumb does).
+function imageOf(chunk) {
+  const tags = [];
+  for (const m of chunk.matchAll(/<(media:thumbnail|media:content|enclosure|itunes:image)\b([^>]*)>/gi)) tags.push([m[1].toLowerCase(), m[2]]);
+  for (const [name, t] of tags) {
+    const type = attr(t, 'type').toLowerCase(); const medium = attr(t, 'medium').toLowerCase();
+    if (name === 'media:thumbnail' || name === 'itunes:image' || type.startsWith('image/') || medium === 'image') {
+      const u = httpsUrl(attr(t, 'url') || attr(t, 'href'));
+      if (u) return u;
+    }
+  }
+  const html = decode((inner(chunk, 'content:encoded') || inner(chunk, 'description') || inner(chunk, 'content') || inner(chunk, 'summary')).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1'));
+  const img = /<img\b([^>]*)>/i.exec(html);
+  const u = img ? httpsUrl(attr(img[1], 'src')) : '';
+  return u && !/(?:pixel|tracking|feedburner|\/1x1|spacer|\.gif(?:$|\?))/i.test(u) ? u : '';
+}
+
 // The newest items of one feed (RSS 2.0, RSS 1.0 or Atom), as plain text and https links. Anything it can't read
 // is left out; a feed that isn't a feed gives nothing.
 export function parseFeed(xml, feed, { now = Date.now(), max = LIMITS.perFeed } = {}) {
@@ -221,7 +239,8 @@ export function parseFeed(xml, feed, { now = Date.now(), max = LIMITS.perFeed } 
     let summary = cut(plainText(raw), 220);
     if (summary && (summary === title || title.startsWith(summary.replace(/…$/, '')) || /^(comments|article url|read more)\b/i.test(summary))) summary = '';
     const guid = plainText(inner(chunk, atom ? 'id' : 'guid'));
-    out.push({ id: itemId(feed.id, guid || url), src: feed.id, name: feed.name, topic: feed.topic, title, summary, url, time });
+    const image = imageOf(chunk);
+    out.push({ id: itemId(feed.id, guid || url), src: feed.id, name: feed.name, topic: feed.topic, title, summary, url, time, ...(image ? { image } : {}) });
   }
   return out;
 }
