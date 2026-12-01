@@ -9,7 +9,7 @@ import { deriveKey, fromB64url, seal, toB64 } from '../lib.js';
 const ORIGIN = 'https://muselabs.app';
 const MOO = 146852983;
 const NOW = Date.parse('2026-12-01T21:00:00Z');
-const BASE = { FEED_GITHUB_TOKEN: 'vault-token', FEED_GITHUB_CLIENT_ID: 'client-123', FEED_GLANCE_TOKEN: 'glance-token-123' };
+const BASE = { FEED_GITHUB_TOKEN: 'vault-token', FEED_GITHUB_CLIENT_ID: 'client-123', FEED_GLANCE_WEBHOOK_SECRET: 'hook-secret-123' };
 const DIR = '/repos/jasonmuse/muse-os/contents/Notes/Muse%20Feed/';
 
 // Apple's key, made fresh for the tests: the private half as a .p8 file's text, the public half to check the tokens.
@@ -129,7 +129,13 @@ test('until Muse OS writes glance.json, the sign counts feed.json\'s "agents tha
     { id: 'c', kind: 'agent-needs', tag: 'Frog Quest', title: 'One paste on muse-pro' },
   ] });
   const r = await call('GET', 'glance', { key: phone.key });
-  assert.deepEqual(r.json, { waiting: 2, working: null, top: ['Muse Shelf · Settings, take 2', 'Frog Quest · One paste on muse-pro'], at: '2026-12-01T20:00:00.000Z', from: 'feed', link: 'https://muselabs.app/feed/' });
+  assert.deepEqual(r.json, { waiting: 2, working: 1, top: ['Muse Shelf · Settings, take 2', 'Frog Quest · One paste on muse-pro'], at: '2026-12-01T20:00:00.000Z', from: 'feed', link: 'https://muselabs.app/feed/' });
+  const sorted = summarize(null, { items: [
+    { kind: 'agent-needs', tag: 'Old', title: 'older', time: '2026-12-01T10:00:00Z' },
+    { kind: 'agent-needs', tag: 'New', title: 'newer', time: '2026-12-01T12:00:00Z' },
+    { kind: 'agent-needs', tag: 'Hot', title: 'act on it', time: '2026-12-01T09:00:00Z', hot: true },
+  ] }, NOW);
+  assert.deepEqual(sorted.top, ['Hot · act on it', 'New · newer', 'Old · older'], 'what he has to act on first, then the newest');
 });
 
 test('a wrong, old or signed-out key gets nothing', async () => {
@@ -162,12 +168,36 @@ test('the app hands over its push tokens with its key, with no page and no origi
   assert.equal((await call('POST', 'glance/token', { origin: null, body: { live } })).status, 401);
 });
 
-test('a push needs its own token, and Apple\'s key to send anything', async () => {
-  assert.equal((await call('POST', 'glance/push', { origin: null, body: {} })).status, 401);
-  assert.equal((await call('POST', 'glance/push', { origin: null, body: {}, headers: { 'x-glance-token': 'glance-token-124' } })).status, 401);
-  assert.equal((await call('POST', 'glance/push', { origin: null, body: {}, headers: { 'x-glance-token': 'glance-token-123' }, env: { ...BASE } })).status, 503);
-  const r = await call('POST', 'glance/push', { origin: null, body: {}, headers: { 'x-glance-token': 'glance-token-123' }, env: { ...ENV, FEED_GLANCE_TOKEN: '' } });
-  assert.equal(r.status, 401, 'no token set: no pushes at all');
+// GitHub's webhook on the vault: a push event, signed the way GitHub signs it (HMAC-SHA256 of the body, hex).
+const PUSHED = { ref: 'refs/heads/main', repository: { full_name: 'jasonmuse/muse-os' }, commits: [{ id: 'c1', added: [], removed: [], modified: ['Notes/Muse Feed/feed.json', 'Notes/Muse Feed/glance.json'] }] };
+async function hook(payload = PUSHED, { now = NOW, event = 'push', secret = 'hook-secret-123', sig, env = ENV } = {}) {
+  const text = JSON.stringify(payload);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const req = new Request(`${ORIGIN}/feed/api/glance/push`, { method: 'POST', body: text, headers: { 'content-type': 'application/json', 'x-github-event': event, 'x-hub-signature-256': sig ?? `sha256=${mac}`, 'user-agent': 'GitHub-Hookshot/abc' } });
+  const res = await handle(req, env, { now });
+  const body = await res.text();
+  return { status: res.status, json: body ? JSON.parse(body) : null };
+}
+
+test('the webhook only listens to GitHub, and only to a push that touched glance.json', async () => {
+  setJSON('glance.json', GLANCE);
+  assert.equal((await hook(PUSHED, { secret: 'not-the-secret' })).status, 401, 'signed with another secret');
+  assert.equal((await hook(PUSHED, { sig: '' })).status, 401, 'not signed');
+  assert.equal((await hook(PUSHED, { sig: 'sha256=zz' })).status, 401);
+  assert.equal((await hook(PUSHED, { env: { ...ENV, FEED_GLANCE_WEBHOOK_SECRET: '' } })).status, 401, 'no secret set: nothing gets in');
+  assert.deepEqual((await hook({ zen: 'Keep it logically awesome.' }, { event: 'ping' })).json, { ok: true, pong: true });
+  assert.deepEqual((await hook(PUSHED, { event: 'issues' })).json, { ok: true, ignored: 'issues' });
+  const elsewhere = [
+    { ...PUSHED, commits: [{ modified: ['Notes/Muse Feed/feed.json'] }] },
+    { ...PUSHED, repository: { full_name: 'jasonmuse/other' } },
+    { ...PUSHED, ref: 'refs/heads/a-branch' },
+  ];
+  for (const p of elsewhere) assert.deepEqual((await hook(p)).json, { ok: true, ignored: 'not the glance' });
+  assert.equal(world.apple.sent.length, 0);
+  const noApple = await hook(PUSHED, { env: { ...BASE } });
+  assert.equal(noApple.status, 503);
+  assert.deepEqual(noApple.json.missing, ['FEED_APNS_KEY', 'FEED_APNS_KEY_ID', 'FEED_APNS_TEAM_ID']);
 });
 
 async function verifyJwt(jwt) {
@@ -175,7 +205,7 @@ async function verifyJwt(jwt) {
   const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pair.publicKey, fromB64url(s), new TextEncoder().encode(`${h}.${c}`));
   return { ok, header: JSON.parse(new TextDecoder().decode(fromB64url(h))), claims: JSON.parse(new TextDecoder().decode(fromB64url(c))) };
 }
-const pushNow = (body = {}, now = NOW) => call('POST', 'glance/push', { origin: null, body, now, headers: { 'x-glance-token': 'glance-token-123' } });
+const pushNow = (now = NOW) => hook(PUSHED, { now });
 
 test('a new sign goes to every phone through Apple: the Live Activity showing is updated, or one is started', async () => {
   const a = await addPhone();
@@ -205,13 +235,10 @@ test('a new sign goes to every phone through Apple: the Live Activity showing is
   assert.deepEqual(start.payload.aps.attributes, { name: 'Muse Hub' });
 
   world.apple.sent.length = 0;
-  assert.deepEqual((await pushNow({}, NOW + 60e3)).json, { ok: true, same: true, sent: 0 }, 'the same sign again: nothing sent');
+  assert.deepEqual((await pushNow(NOW + 60e3)).json, { ok: true, same: true, sent: 0 }, 'the same sign again: nothing sent');
   assert.equal(world.apple.sent.length, 0);
-  assert.deepEqual((await pushNow({ force: true }, NOW + 90e3)).json, { ok: true, same: true, sent: 0 }, 'forced, but it just went: still nothing');
-  assert.equal((await pushNow({ force: true }, NOW + 11 * 60e3)).json.sent, 2, 'forced ten minutes on: it goes again');
-  world.apple.sent.length = 0;
   setJSON('glance.json', { ...GLANCE, working: 2 });
-  await pushNow({}, NOW + 12 * 60e3);
+  await pushNow(NOW + 12 * 60e3);
   const quieter = world.apple.sent.find((x) => x.token === '22'.repeat(32));
   assert.equal(quieter.headers.get('apns-priority'), '5', 'only who\'s working changed: a quiet update');
   assert.equal(quieter.payload.aps.alert, undefined);
@@ -229,7 +256,7 @@ test('nothing waiting and nobody working ends the Live Activity, and its spent t
   assert.equal(fileJSON(`glance/devices/${a.did}.json`).live, null);
   world.apple.sent.length = 0;
   setJSON('glance.json', { waiting: 1, working: 0, top: ['Muse Shelf · One more'], at: '2026-12-01T21:05:00Z' });
-  await pushNow({}, NOW + 5 * 60e3);
+  await pushNow(NOW + 5 * 60e3);
   assert.equal(world.apple.sent[0].payload.aps.event, 'start', 'the next time something waits, a new one starts');
 });
 

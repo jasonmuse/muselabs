@@ -98,7 +98,7 @@ jobs:
           FEED_SESSION_SECRET: ${{ secrets.FEED_SESSION_SECRET }}
           FEED_GITHUB_PR_TOKEN: ${{ secrets.FEED_GITHUB_PR_TOKEN }}
           FEED_APNS_KEY: ${{ secrets.FEED_APNS_KEY }}
-          FEED_GLANCE_TOKEN: ${{ secrets.FEED_GLANCE_TOKEN }}
+          FEED_GLANCE_WEBHOOK_SECRET: ${{ secrets.FEED_GLANCE_WEBHOOK_SECRET }}
           FEED_GITHUB_CLIENT_ID: ${{ vars.FEED_GITHUB_CLIENT_ID }}
           FEED_SESSION_EPOCH: ${{ vars.FEED_SESSION_EPOCH }}
           FEED_DATA_REPO: ${{ vars.FEED_DATA_REPO }}

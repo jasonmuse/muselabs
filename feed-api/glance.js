@@ -8,14 +8,16 @@
 //   pasted. Each phone is noted in the feed's folder (glance/devices/<id>.json), with its push tokens.
 // - GET glance (the key as "Authorization: Bearer …") is the sign itself: { waiting, working, top, at }. It comes from
 //   glance.json in the feed's folder, which Muse OS writes whenever the Hub's steps or agents change; until there is
-//   one, from feed.json (its "agents that need you" items, with no count of who's working). Its `link` (a tap on the
-//   sign) is glance.json's, if it's one of his claude.ai artifacts (Muse Hub), else the feed.
+//   one, from feed.json (its "agents that need you" items, and its agents for who's working). Its `link` (a tap on
+//   the sign) is glance.json's, if it's one of his claude.ai artifacts (Muse Hub), else the feed.
 // - POST glance/token (the key again) is how the app hands over its push tokens: one to start a Live Activity from
 //   here (iOS 17.2 and later), one for the Live Activity that's showing. These two come from the app, not the page,
 //   so they skip the same-origin check (they carry no cookie, so there's nothing for another site to borrow).
-// - POST glance/push (FEED_GLANCE_TOKEN as "x-glance-token": good for this and nothing else) is called by whatever
-//   writes glance.json. If the sign changed since the last push, every phone gets it at once through Apple (APNs):
-//   the Live Activity that's up is updated (and ended when nothing waits and nobody's working), or one is started.
+// - POST glance/push is GitHub's webhook on the vault (push events, JSON, signed with FEED_GLANCE_WEBHOOK_SECRET):
+//   when a push to main touched the feed's glance.json (feed.py writes it with every feed write), the sign is read
+//   again with the vault key, and if it changed since the last push, every phone gets it at once through Apple
+//   (APNs): the Live Activity that's up is updated (and ended when nothing waits and nobody's working), or one is
+//   started. No chat or Action holds a key for it: GitHub signs each delivery, and the API checks the signature.
 //   Apple's key is FEED_APNS_KEY (the .p8 file's text) with FEED_APNS_KEY_ID and FEED_APNS_TEAM_ID; it signs a short
 //   token (ES256) right here, with WebCrypto, and never goes anywhere else.
 
@@ -57,11 +59,15 @@ export function summarize(glance, feed, now) {
   }
   const items = feed && Array.isArray(feed.items) ? feed.items : [];
   const needs = items.filter((it) => it && it.kind === 'agent-needs' && it.title);
+  const agents = items.filter((it) => it && it.kind === 'agent');
   const at = Date.parse(feed && feed.updated);
+  const when = (it) => Date.parse(it.time) || 0;
+  // (the top lines: what he has to act on first, then the newest)
+  const ordered = needs.slice().sort((a, b) => (b.hot === true) - (a.hot === true) || when(b) - when(a));
   return {
     waiting: Math.min(needs.length, 999),
-    working: null, // feed.json doesn't say
-    top: needs.map((it) => line(it.by || it.tag, it.title)).filter(Boolean).slice(0, GLANCE_CONFIG.top),
+    working: Math.min(agents.length, 999),
+    top: ordered.map((it) => line(it.tag || it.by, it.title)).filter(Boolean).slice(0, GLANCE_CONFIG.top),
     at: Number.isFinite(at) ? at : now,
     from: 'feed',
     link: FEED_LINK,
@@ -121,7 +127,7 @@ const goneToken = (res) => res.status === 410 || (res.status === 400 && /BadDevi
 // ---------- the routes ----------
 
 export function makeGlanceRoutes(h) {
-  const { HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, contentsPath, vaultTrouble, behindTheAnswer, giveUpAfter } = h;
+  const { HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, contentsPath, vaultTrouble, behindTheAnswer, giveUpAfter, place, branch } = h;
 
   async function needDevice(ctx) {
     const m = /^Bearer\s+(\S+)$/i.exec(ctx.request.headers.get('authorization') || '');
@@ -199,22 +205,31 @@ export function makeGlanceRoutes(h) {
     }
   }
 
-  // POST glance/push: the sign changed (or { force: true }): tell every phone, through Apple.
+  // POST glance/push: GitHub's webhook on the vault. A push to main that touched glance.json: the sign is read again,
+  // and if it changed, every phone hears it through Apple. Anything else GitHub sends is answered and left alone.
   async function push(ctx) {
-    const want = ctx.env.FEED_GLANCE_TOKEN;
-    const got = ctx.request.headers.get('x-glance-token') || '';
-    if (!want || got.length !== want.length || !timingSafe(got, want)) throw new HttpError(401, 'glance_token');
+    const secret = ctx.env.FEED_GLANCE_WEBHOOK_SECRET;
+    if (!secret) throw new HttpError(401, 'webhook');
+    const bytes = new Uint8Array(await ctx.request.arrayBuffer());
+    if (bytes.length > 2e6) throw new HttpError(413, 'too_big');
+    if (!(await signedBy(secret, bytes, ctx.request.headers.get('x-hub-signature-256') || ''))) throw new HttpError(401, 'webhook');
+    const event = ctx.request.headers.get('x-github-event') || '';
+    if (event === 'ping') return json({ ok: true, pong: true }); // (GitHub's hello, when the webhook is made)
+    if (event !== 'push') return json({ ok: true, ignored: event || 'no event' });
+    const p = parseJSON(new TextDecoder().decode(bytes)) || {};
+    const where = place(ctx.env);
+    const file = [...where.dir, 'glance.json'].join('/');
+    const fromVault = p.repository && String(p.repository.full_name || '').toLowerCase() === `${where.owner}/${where.repo}`.toLowerCase();
+    const touched = fromVault && p.ref === `refs/heads/${branch}`
+      && (Array.isArray(p.commits) ? p.commits : []).some((c) => c && ['added', 'modified', 'removed'].some((k) => Array.isArray(c[k]) && c[k].includes(file)));
+    if (!touched) return json({ ok: true, ignored: 'not the glance' });
     const lack = ['FEED_APNS_KEY', 'FEED_APNS_KEY_ID', 'FEED_APNS_TEAM_ID'].filter((k) => !ctx.env[k]);
     if (lack.length) return json({ error: 'setup', missing: lack }, 503);
-    const body = await readBody(ctx.request, 2000);
     const { glance, feed } = await readGlance(ctx.env);
     const s = summarize(glance, feed, ctx.now);
     const sentFile = await getFile(ctx.env, 'glance/sent.json');
     const last = sentFile && parseJSON(sentFile.text);
-    // (the same sign again goes nowhere; { force: true } sends it anyway, but not twice in ten minutes)
-    const same = sameSign(last && last.sign, s);
-    const lastAt = last ? Date.parse(last.at) : NaN;
-    if (same && (!body.force || ctx.now - lastAt < 10 * 60e3)) return json({ ok: true, same: true, sent: 0 });
+    if (sameSign(last && last.sign, s)) return json({ ok: true, same: true, sent: 0 }); // (the same sign again goes nowhere)
 
     const quiet = s.waiting === 0 && !s.working;
     const more = !last || !last.sign || s.waiting > last.sign.waiting; // something new waits on him: that one may light up the screen
@@ -270,7 +285,17 @@ export function makeGlanceRoutes(h) {
 
 const withoutSha = ({ sha, ...rest }) => rest;
 
+// GitHub's signature on a webhook delivery: "sha256=" and the HMAC of the body's very bytes, with the shared secret.
+async function signedBy(secret, bytes, header) {
+  const m = /^sha256=([0-9a-f]{64})$/i.exec(header);
+  if (!m) return false;
+  const key = await crypto.subtle.importKey('raw', utf8(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes));
+  return timingSafe([...mac].map((b) => b.toString(16).padStart(2, '0')).join(''), m[1].toLowerCase());
+}
+
 function timingSafe(a, b) {
+  if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;

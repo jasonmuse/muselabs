@@ -103,7 +103,7 @@ const ROUTES = {
 // The PRs panel (prs.js) gets the few helpers it needs from here.
 Object.assign(ROUTES, makePrRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, cookie, readCapped, behindTheAnswer, giveUpAfter, digest }));
 // Muse Penguin's glance (glance.js): the penguin's sign and Live Activity on his iPhone.
-Object.assign(ROUTES, makeGlanceRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, contentsPath: (env, name) => contentsPath(env, name), vaultTrouble, behindTheAnswer, giveUpAfter }));
+Object.assign(ROUTES, makeGlanceRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, contentsPath: (env, name) => contentsPath(env, name), vaultTrouble, behindTheAnswer, giveUpAfter, place, branch: CONFIG.branch }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
