@@ -1549,7 +1549,7 @@
   // ---------- one tap (Moo, Dec 1: "once ur good it should just be a straight to merge button") ----------
   // Once this device has its passkey, ✅ Merge is one tap: Face ID itself is the confirmation (every merge asks for
   // it, and the phone names muselabs.app), so there's no sheet in between. The sheet still comes up the first time
-  // (to make the passkey), when CI failed or is still running, and on a browser without passkeys. Ready for review is
+  // (to make the passkey), when CI isn't passing (failed, running or no checks yet), and on a browser without passkeys. Ready for review is
   // one tap too (nothing is merged, and GitHub can turn it back into a draft).
   // Only with CI passing: a PR pushed a moment ago has no checks yet and reads as "no CI", so that one gets the sheet.
   const oneTap = (p) => canPasskey() && !!store.get('musefeed.passkey') && prMeta.passkeys.length > 0 && p.ci === 'passing' && p.mergeable !== 'conflicts';
