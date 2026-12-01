@@ -8,7 +8,8 @@
 //   pasted. Each phone is noted in the feed's folder (glance/devices/<id>.json), with its push tokens.
 // - GET glance (the key as "Authorization: Bearer …") is the sign itself: { waiting, working, top, at }. It comes from
 //   glance.json in the feed's folder, which Muse OS writes whenever the Hub's steps or agents change; until there is
-//   one, from feed.json (its "agents that need you" items, with no count of who's working).
+//   one, from feed.json (its "agents that need you" items, with no count of who's working). Its `link` (a tap on the
+//   sign) is glance.json's, if it's one of his claude.ai artifacts (Muse Hub), else the feed.
 // - POST glance/token (the key again) is how the app hands over its push tokens: one to start a Live Activity from
 //   here (iOS 17.2 and later), one for the Live Activity that's showing. These two come from the app, not the page,
 //   so they skip the same-origin check (they carry no cookie, so there's nothing for another site to borrow).
@@ -52,7 +53,7 @@ export function summarize(glance, feed, now) {
       .filter(Boolean)
       .slice(0, GLANCE_CONFIG.top);
     const at = Date.parse(glance.at);
-    return { waiting: n0(glance.waiting), working: n0(glance.working), top, at: Number.isFinite(at) ? at : now, from: 'glance' };
+    return { waiting: n0(glance.waiting), working: n0(glance.working), top, at: Number.isFinite(at) ? at : now, from: 'glance', link: hubLink(glance.link) };
   }
   const items = feed && Array.isArray(feed.items) ? feed.items : [];
   const needs = items.filter((it) => it && it.kind === 'agent-needs' && it.title);
@@ -63,8 +64,13 @@ export function summarize(glance, feed, now) {
     top: needs.map((it) => line(it.by || it.tag, it.title)).filter(Boolean).slice(0, GLANCE_CONFIG.top),
     at: Number.isFinite(at) ? at : now,
     from: 'feed',
+    link: FEED_LINK,
   };
 }
+
+// Where a tap on the sign goes: Muse Hub (glance.json's link, one of his claude.ai artifacts), else the feed.
+const FEED_LINK = 'https://muselabs.app/feed/';
+const hubLink = (v) => (typeof v === 'string' && /^https:\/\/claude\.ai\/artifact\/[A-Za-z0-9-]{8,64}$/.test(v) ? v : FEED_LINK);
 
 // What a Live Activity gets: exactly the app's HubAttributes.ContentState (waiting, working, top, at as seconds).
 export const contentState = (s) => ({ waiting: s.waiting, working: s.working == null ? 0 : s.working, top: s.top, at: Math.floor(s.at / 1000) });
@@ -168,7 +174,7 @@ export function makeGlanceRoutes(h) {
     const [note, { glance, feed }] = await Promise.all([getFile(ctx.env, devicePath(did)), readGlance(ctx.env)]);
     if (!note) throw new HttpError(401, 'device_key');
     const s = summarize(glance, feed, ctx.now);
-    return json({ waiting: s.waiting, working: s.working, top: s.top, at: new Date(s.at).toISOString(), from: s.from });
+    return json({ waiting: s.waiting, working: s.working, top: s.top, at: new Date(s.at).toISOString(), from: s.from, link: s.link });
   }
 
   // POST glance/token: { start } (to start a Live Activity from here) and/or { live } (the one showing; null once it's gone).

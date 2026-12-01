@@ -92,7 +92,7 @@ async function addPhone() {
 
 const setJSON = (name, obj) => world.files.set(name, { text: JSON.stringify(obj), sha: `s-${name}` });
 const fileJSON = (name) => JSON.parse(world.files.get(name).text);
-const GLANCE = { waiting: 3, working: 4, at: '2026-12-01T20:58:00Z', top: [{ who: 'Muse Shelf', what: 'Settings, take 2' }, { who: 'I Love Boston', what: 'A real place' }, 'Muse Penguin · Pick a widget', 'a fourth one'] };
+const GLANCE = { waiting: 3, working: 4, at: '2026-12-01T20:58:00Z', link: 'https://claude.ai/artifact/AbCdEf123456', top: [{ who: 'Muse Shelf', what: 'Settings, take 2' }, { who: 'I Love Boston', what: 'A real place' }, 'Muse Penguin · Pick a widget', 'a fourth one'] };
 
 test('a phone gets its own key only while he is signed in, and the link hands it to Muse Penguin', async () => {
   const out = await call('POST', 'glance/device', { body: {} });
@@ -113,7 +113,8 @@ test('the sign: from glance.json, plain and short, three lines at most', async (
   setJSON('glance.json', GLANCE);
   const r = await call('GET', 'glance', { key: phone.key });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { waiting: 3, working: 4, top: ['Muse Shelf · Settings, take 2', 'I Love Boston · A real place', 'Muse Penguin · Pick a widget'], at: '2026-12-01T20:58:00.000Z', from: 'glance' });
+  assert.deepEqual(r.json, { waiting: 3, working: 4, top: ['Muse Shelf · Settings, take 2', 'I Love Boston · A real place', 'Muse Penguin · Pick a widget'], at: '2026-12-01T20:58:00.000Z', from: 'glance', link: 'https://claude.ai/artifact/AbCdEf123456' });
+  assert.equal(summarize({ ...GLANCE, link: 'https://evil.example/x' }, null, NOW).link, 'https://muselabs.app/feed/', 'only one of his claude.ai artifacts, or the feed');
   const messy = summarize({ waiting: '12', working: -2, top: [{ who: 'x'.repeat(80), what: `line\u0007one\n${'y'.repeat(200)}` }] }, null, NOW);
   assert.equal(messy.waiting, 12);
   assert.equal(messy.working, 0);
@@ -128,7 +129,7 @@ test('until Muse OS writes glance.json, the sign counts feed.json\'s "agents tha
     { id: 'c', kind: 'agent-needs', tag: 'Frog Quest', title: 'One paste on muse-pro' },
   ] });
   const r = await call('GET', 'glance', { key: phone.key });
-  assert.deepEqual(r.json, { waiting: 2, working: null, top: ['Muse Shelf · Settings, take 2', 'Frog Quest · One paste on muse-pro'], at: '2026-12-01T20:00:00.000Z', from: 'feed' });
+  assert.deepEqual(r.json, { waiting: 2, working: null, top: ['Muse Shelf · Settings, take 2', 'Frog Quest · One paste on muse-pro'], at: '2026-12-01T20:00:00.000Z', from: 'feed', link: 'https://muselabs.app/feed/' });
 });
 
 test('a wrong, old or signed-out key gets nothing', async () => {
