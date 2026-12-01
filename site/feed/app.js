@@ -1394,7 +1394,7 @@
   $('#ask-go').addEventListener('click', () => answer(true));
   $('#ask').addEventListener('click', (e) => { if (e.target === $('#ask')) answer(false); });
   async function runAction(it, a, btn) {
-    if (a.direct) { prAction(a.direct, 'merge'); return; }
+    if (a.direct) { prAction(a.direct, 'merge', btn); return; }
     if (asked || !$('#ask').hidden || acting.has(it.id)) return;
     if (!(await ask(it, a))) { if (btn.isConnected) btn.focus(); return; }
     acting.add(it.id); btn.disabled = true;
@@ -1433,6 +1433,7 @@
       prMeta = { passkeys: arr(r.data.passkeys).map(str), unlocked: Number(r.data.unlocked) || 0, canAddPasskey: !!r.data.canAddPasskey };
       prs = r.data.prs; prsAt = now(); prState = '';
       store.set(PR_KEEP, JSON.stringify({ at: prsAt, prs }));
+      freshQuick();
     } else if (r.status === 401) { showGate('Your sign-in ran out. Sign in again.'); return; }
     else if (r.status === 503 && r.data && r.data.error === 'pr_setup') prState = 'setup';
     else if (r.status === 503 && r.data && r.data.error === 'pr_key') prState = 'key';
@@ -1490,8 +1491,8 @@
         el('span', { class: `chip ${ci[0]}`, text: ci[1] }),
         el('span', { class: `chip ${mg[0]}`, text: mg[1] })),
       el('div', { class: 'pr-acts' },
-        p.draft ? el('button', { type: 'button', class: 'chipbtn', onclick: () => openConfirm(p, 'ready') }, 'Ready for review') : null,
-        !p.draft ? el('button', { type: 'button', class: 'actbtn', disabled: p.mergeable === 'conflicts', onclick: () => openConfirm(p, 'merge') }, '✅ Merge') : null));
+        p.draft ? el('button', { type: 'button', class: 'chipbtn', onclick: (e) => quickReady(p, e.currentTarget) }, el('span', { class: 'morph' }, el('span', { class: 'mt', text: 'Ready for review' }))) : null,
+        !p.draft ? el('button', { type: 'button', class: 'actbtn', disabled: p.mergeable === 'conflicts', onclick: (e) => (oneTap(p) ? quickMerge(p, e.currentTarget) : openConfirm(p, 'merge')) }, el('span', { class: 'morph' }, el('span', { class: 'mt', text: '✅ Merge' }))) : null));
     prNodes.set(prKey(p), { sig, node });
     return node;
   }
@@ -1536,11 +1537,71 @@
   $('#prs-reload').addEventListener('click', async () => { prBusy = true; paintPrs(); await loadPrs(true); prBusy = false; paintPrs(); });
 
   // From a card's ✅ Merge: the PR from the live list, then the same confirm sheet.
-  async function prAction(t, kind) {
+  async function prAction(t, kind, btn) {
     let p = prs && prs.find((x) => x.repo === t.repo && x.number === t.number);
+    const fresh = !!p; // (found without waiting: the tap can still go straight to Face ID)
     if (!p) { await loadPrs(true); p = prs && prs.find((x) => x.repo === t.repo && x.number === t.number); }
     if (!p) { toast(prState === 'setup' ? prNotes.setup : `${t.repo} #${t.number} isn’t open any more.`); return; }
+    if (kind === 'merge' && btn && oneTap(p) && fresh) { quickMerge(p, btn); return; }
     openConfirm(p, kind);
+  }
+
+  // ---------- one tap (Moo, Dec 1: "once ur good it should just be a straight to merge button") ----------
+  // Once this device has its passkey, ✅ Merge is one tap: Face ID itself is the confirmation (every merge asks for
+  // it, and the phone names muselabs.app), so there's no sheet in between. The sheet still comes up the first time
+  // (to make the passkey), when CI isn't passing (failed, running or no checks yet), and on a browser without passkeys. Ready for review is
+  // one tap too (nothing is merged, and GitHub can turn it back into a draft).
+  // Only with CI passing: a PR pushed a moment ago has no checks yet and reads as "no CI", so that one gets the sheet.
+  const oneTap = (p) => canPasskey() && !!store.get('musefeed.passkey') && prMeta.passkeys.length > 0 && p.ci === 'passing' && p.mergeable !== 'conflicts';
+  // The passkey's question is fetched ahead of time and kept fresh, so a tap goes straight to Face ID (Safari only
+  // allows a passkey right after a tap, with nothing awaited in between).
+  let quickCh = null;
+  async function freshQuick(force = false) {
+    if (!signedIn || !store.get('musefeed.passkey') || !prMeta.passkeys.length || document.hidden) return;
+    if (!force && quickCh && now() - quickCh.at < 120e3) return;
+    const r = await api('passkey/challenge', { method: 'POST', body: { purpose: 'merge' } });
+    quickCh = r.status === 200 && r.data ? { ...r.data, at: now() } : null;
+    if (r.status === 403 && r.data && r.data.error === 'csrf') { await loadPrs(); }
+  }
+  setInterval(() => freshQuick(), 30e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) freshQuick(); });
+  const press = (btn, text) => { const m = btn && btn.querySelector('.morph'); if (m) morphText(m, text); };
+  async function quickMerge(p, btn) {
+    if (prBusy) return;
+    const ch = quickCh;
+    if (!ch || now() - ch.at > 150e3) { freshQuick(true); openConfirm(p, 'merge'); return; } // (no question ready: the sheet's way)
+    quickCh = null; prBusy = true; btn.disabled = true;
+    press(btn, '🔑 Face ID…');
+    try {
+      let cred;
+      try {
+        cred = await navigator.credentials.get({ publicKey: { challenge: unb64u(ch.challenge), rpId: ch.rpId, allowCredentials: arr(ch.allow).map((id) => ({ type: 'public-key', id: unb64u(id) })), userVerification: 'required', timeout: 60000 } });
+      } catch { press(btn, '✅ Merge'); toast('Not merged: the passkey was cancelled.'); return; }
+      const a = cred.response;
+      press(btn, 'Merging…');
+      const r = await api('pr/merge', { method: 'POST', body: { repo: p.repo, number: p.number, sha: p.sha, passkey: { id: cred.id, clientDataJSON: b64u(a.clientDataJSON), authenticatorData: b64u(a.authenticatorData), signature: b64u(a.signature) } } });
+      if (r.status === 200) {
+        press(btn, 'Merged ✓');
+        prMeta.unlocked = now() + 5 * 60e3 - 10e3;
+        toast(`Merged ${p.repo} #${p.number} ✓`);
+        setTimeout(() => { prs = (prs || []).filter((x) => prKey(x) !== prKey(p)); paintPrs(); paintPrsBadge(); loadPrs(true); }, 600);
+        return;
+      }
+      press(btn, '✅ Merge');
+      if (r.data && r.data.error === 'moved') loadPrs(true);
+      toast(prError(r, 'Merge'));
+    } finally {
+      prBusy = false; btn.disabled = false; freshQuick(true);
+    }
+  }
+  async function quickReady(p, btn) {
+    if (prBusy) return;
+    prBusy = true; btn.disabled = true; press(btn, 'Marking it ready…');
+    const r = await api('pr/ready', { method: 'POST', body: { repo: p.repo, number: p.number } });
+    prBusy = false; btn.disabled = false;
+    if (r.status === 200) { toast(`${p.repo} #${p.number} is ready for review`); prs = prs.map((x) => (prKey(x) === prKey(p) ? { ...x, draft: false } : x)); paintPrs(); loadPrs(true); return; }
+    press(btn, 'Ready for review');
+    toast(prError(r, 'Ready for review'));
   }
 
   // ---------- the confirm sheet (and the passkey) ----------
