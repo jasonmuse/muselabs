@@ -1551,7 +1551,8 @@
   // it, and the phone names muselabs.app), so there's no sheet in between. The sheet still comes up the first time
   // (to make the passkey), when CI failed or is still running, and on a browser without passkeys. Ready for review is
   // one tap too (nothing is merged, and GitHub can turn it back into a draft).
-  const oneTap = (p) => canPasskey() && !!store.get('musefeed.passkey') && prMeta.passkeys.length > 0 && (p.ci === 'passing' || p.ci === 'none') && p.mergeable !== 'conflicts';
+  // Only with CI passing: a PR pushed a moment ago has no checks yet and reads as "no CI", so that one gets the sheet.
+  const oneTap = (p) => canPasskey() && !!store.get('musefeed.passkey') && prMeta.passkeys.length > 0 && p.ci === 'passing' && p.mergeable !== 'conflicts';
   // The passkey's question is fetched ahead of time and kept fresh, so a tap goes straight to Face ID (Safari only
   // allows a passkey right after a tap, with nothing awaited in between).
   let quickCh = null;
