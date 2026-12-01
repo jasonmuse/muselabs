@@ -207,3 +207,12 @@ test('a topic is kept a minute; after that it is read again; when every site fai
   assert.equal(later.stale, true, 'every site failed: the last good read');
   assert.deepEqual(later.items.map((i) => i.id), first.items.map((i) => i.id));
 });
+
+test('a story’s picture comes from the feed: media tags first, then the first picture in its text (https only)', () => {
+  const rssM = (body) => `<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title>A story</title><link>https://example.com/a</link><pubDate>${ago(5)}</pubDate>${body}</item></channel></rss>`;
+  assert.equal(parseFeed(rssM('<media:thumbnail url="https://img.example.com/t.jpg"/>'), FEED, { now: NOW })[0].image, 'https://img.example.com/t.jpg');
+  assert.equal(parseFeed(rssM('<enclosure url="http://img.example.com/e.png" type="image/png"/>'), FEED, { now: NOW })[0].image, 'https://img.example.com/e.png');
+  assert.equal(parseFeed(rssM('<description><![CDATA[<p><img src="https://img.example.com/in.webp"> words</p>]]></description>'), FEED, { now: NOW })[0].image, 'https://img.example.com/in.webp');
+  assert.equal(parseFeed(rssM('<enclosure url="https://example.com/a.mp3" type="audio/mpeg"/>'), FEED, { now: NOW })[0].image, undefined);
+  assert.equal(parseFeed(rssM('<media:thumbnail url="javascript:alert(1)"/>'), FEED, { now: NOW })[0].image, undefined);
+});

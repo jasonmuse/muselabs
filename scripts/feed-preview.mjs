@@ -56,8 +56,8 @@ const replies = [
 const saved = [];
 const sha = (c) => c.repeat(40);
 const prs = [
-  { repo: 'muselabs', number: 19, title: 'Muse Feed: a PRs panel, Merge with a passkey, and a Stream with the newest on top', url: 'https://github.com/', draft: false, ci: 'passing', mergeable: 'yes', sha: sha('a'), methods: ['squash'], updated: min(5) },
-  { repo: 'sample-app', number: 42, title: 'A made-up fix for a made-up bug', url: 'https://github.com/', draft: true, ci: 'running', mergeable: 'checking', sha: sha('b'), methods: ['squash', 'merge'], updated: min(30) },
+  { repo: 'muselabs', number: 19, title: 'Muse Feed: a PRs panel, Merge with a passkey, and a Stream with the newest on top', url: 'https://github.com/', draft: false, ci: 'passing', mergeable: 'yes', sha: sha('a'), methods: ['squash'], updated: min(5), media: ['video', 'image', 'image', 'image'] },
+  { repo: 'sample-app', number: 42, title: 'A made-up fix for a made-up bug', url: 'https://github.com/', draft: true, ci: 'running', mergeable: 'checking', sha: sha('b'), methods: ['squash', 'merge'], updated: min(30), media: ['image', 'image'] },
   { repo: 'tiny-game', number: 7, title: 'A pretend level select screen', url: 'https://github.com/', draft: false, ci: 'failing', mergeable: 'conflicts', sha: sha('c'), methods: ['merge'], updated: min(120) },
 ];
 const TOPICS = { games: 'Games', anime: 'Anime', movies: 'Movies & TV', boston: 'Boston', dev: 'Apple & indie dev', ai: 'AI', music: 'Music making' };
@@ -74,7 +74,8 @@ const HEADLINES = {
 const story = (topic, n, ageMin) => {
   const [src, name] = SITES[topic][n % SITES[topic].length];
   const title = HEADLINES[topic][n % HEADLINES[topic].length];
-  return { id: `s${topic.slice(0, 3)}${n.toString(36)}`, src, name, topic, title, summary: `A made-up summary for "${title}", for trying the page.`, url: `https://example.com/${topic}/${n}`, time: Date.now() - ageMin * 60e3 };
+  // Two in three have a picture (made-up gradients in scripts/preview/), so every look shows up.
+  return { id: `s${topic.slice(0, 3)}${n.toString(36)}`, src, name, topic, title, summary: n % 5 === 3 ? '' : `A made-up summary for "${title}", for trying the page.`, url: `https://example.com/${topic}/${n}`, time: Date.now() - ageMin * 60e3, ...(n % 3 !== 2 ? { image: `sample-story-${(n % 6) + 1}.jpg` } : {}) };
 };
 const stories = Object.fromEntries(Object.keys(TOPICS).map((t, ti) => [t, HEADLINES[t].map((_, i) => story(t, i, 20 + i * 47 + ti * 13))]));
 // A new story every 15 seconds, round the topics, so the Stream visibly flows.
@@ -142,6 +143,17 @@ async function api(req, res, path, url) {
     if (i < 0) return json(res, 409, { error: 'not_open' });
     if (path === 'pr/ready') prs[i] = { ...prs[i], draft: false }; else prs.splice(i, 1);
     return json(res, 200, { ok: true, method: 'squash', logged: true });
+  }
+  // Sample pictures stand in for a story's picture and a PR's pictures; a tiny sample video for a PR's video.
+  if (req.method === 'GET' && (path === 'thumb' || path === 'pr-media')) {
+    let file = null;
+    if (path === 'thumb') { const st = Object.values(stories).flat().find((x) => x.id === url.searchParams.get('id')); file = st && st.image; }
+    else { const pr = prs.find((x) => x.repo === url.searchParams.get('repo') && x.number === Number(url.searchParams.get('n'))); const i = Number(url.searchParams.get('i')); const k = pr && pr.media && pr.media[i]; file = k === 'video' ? 'sample-pr.mp4' : k ? `sample-story-${(i % 6) + 1}.jpg` : null; }
+    if (!file) return json(res, 404, { error: 'not_found' });
+    await new Promise((done) => { setTimeout(done, 200 + Math.random() * 600); }); // pictures arrive at their own pace
+    const data = await readFile(fileURLToPath(new URL(`./preview/${file}`, import.meta.url)));
+    res.writeHead(200, { 'content-type': file.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg', 'cache-control': 'no-cache', 'accept-ranges': 'none' });
+    return res.end(data);
   }
   if (req.method === 'GET' && path === 'picture') {
     // Sample pictures only (scripts/preview/), never the vault's.

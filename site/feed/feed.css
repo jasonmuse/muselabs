@@ -587,6 +587,18 @@ html { overscroll-behavior-y: none; }
 .s-you { font-size: 11px; font-weight: 700; color: var(--amber); }
 .s-title { font-weight: 650; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; color: var(--fg); }
 .s-sum { font-size: 13.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Pictures and looks: a big picture across the top, a square beside the words, or a bigger headline. */
+.s-text { display: grid; gap: 2px; min-width: 0; }
+.s-pic { position: relative; display: block; overflow: hidden; background: color-mix(in srgb, var(--tc, var(--violet)) 18%, var(--soft)); }
+.s-pic img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.04); transition: opacity .45s var(--ease), transform .7s var(--ease); }
+.s-pic img.in { opacity: 1; transform: none; }
+.s-pic.wait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, #fff 10%, transparent) 50%, transparent 70%) 0 0 / 250% 100%; }
+.s-item.hero .s-pic { margin: -9px -44px 9px -13px; aspect-ratio: 16 / 9; border-radius: 17px 17px 0 0; }
+.s-item.hero .s-save { background: color-mix(in srgb, #0a0913 45%, transparent); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.s-item.hero .s-save[aria-pressed="true"] { color: var(--amber); }
+.s-item.side .s-link { grid-template-columns: 78px minmax(0, 1fr); column-gap: 12px; align-items: start; }
+.s-item.side .s-pic { width: 78px; height: 78px; border-radius: 13px; margin-top: 3px; }
+.s-item.big .s-title { font-family: var(--font-display); font-size: 19px; line-height: 1.22; letter-spacing: -.01em; }
 .s-item.open .s-sum { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .s-item.open .s-bub { border-color: color-mix(in srgb, var(--tc, var(--violet)) 50%, transparent); background: var(--card-hi); }
 .s-acts { display: none; flex-wrap: wrap; gap: 8px; padding: 0 13px 11px; }
@@ -682,6 +694,7 @@ html.pulling .wrap { transition: none; }
   @keyframes pillOut { to { opacity: 0; transform: translate(-50%, -10px); } }
   .s-item.open .s-acts { animation: land .3s var(--ease) backwards; animation-delay: 60ms; }
   .pr.land { animation: land .34s var(--ease) backwards; }
+  .s-pic.wait::after, .pr-m.wait::after { animation: sheenBig 1.4s var(--ease) infinite; }
   .tick-ch.roll { animation: rollIn .32s var(--ease) backwards; } /* a time's digits roll up as they change */
   .pr.leaving { animation: prOut .25s ease-in both; }
   .chip { transition: background-color .3s var(--ease), color .3s var(--ease); }
@@ -735,3 +748,12 @@ html.vt-tab .gist, html.vt-tab .say-box, html.vt-tab .filters, html.vt-tab .rive
 .pr-acts .chipbtn { padding: 7px 14px; font-size: 13.5px; }
 .confirm-lines { margin: 0; padding: 0 0 0 18px; display: grid; gap: 6px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .confirm-lines li:first-child { list-style: none; margin-left: -18px; color: var(--fg); font-weight: 650; }
+.pr-media { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 2px -13px; padding: 2px 13px; scroll-snap-type: x proximity; }
+.pr-media::-webkit-scrollbar { display: none; }
+.pr-m { all: unset; box-sizing: border-box; position: relative; flex: none; height: 150px; min-width: 84px; max-width: 78%; border-radius: 12px; overflow: hidden; cursor: pointer; scroll-snap-align: start;
+  background: var(--soft); border: 1px solid var(--soft-line); display: block; object-fit: cover; -webkit-tap-highlight-color: transparent; }
+video.pr-m { width: auto; aspect-ratio: 16 / 9; }
+.pr-m img { display: block; height: 100%; width: auto; opacity: 0; transition: opacity .45s var(--ease); }
+.pr-m img.in { opacity: 1; }
+.pr-m.wait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, #fff 10%, transparent) 50%, transparent 70%) 0 0 / 250% 100%; }
+.pr-m:active { transform: scale(.97); }
