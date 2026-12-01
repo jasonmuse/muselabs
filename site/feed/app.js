@@ -110,6 +110,12 @@
     if (s < 60) return 'just now'; const m = Math.round(s / 60); if (m < 60) return `${m} min ago`;
     const hh = Math.floor(m / 60); if (hh < 24) return `${hh}h ago`; const d = Math.round(hh / 24); return d === 1 ? 'yesterday' : `${d} days ago`;
   };
+  const agoLive = (t) => {
+    const s = Math.max(0, Math.floor((now() - t) / 1000));
+    if (s < 60) return `${s}s ago`;
+    if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s ago`;
+    return ago(t);
+  };
   // One formatter each, made at its first use and kept. (toLocaleTimeString with options builds a new one at
   // every call, and one draw of the page asks for dozens of times of day: on a phone that was a third of a
   // draw's script time.)
@@ -1004,6 +1010,28 @@
     $('#read').hidden = !(synth && (items.size || matters));
     setStatus();
   }
+  // The Stream's times count by the second (Moo, Dec 1: "can I not get things like by the second … the times could
+  // be code so they're legit rolling up"): "42s ago", "4m 12s ago", then "2h ago". Only the digits that change roll
+  // up, and only for what's on screen; nothing ticks while the page is hidden.
+  function rollTo(node, text) {
+    const old = node.textContent;
+    if (old === text) return;
+    if (reduced || document.hidden || !node.isConnected) { node.textContent = text; return; }
+    const pad = text.length - old.length; // right-aligned: "9s" → "10s" rolls the digits that moved
+    node.replaceChildren(...[...text].map((ch, i) => {
+      const was = old[i - pad];
+      return ch === was ? ch : el('span', { class: 'tick-ch roll', text: ch });
+    }));
+  }
+  const onScreen = new IntersectionObserver((list) => { for (const e of list) e.target.classList.toggle('onscreen', e.isIntersecting); });
+  setInterval(() => {
+    if (document.hidden) return;
+    for (const s of document.querySelectorAll('[data-live]')) {
+      if (!s.dataset.watched) { s.dataset.watched = '1'; onScreen.observe(s); }
+      const text = agoLive(+s.dataset.live);
+      if (s.classList.contains('onscreen')) rollTo(s, text); else if (s.textContent !== text) s.textContent = text;
+    }
+  }, 1000);
   setInterval(() => {
     for (const s of document.querySelectorAll('[data-t]')) s.textContent = ago(+s.dataset.t);
     if (signedIn) { setStatus(); paintPeek(); }
@@ -1826,7 +1854,7 @@
       el('span', { class: 's-ava', 'aria-hidden': 'true', text: t.emoji }),
       el('div', { class: 's-bub' },
         el('button', { type: 'button', class: 's-link', 'aria-expanded': String(open), onclick: () => toggleStory(s, node) },
-          el('span', { class: 's-meta' }, el('b', { text: s.name }), el('span', { class: 's-when', 'data-t': String(s.time), text: ago(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
+          el('span', { class: 's-meta' }, el('b', { text: s.name }), el('span', { class: 's-when', 'data-live': String(s.time), text: agoLive(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
           el('span', { class: 's-title', text: s.title }),
           s.summary ? el('span', { class: 's-sum', text: s.summary }) : null),
         el('div', { class: 's-acts' },
@@ -1845,7 +1873,7 @@
     btn.title = on ? 'Saved: tap to unsave' : 'Save it for later';
     btn.querySelector('.star').textContent = on ? '★' : '☆';
   }
-  const dayNode = (t) => el('li', { class: 's-day', 'data-day': dayOf(t) }, el('span', { text: dayWord(t) }));
+  const dayNode = (t) => el('li', { class: `s-day${sameDay(t, now()) ? ' today' : ''}`, 'data-day': dayOf(t) }, el('span', { text: dayWord(t) }));
   // The whole list, in order (with a line for each day), reusing every node it can.
   function renderStream(list) {
     const out = []; let day = '';
@@ -1976,9 +2004,9 @@
     }, 700 + Math.round(Math.random() * 700));
   }
   function stopDrip() { clearTimeout(dripTimer); if (streamQueue.length) prependStories(streamQueue.splice(0)); }
-  // Always fresh while he's looking at it: every 30 seconds or so the Stream asks again (the API keeps each topic a
-  // few minutes, so this costs the sites nothing), and new stories glide in by themselves. Never while hidden.
-  setInterval(() => { if (signedIn && tab === 'stream' && !document.hidden && now() - streamAt > 28e3) loadStream(); }, 10e3);
+  // Always fresh while he's looking at it: every 15 seconds the Stream asks again (the API reads each site at most
+  // once a minute, so this costs the sites nothing), and new stories glide in by themselves. Never while hidden.
+  setInterval(() => { if (signedIn && tab === 'stream' && !document.hidden && now() - streamAt > 14e3) loadStream(); }, 5e3);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(dripTimer); else if (tab === 'stream') drip(); });
   function paintNewPill() {
     const p = $('#newpill');

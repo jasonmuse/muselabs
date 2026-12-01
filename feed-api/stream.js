@@ -9,7 +9,7 @@
 //
 // It's asked for one topic at a time (GET /feed/api/stream?t=games), so one call reads only a handful of feeds:
 // well inside Cloudflare's limits for a single request, and a slow site only holds up its own topic. Each topic is
-// kept for a few minutes (Cloudflare's own cache, where there is one), so opening the feed often costs the sites
+// kept for about a minute (Cloudflare's own cache, where there is one), so opening the feed often costs the sites
 // nothing, and Muse OS (Claude) is never involved: no usage at all.
 
 // The topics, named like the World tags Muse OS already uses (a 👍 on "world-games" means more games here too).
@@ -75,8 +75,8 @@ export const LIMITS = {
   maxAgeDays: 4, // older than this isn't news any more (unless the feed has its own `days`)
   bytes: 900_000, // read at most this much of a feed (they put the newest first)
   seconds: 6, // a feed gets this long to answer; then its topic goes on without it
-  keepSeconds: 180, // a topic is read again at most this often (per Cloudflare location)
-  edgeSeconds: 300, // and Cloudflare keeps each feed itself this long
+  keepSeconds: 60, // a topic is read again at most this often (per Cloudflare location): news within about a minute (Nov 30)
+  edgeSeconds: 90, // and Cloudflare keeps each feed itself this long
 };
 
 const UA = 'Mozilla/5.0 (compatible; MuseFeed/1.0; +https://muselabs.app/feed)';
