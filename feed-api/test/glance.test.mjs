@@ -260,14 +260,49 @@ test('nothing waiting and nobody working ends the Live Activity, and its spent t
   assert.equal(world.apple.sent[0].payload.aps.event, 'start', 'the next time something waits, a new one starts');
 });
 
-test('a token Apple says is gone is forgotten', async () => {
+test('a token Apple says is gone is forgotten, and the change still reaches the phone', async () => {
   const a = await addPhone();
   await call('POST', 'glance/token', { key: a.key, origin: null, body: { start: '11'.repeat(32), live: '22'.repeat(32) } });
   world.apple.status['22'.repeat(32)] = 410;
   setJSON('glance.json', GLANCE);
   const r = await pushNow();
-  assert.deepEqual(r.json, { ok: true, same: false, sent: 0, dropped: 1 });
+  assert.deepEqual(r.json, { ok: true, same: false, sent: 1, dropped: 1 });
+  assert.deepEqual(world.apple.sent.map((x) => [x.token, x.payload.aps.event]), [['22'.repeat(32), 'update'], ['11'.repeat(32), 'start']], 'the Live Activity was gone: a fresh one starts in the same run');
   const note = fileJSON(`glance/devices/${a.did}.json`);
   assert.equal(note.live, null);
   assert.equal(note.start, '11'.repeat(32), 'the start token stays');
+  // both gone: both let go, nothing sent
+  world.apple.sent.length = 0;
+  await call('POST', 'glance/token', { key: a.key, origin: null, body: { live: '44'.repeat(32) } });
+  world.apple.status['44'.repeat(32)] = 410;
+  world.apple.status['11'.repeat(32)] = 400;
+  setJSON('glance.json', { ...GLANCE, waiting: 5 });
+  assert.deepEqual((await pushNow(NOW + 60e3)).json, { ok: true, same: false, sent: 0, dropped: 2 });
+  const after = fileJSON(`glance/devices/${a.did}.json`);
+  assert.equal(after.live, null);
+  assert.equal(after.start, null);
+});
+
+test('a push GitHub cut short still counts when its head commit touched glance.json', async () => {
+  const a = await addPhone();
+  await call('POST', 'glance/token', { key: a.key, origin: null, body: { start: '11'.repeat(32) } });
+  setJSON('glance.json', GLANCE);
+  const r = await hook({ ...PUSHED, commits: [], head_commit: { id: 'h', added: [], removed: [], modified: ['Notes/Muse Feed/glance.json'] } });
+  assert.equal(r.json.sent, 1);
+});
+
+test('a new Apple key, even one just as long, signs with the new key at once', async () => {
+  const a = await addPhone();
+  await call('POST', 'glance/token', { key: a.key, origin: null, body: { start: '11'.repeat(32) } });
+  setJSON('glance.json', GLANCE);
+  await pushNow();
+  const pair2 = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const p8b = `-----BEGIN PRIVATE KEY-----\n${toB64(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair2.privateKey))).replace(/(.{64})/g, '$1\n')}\n-----END PRIVATE KEY-----\n`;
+  assert.equal(p8b.length, p8.length, 'the same length as the old one');
+  setJSON('glance.json', { ...GLANCE, waiting: 9 });
+  world.apple.sent.length = 0;
+  await hook(PUSHED, { now: NOW + 60e3, env: { ...ENV, FEED_APNS_KEY: p8b } });
+  const [h, c, sig] = world.apple.sent[0].headers.get('authorization').replace(/^bearer /, '').split('.');
+  const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pair2.publicKey, fromB64url(sig), new TextEncoder().encode(`${h}.${c}`));
+  assert.ok(ok, 'signed with the new key, not the old one\'s cached token');
 });

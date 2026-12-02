@@ -21,7 +21,7 @@
 //   Apple's key is FEED_APNS_KEY (the .p8 file's text) with FEED_APNS_KEY_ID and FEED_APNS_TEAM_ID; it signs a short
 //   token (ES256) right here, with WebCrypto, and never goes anywhere else.
 
-import { clean, fromB64, json, parseJSON, seal, toB64url, unseal, utf8 } from './lib.js';
+import { clean, digest, fromB64, json, parseJSON, seal, toB64url, unseal, utf8 } from './lib.js';
 
 export const GLANCE_CONFIG = {
   keyDays: 365, // a phone's key lasts this long (and a new FEED_SESSION_EPOCH ends them all)
@@ -88,7 +88,8 @@ const sameSign = (a, b) => !!a && !!b && a.waiting === b.waiting && a.working ==
 // (Apple turns away one older than that, and one made more often than every 20 minutes), so it's kept for 50.
 let apnsCache = { from: null, at: 0, jwt: null };
 async function apnsJwt(env, now) {
-  const from = `${env.FEED_APNS_KEY_ID}|${env.FEED_APNS_TEAM_ID}|${env.FEED_APNS_KEY.length}`;
+  // (kept for the very key it was made with: a new FEED_APNS_KEY, even one just as long, makes a new one)
+  const from = `${env.FEED_APNS_KEY_ID}|${env.FEED_APNS_TEAM_ID}|${await digest(String(env.FEED_APNS_KEY))}`;
   if (apnsCache.jwt && apnsCache.from === from && now - apnsCache.at < 50 * 60e3) return apnsCache.jwt;
   const der = fromB64(String(env.FEED_APNS_KEY).replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, ''));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
@@ -220,8 +221,10 @@ export function makeGlanceRoutes(h) {
     const where = place(ctx.env);
     const file = [...where.dir, 'glance.json'].join('/');
     const fromVault = p.repository && String(p.repository.full_name || '').toLowerCase() === `${where.owner}/${where.repo}`.toLowerCase();
+    // (the push's commits, and its head commit too: GitHub can cut the list short on a big push)
+    const commits = [...(Array.isArray(p.commits) ? p.commits : []), p.head_commit];
     const touched = fromVault && p.ref === `refs/heads/${branch}`
-      && (Array.isArray(p.commits) ? p.commits : []).some((c) => c && ['added', 'modified', 'removed'].some((k) => Array.isArray(c[k]) && c[k].includes(file)));
+      && commits.some((c) => c && ['added', 'modified', 'removed'].some((k) => Array.isArray(c[k]) && c[k].includes(file)));
     if (!touched) return json({ ok: true, ignored: 'not the glance' });
     const lack = ['FEED_APNS_KEY', 'FEED_APNS_KEY_ID', 'FEED_APNS_TEAM_ID'].filter((k) => !ctx.env[k]);
     if (lack.length) return json({ error: 'setup', missing: lack }, 503);
@@ -239,33 +242,37 @@ export function makeGlanceRoutes(h) {
     const signal = giveUpAfter(20);
     let sent = 0;
     let dropped = 0;
+    const startIt = (token) => apnsSend(ctx.env, ctx.now, token, {
+      aps: {
+        timestamp: t, event: 'start', 'content-state': state, 'stale-date': t + GLANCE_CONFIG.staleMinutes * 60,
+        'attributes-type': GLANCE_CONFIG.attributes, attributes: { name: 'Muse Hub' }, alert,
+      },
+    }, 10, signal);
     for (const d of await listDevices(ctx.env)) {
+      const forget = {}; // the tokens of this phone that are spent or gone, written back once
       let res = null;
-      let used = null;
       if (d.live) {
-        used = 'live';
         res = await apnsSend(ctx.env, ctx.now, d.live, {
           aps: quiet
             ? { timestamp: t, event: 'end', 'content-state': state, 'dismissal-date': t + GLANCE_CONFIG.endAfterMinutes * 60 }
             : { timestamp: t, event: 'update', 'content-state': state, 'stale-date': t + GLANCE_CONFIG.staleMinutes * 60, ...(more ? { alert } : {}) },
         }, more || quiet ? 10 : 5, signal);
-      } else if (d.start && !quiet) {
-        used = 'start';
-        res = await apnsSend(ctx.env, ctx.now, d.start, {
-          aps: {
-            timestamp: t, event: 'start', 'content-state': state, 'stale-date': t + GLANCE_CONFIG.staleMinutes * 60,
-            'attributes-type': GLANCE_CONFIG.attributes, attributes: { name: 'Muse Hub' }, alert,
-          },
-        }, 10, signal);
-      }
-      if (!res) continue;
-      if (res.ok) {
-        sent++;
         // (an ended Live Activity's token is spent: the next time something waits, one is started afresh)
-        if (used === 'live' && quiet) await behindTheAnswer(ctx, putFile(ctx.env, devicePath(d.did), JSON.stringify({ ...withoutSha(d), live: null }, null, 2) + '\n', `Muse Feed: Muse Penguin's Live Activity ended (${d.did})`, d.sha));
-      } else if (goneToken(res)) {
-        dropped++;
-        await behindTheAnswer(ctx, putFile(ctx.env, devicePath(d.did), JSON.stringify({ ...withoutSha(d), [used]: null }, null, 2) + '\n', `Muse Feed: Apple's done with a Muse Penguin token (${d.did})`, d.sha));
+        if (res.ok && quiet) forget.live = null;
+        if (!res.ok && goneToken(res)) {
+          dropped++;
+          forget.live = null;
+          // (and this change still reaches the phone: a fresh one is started now, if there's something to show)
+          res = d.start && !quiet ? await startIt(d.start) : null;
+          if (res && !res.ok && goneToken(res)) { dropped++; forget.start = null; }
+        }
+      } else if (d.start && !quiet) {
+        res = await startIt(d.start);
+        if (!res.ok && goneToken(res)) { dropped++; forget.start = null; }
+      }
+      if (res && res.ok) sent++;
+      if (Object.keys(forget).length) {
+        await behindTheAnswer(ctx, putFile(ctx.env, devicePath(d.did), JSON.stringify({ ...withoutSha(d), ...forget }, null, 2) + '\n', `Muse Feed: Muse Penguin's spent push tokens let go (${d.did})`, d.sha));
       }
     }
     await putFile(ctx.env, 'glance/sent.json', JSON.stringify({ at: new Date(ctx.now).toISOString(), sign: { waiting: s.waiting, working: s.working, top: s.top } }, null, 2) + '\n', 'Muse Feed: glance pushed', sentFile && sentFile.sha)
