@@ -2111,9 +2111,10 @@
       if (pic && pic.isConnected && pic.contains(e.target) && (node.classList.contains('pic-open') || getComputedStyle(pic).float !== 'none')) togglePic(s, node);
       else toggleStory(s, node);
     };
-    const node = el('li', { class: `s-item ${look}${open ? ' open' : ''}${pic && picOpen.has(s.id) ? ' pic-open' : ''}`, 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
+    const node = el('li', { class: `s-item ${look}${open ? ' open' : ''}${pic && (picOpen.has(s.id) || open) ? ' pic-open' : ''}`, 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
       el('span', { class: 's-ava', 'aria-hidden': 'true', text: t.emoji }),
       el('div', { class: 's-bub' },
+        gripNode(s, () => node),
         el('button', { type: 'button', class: 's-link', 'aria-expanded': String(open), onclick: tap },
           el('span', { class: 's-meta' }, el('span', { class: 's-emo', 'aria-hidden': 'true', text: t.emoji }), el('b', { text: s.name }), el('span', { class: 's-when', 'data-live': String(s.time), text: agoLive(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
           pic,
@@ -2384,22 +2385,41 @@
   }
   // Opening a story counts as seeing it; Muse OS learns from what he saves.
   function tapped(s) { streamSeen.add(s.id); keepStream(); }
-  // A tap opens a story in place (the whole summary, Read and Ask) and a second tap folds it; the bubble eases
-  // between its two heights.
+  // A tap opens a story in place: the whole summary, its picture grown to the card's width (the game itself, not a
+  // thumbnail: Moo, Dec 3: "i should be able to click to expand it and see the game"), and Read and Ask. A second
+  // tap, or a swipe down on the grip at the top of the open card, folds it. Everything moves together in one morph
+  // (View Transitions where the browser has them, else the bubble eases between its heights).
   function toggleStory(s, node) {
-    const bub = node.querySelector('.s-bub');
     const open = !node.classList.contains('open');
-    const h0 = bub.offsetHeight;
-    node.classList.toggle('open', open);
-    node.querySelector('.s-link').setAttribute('aria-expanded', String(open));
     if (open) openStories.add(s.id); else openStories.delete(s.id);
+    const pic = node.querySelector('.s-pic');
+    const big = !!pic && pic.isConnected && !node.classList.contains('broken');
+    if (big) { if (open) picOpen.add(s.id); else picOpen.delete(s.id); }
     tapped(s);
-    if (reduced || !bub.animate) return;
-    const h1 = bub.offsetHeight;
-    bub.classList.add('sizing');
-    const a = bub.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    const done = () => bub.classList.remove('sizing');
-    a.finished.then(done, done);
+    streamMorph(() => {
+      node.classList.toggle('open', open);
+      if (big) node.classList.toggle('pic-open', open);
+      node.querySelector('.s-link').setAttribute('aria-expanded', String(open));
+    }, { pic: big ? pic : null, bub: node.querySelector('.s-bub') });
+  }
+  // The grip on an open card: a swipe down on it (or a tap, or Enter) folds the story, the card following the finger.
+  function gripNode(s, nodeOf) {
+    const grip = el('button', { type: 'button', class: 's-grip', 'aria-label': 'Close the story', onclick: () => toggleStory(s, nodeOf()) }, el('span', { 'aria-hidden': 'true' }));
+    let y0 = null; let dy = 0;
+    const bub = () => nodeOf().querySelector('.s-bub');
+    grip.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; dy = 0; bub().style.transition = 'none'; }, { passive: true });
+    grip.addEventListener('touchmove', (e) => {
+      if (y0 === null) return;
+      dy = Math.max(0, e.touches[0].clientY - y0);
+      bub().style.transform = `translateY(${Math.min(dy, 120) * 0.5}px)`; bub().style.opacity = String(1 - Math.min(dy, 160) / 400);
+    }, { passive: true });
+    const end = () => {
+      if (y0 === null) return; const go = dy > 48; y0 = null;
+      const b = bub(); b.style.transition = ''; b.style.transform = ''; b.style.opacity = '';
+      if (go) { toggleStory(s, nodeOf()); }
+    };
+    grip.addEventListener('touchend', end); grip.addEventListener('touchcancel', end);
+    return grip;
   }
   // Ask is real work for Muse OS, so it goes the usual way: the reply sheet, with the story as what it's about.
   function askStory(s) {

@@ -663,6 +663,11 @@ html { overscroll-behavior-y: none; }
   .s-item.big .s-title { font-size: 17.5px; }
 }
 .s-item.pic-open .s-pic { float: none; width: auto; height: auto; aspect-ratio: var(--ar, 16 / 9); margin: 6px 0 8px; border-radius: 12px; }
+.s-grip { all: unset; box-sizing: border-box; display: none; width: 100%; height: 20px; cursor: pointer; place-items: center; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.s-grip span { width: 34px; height: 4px; border-radius: 4px; background: var(--soft-line); transition: background-color .2s var(--ease), width .25s var(--ease); }
+.s-grip:active span, .s-grip:focus-visible span { background: var(--tc, var(--violet)); width: 46px; }
+.s-item.open .s-grip { display: grid; }
+.s-bub.dragging { transition: none; }
 .s-acts { display: none; flex-wrap: wrap; gap: 8px; padding: 0 13px 11px; }
 .s-item.open .s-acts { display: flex; }
 .s-read, .s-ask { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 7px 13px; border-radius: 999px; font-size: 13.5px; font-weight: 700; -webkit-tap-highlight-color: transparent; transition: transform .18s var(--ease), filter .2s var(--ease); }
