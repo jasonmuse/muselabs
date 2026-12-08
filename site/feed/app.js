@@ -30,6 +30,14 @@
   const arr = (v) => (Array.isArray(v) ? v : []);
   const safeUrl = (u) => (/^https:\/\/[^\s]+$/i.test(str(u)) ? str(u) : null);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Work mode: the same feed with a calmer, news-desk look (Moo, Dec 8: "a work mode that still looks cool just
+  // more professional as a news feed or something like cut the penguin from the top"). No penguin, the aurora
+  // stands still and fades back, plain type instead of the pixel font. Set here, before the page is first drawn,
+  // so it never flashes the other look; the choice stays on this device.
+  let work = false;
+  try { work = localStorage.getItem('musefeed.mode') === 'work'; } catch { /* fine */ }
+  document.documentElement.classList.toggle('work', work);
+  let auroraWake = () => {};
   const toast = (t) => {
     if (morphing) { morphing.finished.then(() => toast(t), () => toast(t)); return; } // after the cards land, on top of them
     const b = $('#toast');
@@ -97,7 +105,14 @@
     // It drifts in ten small steps a second (about a pixel and a half each, on shapes hundreds of pixels wide),
     // and between steps the page is left alone. It used to ask for every single frame and skip most of them,
     // which kept the whole page drawing 60 times a second with nothing to show for it.
-    const step = () => setTimeout(() => requestAnimationFrame((t) => { stamp = t + 4000; draw(stamp); step(); }), 100);
+    // In Work mode it doesn't drift at all (it sits faded out behind a plain background), so it asks for nothing.
+    let drifting = false;
+    const step = () => {
+      if (work) { drifting = false; return; }
+      drifting = true;
+      setTimeout(() => requestAnimationFrame((t) => { stamp = t + 4000; if (!work) draw(stamp); step(); }), 100);
+    };
+    auroraWake = () => { if (!drifting) step(); };
     step(); // (a hidden page gets no frames, so the drift waits there until it's back)
   })();
 
@@ -565,14 +580,16 @@
   });
 
   // ---------- loading ----------
-  // Every minute while it's open (every 10 seconds while Muse OS owes an answer), every time he comes back to it,
-  // when he pulls down, and when he taps the live line: the saved feed is read again, and the Stream every couple of
-  // minutes. None of it wakes Muse OS, so none of it costs any usage; only Fresh feed does.
+  // Every 20 seconds while it's open (every 8 while Muse OS owes an answer), every time he comes back to it, when he
+  // pulls down, and when he taps the live line: the saved feed is read again (a 304 when nothing changed, so it's
+  // nearly free), and the Stream every half minute, so Live now keeps moving too (Moo, Dec 8: "make sure muse feed
+  // actually updates automatically and swiftly … like a living rss feed"). None of it wakes Muse OS, so none of it
+  // costs any usage; only Fresh feed does.
   function schedule() {
     clearTimeout(timer);
     if (!signedIn || document.hidden) return;
     const waiting = replies.some((r) => r.state !== 'done' && r.atMs > now() - 45 * 60e3);
-    timer = setTimeout(() => { load(); if (now() - streamAt > 110e3) loadStream(); }, waiting ? 10000 : 60000);
+    timer = setTimeout(() => { load(); if (now() - streamAt > 28e3) loadStream(); }, waiting ? 8000 : 20000);
   }
   // Coming back: at once, every time (and from the browser's back-forward memory, and to a window that's in front again).
   let backAt = 0;
@@ -663,8 +680,12 @@
     // What he saved from the Stream (on any device), and the words Muse OS marks as his there.
     if (Array.isArray(data.saved)) savedList = data.saved.map(storyOf).filter(Boolean);
     setInterests(data.stream && Array.isArray(data.stream.interests) ? data.stream.interests : interests);
-    lastNew = first ? 0 : [...items.keys()].filter((id) => !had.has(id)).length;
+    const arrived = first ? [] : [...items.keys()].filter((id) => !had.has(id));
+    lastNew = arrived.length;
     if (lastNew) newSince = { n: lastNew, at: now() };
+    for (const id of arrived) justIn.set(id, now());
+    for (const [id, at] of justIn) if (!items.has(id) || now() - at > JUST_IN) justIn.delete(id);
+    if (lastNew && tab === 'feed' && !riverNearTop()) feedAbove += lastNew;
     if (seenBefore === null) seenBefore = new Set(items.keys()); // the very first visit: nothing is "new" yet
     for (const id of items.keys()) if (!seenBefore.has(id)) newIds.add(id);
     try { localStorage.setItem('musefeed.seen', JSON.stringify([...new Set([...seenBefore, ...items.keys()])].slice(-800))); } catch { /* fine */ }
@@ -675,7 +696,24 @@
     if (instant) paint();
     else if (signature() === painted) setStatus(); // the same page: only the status line may have changed
     else if (tab === 'stream') paint(); // the Feed is out of sight: drawn without a morph, so no tap waits on one
-    else smoothPaint();
+    else smooth(holdRiver(paint));
+    paintNewPill();
+  }
+  // What just came in sits on top of the Feed for a while (ten minutes), however the taste order would rank it, so a
+  // new card glides in at the top instead of landing somewhere in the middle where nobody sees it arrive.
+  const justIn = new Map(); const JUST_IN = 10 * 60e3;
+  let feedAbove = 0; // new cards that came in above him while he was scrolled down: "↑ N new"
+  const riverNearTop = () => $('#river').getBoundingClientRect().top > -60;
+  // A redraw while he's reading further down never moves what he's reading: the card at the top of the screen stays
+  // exactly where it was, and whatever came in above it waits there for him.
+  function holdRiver(fn) {
+    return () => {
+      if (tab !== 'feed' || riverNearTop()) { fn(); return; }
+      const anchor = [...$('#river').children].find((n) => n.getBoundingClientRect().bottom > 0); // (cards are kept across redraws, so it's still there after)
+      const y0 = anchor ? anchor.getBoundingClientRect().top : 0;
+      fn();
+      if (anchor && anchor.isConnected) scrollBy({ top: anchor.getBoundingClientRect().top - y0, behavior: 'instant' });
+    };
   }
 
   // ---------- the live label ----------
@@ -727,7 +765,8 @@
   }
   function score(it) {
     const hours = Math.max(0, (now() - it.time) / 36e5);
-    return kindInfo(it.kind).base + Number(orderBy[it.kind] || 0) * 1.5 + (it.hot ? 3 : 0) + (newIds.has(it.id) ? 1 : 0) - hours / 10;
+    const fresh = justIn.has(it.id) ? 6 * (1 - (now() - justIn.get(it.id)) / JUST_IN) : 0; // (fades out over the ten minutes)
+    return kindInfo(it.kind).base + Number(orderBy[it.kind] || 0) * 1.5 + (it.hot ? 3 : 0) + (newIds.has(it.id) ? 1 : 0) - hours / 10 + Math.max(0, fresh);
   }
   // A skinny window shows whole words up top instead of cut ones (Moo, Dec 1: "all i even see is M... and LI..."):
   // the longest form that fits, so "Morning, Moo" becomes "Morning" and "Live · just now" becomes "Live" only
@@ -1949,6 +1988,23 @@
     const done = () => { delete root.dataset.vt; root.classList.remove('vt-tab'); };
     if (morphing) morphing.finished.then(done, done); else done();
   }
+  // The Work mode button: the whole page crossfades into the other look (one morph, about 300ms).
+  function setWork(on) {
+    work = on;
+    try { localStorage.setItem('musefeed.mode', on ? 'work' : 'play'); } catch { /* fine */ }
+    const b = $('#mode-btn');
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? 'Work mode is on: back to the usual look' : 'Work mode');
+    b.title = on ? 'Work mode is on. Tap for the usual look' : 'Work mode: a calmer, news-desk look (stays on this device)';
+  }
+  setWork(work);
+  $('#mode-btn').addEventListener('click', () => {
+    const on = !work;
+    setWork(on);
+    smooth(() => document.documentElement.classList.toggle('work', on), false, true);
+    if (!on) auroraWake();
+    toast(on ? 'Work mode: calmer, same feed' : 'Back to the usual look');
+  });
   $('#tab-feed').addEventListener('click', () => setTab('feed'));
   $('#tab-stream').addEventListener('click', () => setTab('stream'));
   $('#tabs').addEventListener('keydown', (e) => { // arrow keys move between the two tabs
@@ -2042,7 +2098,7 @@
   function streamChanged() {
     clearTimeout(changedTimer);
     changedTimer = setTimeout(() => {
-      if (signedIn && !$('#app').hidden && signature() !== painted) { if (tab === 'stream') paint(); else smoothPaint(); }
+      if (signedIn && !$('#app').hidden && signature() !== painted) { if (tab === 'stream') paint(); else smooth(holdRiver(paint)); }
       else if (tab === 'stream') streamSync();
       paintStreamDot();
     }, 120);
@@ -2200,7 +2256,7 @@
       if (!$('#stream').children.length) $('#stream').append(streamEmpty());
     });
     streamQueue.sort((a, b) => a.time - b.time);
-    if (streamQueue.length > 6) prependStories(streamQueue.splice(0, streamQueue.length - 4)); // a big batch: the older ones at once
+    if (streamQueue.length > 30) prependStories(streamQueue.splice(0, streamQueue.length - 24)); // only a huge pile (a long time away) lands partly at once
     paintStreamFoot(); drip();
   }
   function insertInPlace(s) {
@@ -2223,7 +2279,8 @@
   const nearTop = () => $('#stream').getBoundingClientRect().top > -60;
   function toTop(instant = false) {
     scrollTo({ top: 0, behavior: instant || reduced ? 'instant' : 'smooth' });
-    newAbove = 0; paintNewPill();
+    if (tab === 'stream') newAbove = 0; else feedAbove = 0;
+    paintNewPill();
   }
   // Changes above where he's reading never push what he's reading: the story at the top of the screen stays exactly
   // where it was (browsers that anchor scrolling themselves are told not to here, so it's done once, the same way).
@@ -2275,7 +2332,10 @@
     const done = () => node.classList.remove('growing');
     a.finished.then(done, done);
   }
-  // One at a time: a beat, the story, a breath, the next.
+  // One at a time: a beat, the story, a breath, the next. The more are waiting the shorter the breath (about two
+  // seconds for one or two, under half a second for a pile), so a pile flows in steadily instead of popping in at
+  // once or trickling for a minute (Moo, Dec 8: "posts pop in like they load in in batches").
+  const breath = () => Math.max(380, Math.min(1500, Math.round(9000 / (streamQueue.length + 4)))) + Math.round(Math.random() * 260);
   function drip() {
     clearTimeout(dripTimer);
     if (!streamQueue.length || tab !== 'stream' || document.hidden) return;
@@ -2284,20 +2344,23 @@
       const s = streamQueue.shift();
       if (s) prependStories([s]);
       if (streamQueue.length) drip();
-    }, 700 + Math.round(Math.random() * 700));
+    }, breath());
   }
   function stopDrip() { clearTimeout(dripTimer); if (streamQueue.length) prependStories(streamQueue.splice(0)); }
-  // Always fresh while he's looking at it: every 15 seconds the Stream asks again (the API reads each site at most
-  // once a minute, so this costs the sites nothing), and new stories glide in by themselves. Never while hidden.
-  setInterval(() => { if (signedIn && tab === 'stream' && !document.hidden && now() - streamAt > 14e3) loadStream(); }, 5e3);
+  // Always fresh while he's looking at it: every 10 seconds the Stream asks again (the API reads each site at most
+  // every half minute, so this costs the sites little), and new stories glide in by themselves. Never while hidden.
+  setInterval(() => { if (signedIn && tab === 'stream' && !document.hidden && now() - streamAt > 9e3) loadStream(); }, 3e3);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(dripTimer); else if (tab === 'stream') drip(); });
   function paintNewPill() {
     const p = $('#newpill');
-    const on = tab === 'stream' && newAbove > 0 && !nearTop();
-    if (on) { $('#newpill-t').textContent = `${newAbove} new`; showSoftly(p); } else if (!p.hidden) hideSoftly(p);
+    const n = tab === 'stream' ? (nearTop() ? 0 : newAbove) : (riverNearTop() ? 0 : feedAbove);
+    if (n && inApp()) { $('#newpill-t').textContent = `${n} new`; showSoftly(p); } else if (!p.hidden) hideSoftly(p);
   }
   $('#newpill').addEventListener('click', () => toTop());
-  addEventListener('scroll', () => { if (newAbove && nearTop()) { newAbove = 0; paintNewPill(); } }, { passive: true });
+  addEventListener('scroll', () => {
+    if (tab === 'stream' && newAbove && nearTop()) { newAbove = 0; paintNewPill(); }
+    if (tab === 'feed' && feedAbove && riverNearTop()) { feedAbove = 0; paintNewPill(); }
+  }, { passive: true });
   // While he's on the Feed, a small number on the Stream tab says how many new stories are waiting there.
   function paintStreamDot() {
     const d = $('#stream-new');

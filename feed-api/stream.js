@@ -75,8 +75,8 @@ export const LIMITS = {
   maxAgeDays: 4, // older than this isn't news any more (unless the feed has its own `days`)
   bytes: 900_000, // read at most this much of a feed (they put the newest first)
   seconds: 6, // a feed gets this long to answer; then its topic goes on without it
-  keepSeconds: 60, // a topic is read again at most this often (per Cloudflare location): news within about a minute (Nov 30)
-  edgeSeconds: 90, // and Cloudflare keeps each feed itself this long
+  keepSeconds: 30, // a topic is read again at most this often (per Cloudflare location): news within about half a minute (Dec 8; a minute since Nov 30)
+  edgeSeconds: 25, // and Cloudflare keeps each feed itself this long: under keepSeconds, so a fresh read is really fresh (at 90 a story could be 2½ minutes late and land in a batch)
 };
 
 const UA = 'Mozilla/5.0 (compatible; MuseFeed/1.0; +https://muselabs.app/feed)';

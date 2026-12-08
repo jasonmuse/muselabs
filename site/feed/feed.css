@@ -836,3 +836,47 @@ video.pr-m { width: auto; aspect-ratio: 16 / 9; }
 .pr-m img.in { opacity: 1; }
 .pr-m.wait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, #fff 10%, transparent) 50%, transparent 70%) 0 0 / 250% 100%; }
 .pr-m:active { transform: scale(.97); }
+
+/* ---------- Work mode ----------
+   The same feed with a calmer, news-desk look (Moo, Dec 8: "a work mode that still looks cool just more professional
+   as a news feed or something like cut the penguin from the top or make it rly subtle"). The penguin leaves the
+   header, the aurora fades out and stops drifting (app.js), the pixel font gives way to small caps in the body face,
+   the colourful thread becomes a hairline and the cards sit flatter. Every motion and morph stays; light and dark both work. */
+.mode-btn .i-play, html.work .mode-btn .i-work { display: none; }
+html.work .mode-btn .i-play { display: block; }
+html.work .mode-btn { color: var(--fg); }
+html.work {
+  --font-display: var(--font-body);
+  --font-pixel: var(--font-body);
+  --violet: #9aa3c7; --aqua: #5fc4b4; --pink: #d98aa9;
+  --card: rgba(22, 23, 30, .92); --card-hi: rgba(30, 31, 40, .96);
+  --line: rgba(220, 224, 240, .1); --line-hi: rgba(220, 224, 240, .2);
+  --night: #0d0e13;
+}
+@media (prefers-color-scheme: light) {
+  html.work {
+    --violet: #4a5279; --aqua: #0c6c62; --pink: #9e3a62;
+    --card: #ffffff; --card-hi: #ffffff;
+    --line: rgba(20, 24, 40, .1); --line-hi: rgba(20, 24, 40, .2);
+    --night: #f4f5f8;
+    --lift: 0 1px 2px rgba(20, 24, 40, .05);
+  }
+}
+#aurora { transition: opacity .45s var(--ease); }
+html.work #aurora { opacity: 0; }
+html.work .penguin { display: none; }
+html.work h1 { font-weight: 700; font-size: clamp(18px, 4.6vw, 21px); letter-spacing: -.012em; }
+html.work .status, html.work .tag, html.work .s-meta b, html.work .gist .k, html.work .s-day span, html.work .ev .t, html.work .new {
+  font-weight: 650; font-size: 10.5px; letter-spacing: .07em; }
+html.work .rail i { opacity: .55; background: var(--line-hi); }
+html.work .rail.glow { display: none; }
+html.work .node::before { background: var(--dot, var(--violet)); box-shadow: 0 0 0 2.5px var(--night); width: 8px; height: 8px; margin: 1px; }
+html.work .m, html.work .s-bub { border-radius: 12px; }
+html.work .m.hot { background: var(--card); border-color: var(--line-hi); }
+html.work .m-title { font-size: 15.5px; letter-spacing: -.005em; }
+html.work .s-ava { border-radius: 9px; }
+html.work .seg-thumb { box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+html.work .gist { border-radius: 14px; background: var(--card); border-color: var(--line-hi); }
+/* The Work mode switch rides on the tab bar (always one tap away, and the header stays as slim as it was). */
+.mode-btn { margin-left: auto; }
+.tabs.away .mode-btn { background: color-mix(in srgb, var(--deep) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }

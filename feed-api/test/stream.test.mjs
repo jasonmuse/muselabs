@@ -189,16 +189,17 @@ test('an unknown topic reads nothing', async () => {
   assert.equal(web.calls.length, 0);
 });
 
-test('a topic is kept a minute; after that it is read again; when every site fails the last good one stays', async () => {
+test('a topic is kept a little while; after that it is read again; when every site fails the last good one stays', async () => {
   const pages = Object.fromEntries(games.map((f) => [f.url, rss([item({ title: `${f.name} v1`, link: `https://example.com/${f.id}` })])]));
   const web = fakeWeb(pages); globalThis.fetch = web.fetch;
   const box = fakeCache(); globalThis.caches = box;
   const first = await readTopic('games', { now: NOW });
   const n = web.calls.length;
-  const again = await readTopic('games', { now: NOW + 30e3 });
+  const within = NOW + LIMITS.keepSeconds * 500; // half the keep time
+  const again = await readTopic('games', { now: within });
   assert.equal(web.calls.length, n, 'within the keep time: nothing fetched');
   assert.deepEqual(again.items, first.items);
-  const fresh = await readTopic('games', { now: NOW + 30e3, fresh: true });
+  const fresh = await readTopic('games', { now: within, fresh: true });
   assert.equal(web.calls.length, 2 * n, 'fresh: read again whatever the keep time says');
   assert.deepEqual(fresh.items.map((i) => i.id), first.items.map((i) => i.id));
   for (const f of games) pages[f.url] = 'down';
