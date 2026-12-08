@@ -2111,7 +2111,7 @@
       if (pic && pic.isConnected && pic.contains(e.target) && (node.classList.contains('pic-open') || getComputedStyle(pic).float !== 'none')) togglePic(s, node);
       else toggleStory(s, node);
     };
-    const node = el('li', { class: `s-item ${look}${open ? ' open' : ''}${pic && (picOpen.has(s.id) || open) ? ' pic-open' : ''}`, 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
+    const node = el('li', { class: `s-item ${look}${open ? ' open' : ''}${pic && picOpen.has(s.id) ? ' pic-open' : ''}`, 'data-id': s.id, 'data-day': dayOf(s.time), style: `--tc:${t.color}` },
       el('span', { class: 's-ava', 'aria-hidden': 'true', text: t.emoji }),
       el('div', { class: 's-bub' },
         gripNode(s, () => node),
