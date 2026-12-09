@@ -685,7 +685,7 @@
     // What he saved from the Stream (on any device), and the words Muse OS marks as his there.
     if (Array.isArray(data.saved)) savedList = data.saved.map(storyOf).filter(Boolean);
     setInterests(data.stream && Array.isArray(data.stream.interests) ? data.stream.interests : interests);
-    if (window.MuseHub) window.MuseHub.apply(data.hub, replies, instant);
+    if (window.MuseHub) window.MuseHub.apply(data.hub || data.working ? { ...(data.hub || {}), working: data.working || null } : null, replies, instant);
     for (const t of Object.values(window.MuseTabs || {})) if (t && t.apply) t.apply(data, replies, instant);
     const arrived = first ? [] : [...items.keys()].filter((id) => !had.has(id));
     lastNew = arrived.length;
@@ -1463,7 +1463,7 @@
   // to GitHub too, so neither costs a Muse OS turn. Each opens a confirm sheet that says exactly what happens; Merge
   // also needs his passkey (or one from the last five minutes). Every one is logged in the feed's folder in the vault.
   const PR_KEEP = 'musefeed.prs';
-  let prs = null; let prMeta = { passkeys: [], unlocked: 0, canAddPasskey: false }; let prState = ''; let prTimer = null; let prBusy = false; let prsAt = 0;
+  let builds = []; let prs = null; let prMeta = { passkeys: [], unlocked: 0, canAddPasskey: false }; let prState = ''; let prTimer = null; let prBusy = false; let prsAt = 0;
   try { const c = JSON.parse(store.get(PR_KEEP, 'null')); if (c && Array.isArray(c.prs) && now() - c.at < 864e5) { prs = c.prs; prsAt = c.at; } } catch { /* fine */ }
   const prKey = (p) => `${p.repo}#${p.number}`;
   const METHOD = { squash: 'squash and merge', merge: 'a merge commit', rebase: 'rebase and merge' };
@@ -1477,7 +1477,8 @@
     if (r.status === 200 && r.data && Array.isArray(r.data.prs)) {
       csrf = str(r.data.csrf);
       prMeta = { passkeys: arr(r.data.passkeys).map(str), unlocked: Number(r.data.unlocked) || 0, canAddPasskey: !!r.data.canAddPasskey };
-      prs = r.data.prs; prsAt = now(); prState = '';
+      prs = r.data.prs; builds = arr(r.data.builds); prsAt = now(); prState = '';
+      if (window.MuseHub && window.MuseHub.buildsChanged) window.MuseHub.buildsChanged();
       store.set(PR_KEEP, JSON.stringify({ at: prsAt, prs }));
       freshQuick();
     } else if (r.status === 401) { showGate('Your sign-in ran out. Sign in again.'); return; }
@@ -2647,7 +2648,7 @@
   }
 
   // What the Hub tab (hub.js) borrows from here: the API, the toast, the inbox and the PRs panel's passkey merge.
-  window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), check: () => load() };
+  window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), liveBuilds: () => builds, refreshPrs: () => loadPrs(), check: () => load() };
   setStatus(); boot();
   if (back) { // boot() has put the saved feed on screen by now: back to the same place, with the same words up top
     if (back.y > 0) scrollTo({ top: back.y, behavior: 'instant' });

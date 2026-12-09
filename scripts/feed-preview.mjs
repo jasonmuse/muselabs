@@ -36,6 +36,33 @@ const iso = (t) => new Date(t).toISOString();
 
 // ---------- sample data (made up: nothing here is anyone's) ----------
 
+// A made-up Hub: one thing due tonight, a pile that can wait, and things working now. A session finishes after
+// 40 seconds (so its row shows ✓ and fades out) and a new one starts at 20.
+const ahead = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const HUB = () => {
+  const t = (Date.now() - START) / 1000;
+  const sessions = [
+    { id: 'session_demo1', title: '🎨 Sample app: new icons', task: 'draw 6 icons and open a draft PR', state: 'working', started: min(26), url: 'https://claude.ai/code/session_demo1' },
+    { id: 'session_demo2', title: '🐛 Tiny game: fix the jump', task: 'the jump sticks on slopes', state: t > 40 ? 'done' : 'working', started: min(9), finished: t > 40 ? iso(START + 40e3) : '', note: t > 40 ? 'merged #8' : '', url: 'https://claude.ai/code/session_demo2' },
+  ];
+  if (t > 20) sessions.push({ id: 'session_demo3', title: '📣 Posts for the week', task: 'write 5 captions', state: 'working', started: iso(START + 20e3), url: 'https://claude.ai/code/session_demo3' });
+  return {
+    hub: {
+      at: min(3), by: 'preview',
+      steps: [
+        { id: 'demo~tonight', title: 'Make the sample channel (~5 min, your login)', line: 'A made-up step that is due today.', how: ['Open the site', 'Pick a name', 'Tap ✓'], due: ahead(0), by: 'a sample chat' },
+        ...['Set up the made-up poster (15 min)', 'Look over a pretend form (10 min)', 'Try the sample installer (5 min)', 'Pick a made-up handle (2 min)', 'Sign in again on a test device (3 min)'].map((title, i) => ({ id: `demo~later${i}`, title, line: 'A made-up step that can wait.', noRush: true, by: 'a sample chat' })),
+      ],
+      questions: [{ id: 'demo-q', title: 'Which sample color?', line: 'No rush.', options: [{ key: 'A', label: 'Teal', star: true }, { key: 'B', label: 'Violet' }], noRush: true, by: 'a sample chat' }],
+      prs: [], ship: [], open: [], notes: [],
+      jobs: { running: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'laptop', started: min(4) }], waiting: [{ id: 'demo-wait', title: 'Back up sample files' }], parked: [], done: [{ id: 'demo-done', title: 'Resize sample pictures', ok: true, finished: min(50) }] },
+      sessions: null, stuck: { count: 1, items: [{ days: 4, title: 'A made-up ask from last week' }] },
+    },
+    working: { sessions, jobs: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'laptop' }] },
+  };
+};
+const BUILDS = [{ repo: 'sample-app', title: 'Deploy: new icons', what: 'Deploy', started: min(2), url: 'https://github.com/' }];
+
 // Made-up ✅ Done cards, with the sample pictures and the sample clip (scripts/preview/).
 const DONE = () => ({ at: min(5), cards: [
   { id: 'd1', project: 'sample-app', emoji: '🚀', title: 'Sample App 1.4 is live', detail: 'The new widget and a **faster search**, made up for this preview.', at: min(40), by: 'Claude (sample)', links: [{ label: 'sample #42', url: 'https://example.com/' }], media: [{ src: 'done/sample-story-1.jpg', kind: 'img', w: 1200, h: 800, caption: 'The widget' }, { src: 'done/sample-pr.mp4', kind: 'img', loop: true, w: 640, h: 360, caption: 'A loop' }] },
@@ -169,8 +196,8 @@ async function api(req, res, path, url) {
   if (req.method === 'GET' && path === 'feed') {
     await new Promise((done) => { setTimeout(done, 700); }); // about as long as the real one takes to ask GitHub
     for (const r of replies) if (r.state !== 'done' && r.dueAt && Date.now() >= r.dueAt) Object.assign(r, { state: 'done', note: r.item === 'refresh' ? 'Your fresh feed is in: 4 old cards pruned, 6 new ones. (A made-up answer.)' : 'Yes: it checks every time you come back now. (A made-up answer, so the inbox badge has something to show.)', answeredAt: iso(Date.now()) });
-    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] }, projects: empty ? null : parseBoard(BOARD()), done: empty ? null : DONE() };
-    const etag = tag([out.replies, out.saved, out.feed && out.feed.items.length]);
+    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] }, projects: empty ? null : parseBoard(BOARD()), done: empty ? null : DONE(), ...(empty ? {} : HUB()) };
+    const etag = tag([out.replies, out.saved, out.feed && out.feed.items.length, out.working]);
     if (req.headers['if-none-match'] === etag) return json(res, 304, null, { etag });
     return json(res, 200, out, { etag });
   }
@@ -203,7 +230,7 @@ async function api(req, res, path, url) {
   // The PRs panel: made-up PRs in made-up repos. Ready and Merge work until you stop it (no passkey is checked here).
   if (req.method === 'GET' && path === 'prs') {
     await new Promise((done) => { setTimeout(done, 400); });
-    return json(res, 200, { prs: empty ? [] : prs, at: Date.now(), csrf: 'preview', passkeys: ['preview-passkey'], unlocked: 0, canAddPasskey: false });
+    return json(res, 200, { prs: empty ? [] : prs, builds: empty ? [] : BUILDS, at: Date.now(), csrf: 'preview', passkeys: ['preview-passkey'], unlocked: 0, canAddPasskey: false });
   }
   if (req.method === 'POST' && path === 'passkey/challenge') return json(res, 200, { challenge: 'cHJldmlldy1jaGFsbGVuZ2U', rpId: 'localhost', user: { id: 'cHJldmlldw', name: 'you', displayName: 'You' }, allow: ['cHJldmlldy1wYXNza2V5'] });
   if (req.method === 'POST' && (path === 'pr/ready' || path === 'pr/merge')) {

@@ -24,6 +24,9 @@ export const PR_CONFIG = {
   actionLimits: [[10 * 60, 10], [24 * 3600, 40]], // [seconds, actions]
   listCacheMs: 15e3, // the list is asked of GitHub at most this often (per server)
   maxPasskeys: 10,
+  // Working now › builds (Dec 9): what's building right now in these repos (GitHub Actions runs, and Xcode Cloud's
+  // check runs on main). Read with the same key, at most every listCacheMs; a repo that refuses is just left out.
+  buildRepos: ['muselabs', 'muse-commute'],
 };
 
 const REPO = /^[A-Za-z0-9._-]{1,100}$/;
@@ -121,6 +124,30 @@ export function makePrRoutes(kit) {
     if (ctx.request.headers.get('x-feed-csrf') !== (await csrfFor(ctx, user))) throw new HttpError(403, 'csrf');
   }
 
+  // ---------- builds running now ----------
+  async function builds(env) {
+    const out = [];
+    await Promise.all(PR_CONFIG.buildRepos.map(async (repo) => {
+      try {
+        const [runs, checks] = await Promise.all([
+          gh(env, `/repos/${PR_CONFIG.owner}/${repo}/actions/runs?status=in_progress&per_page=5`),
+          gh(env, `/repos/${PR_CONFIG.owner}/${repo}/commits/HEAD/check-runs?status=in_progress&per_page=5`),
+        ]);
+        const seen = new Set();
+        for (const r of (runs.ok && Array.isArray(runs.body.workflow_runs) ? runs.body.workflow_runs : [])) {
+          seen.add(Number(r.id));
+          out.push({ repo, title: clean(r.display_title || r.name, 160), what: clean(r.name, 60), started: String(r.run_started_at || r.created_at || ''), url: `https://github.com/${PR_CONFIG.owner}/${repo}/actions/runs/${Number(r.id)}` });
+        }
+        for (const c of (checks.ok && Array.isArray(checks.body.check_runs) ? checks.body.check_runs : [])) {
+          if (c.app && c.app.slug === 'github-actions') continue; // already listed as a run
+          const url = typeof c.html_url === 'string' && /^https:\/\/\S+$/.test(c.html_url) ? c.html_url : `https://github.com/${PR_CONFIG.owner}/${repo}`;
+          out.push({ repo, title: clean(c.name, 160), what: clean((c.app && c.app.name) || 'build', 60), started: String(c.started_at || ''), url });
+        }
+      } catch { /* left out */ }
+    }));
+    return out.sort((a, b) => a.started.localeCompare(b.started)).slice(0, 10);
+  }
+
   // ---------- the list ----------
   async function list(ctx) {
     const user = await needUser(ctx);
@@ -152,11 +179,12 @@ export function makePrRoutes(kit) {
           media: mediaOf(n.body).map((m) => m.kind),
         };
       });
-      listCache = { at: ctx.now, prs };
+      listCache = { at: ctx.now, prs, builds: await builds(ctx.env) };
     }
     const keys = await passkeys(ctx.env);
     return json({
       prs,
+      builds: (listCache && listCache.builds) || [],
       at: listCache ? listCache.at : ctx.now,
       csrf: await csrfFor(ctx, user),
       passkeys: keys.map((k) => k.id),
