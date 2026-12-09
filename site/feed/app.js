@@ -497,7 +497,7 @@
         statusNote = 'Opening your feed';
         screen('app', true); skeleton();
       }
-      setTab(tab, { instant: true, opening: true }); // the tab he was on last
+      setTab(location.hash === '#home' ? 'hub' : tab, { instant: true, opening: true }); // the tab he was on last
     }
     const r = await api('feed', { headers: cached && saved.etag ? { 'if-none-match': saved.etag } : {} });
     if (r.status === 304 && cached) { // the saved feed is still the latest: nothing to draw again
@@ -2648,6 +2648,8 @@
   }
 
   // What the Hub tab (hub.js) borrows from here: the API, the toast, the inbox and the PRs panel's passkey merge.
+  // muselabs.app/feed#home (🏠 Home mode, the heads-up text links here): the Hub, scrolled to Unblock.
+  addEventListener('hashchange', () => { if (location.hash === '#home' && signedIn) setTab('hub'); });
   window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), liveBuilds: () => builds, refreshPrs: () => loadPrs(), check: () => load() };
   setStatus(); boot();
   if (back) { // boot() has put the saved feed on screen by now: back to the same place, with the same words up top

@@ -44,6 +44,7 @@
   const open = new Set(JSON.parse(store.get('musehub.open') || '[]')); // folds he opened (kept on this device)
   let painted = '';
   let queued = false;
+  let homed = false;
 
   // ---------- a few words of markdown: **bold**, [label](https://…), plain https links, "- " lines ----------
   function inline(text) {
@@ -54,11 +55,22 @@
       if (m[1]) out.push(el('b', { text: m[1] }));
       else if (m[2]) out.push(el('a', { href: m[3], target: '_blank', rel: 'noopener noreferrer', text: m[2] }));
       else if (m[4]) { const u = m[4].replace(/[.,;:!?]+$/, ''); out.push(el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', text: linkName(u) })); re.lastIndex = m.index + u.length; }
-      else if (m[5]) out.push(el('code', { text: m[5] }));
+      else if (m[5]) out.push(copyable(m[5]));
       last = re.lastIndex;
     }
     if (last < s.length) out.push(s.slice(last));
     return out;
+  }
+  // A command or value in `backticks` gets a Copy button (🏠 Home mode: "the exact steps or one-line command with a Copy button").
+  function copyable(text) {
+    const btn = el('button', { type: 'button', class: 'hub-copy', 'aria-label': `Copy ${text}`, text: 'Copy' });
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied ✓'; btn.classList.add('ok'); }
+      catch { btn.textContent = 'Select it'; }
+      setTimeout(() => { if (btn.isConnected) { btn.textContent = 'Copy'; btn.classList.remove('ok'); } }, 1600);
+    });
+    return el('span', { class: 'hub-code' }, el('code', { text }), btn);
   }
   function linkName(u) {
     const pr = /github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/.exec(u); if (pr) return `${pr[1]} #${pr[2]} ↗`;
@@ -89,6 +101,24 @@
     const days = Math.round((t - Date.parse(`${new Date().toLocaleDateString('en-CA')}T12:00:00`)) / 864e5);
     if (days === 0) return 'today'; if (days === 1) return 'tomorrow'; if (days < 0) return 'overdue';
     return `by ${new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  }
+
+  // ---------- 🏠 Home mode: where he'll be and how long it takes ----------
+  // Moo, Dec 9 12:25pm: "Everytime I get home I'm like all of a sudden overwhelmed and don't even know what to do where to
+  // start". Each step says `where` (muse-pro / Mac / phone / anywhere) and `minutes`; older steps get a guess from their words.
+  const WHERE = { phone: ['📱', 'on your phone', 0], anywhere: ['✨', 'anywhere', 1], 'muse-pro': ['💻', 'at muse-pro', 2], mac: ['🖥️', 'at the Mac', 3] };
+  function whereOf(x) {
+    const w = str(x.where).toLowerCase().replace(/^the /, '');
+    if (WHERE[w]) return w;
+    const t = `${str(x.title)} ${str(x.line)}`;
+    if (/muse-pro/i.test(t)) return 'muse-pro';
+    if (/\bMac\b/.test(t)) return 'mac';
+    if (/phone|\bapp\b|text back/i.test(t)) return 'phone';
+    return 'anywhere';
+  }
+  function minutesOf(x) {
+    const n = Number(x.minutes); if (Number.isFinite(n) && n > 0) return Math.round(n);
+    const m = /(\d+)\s*(?:–|-|to)?\s*(?:\d+\s*)?min/i.exec(str(x.title)); return m ? Number(m[1]) : 0;
   }
 
   // ---------- what he already tapped ----------
@@ -171,6 +201,7 @@
         el('span', { class: 'hub-kind', text: '📥' }),
         el('h3', { text: str(s.title) }),
         s.due ? el('span', { class: `chip${soon(s) ? ' due' : ''}`, text: dueText(s.due) }) : null),
+      el('p', { class: 'hub-where' }, `${WHERE[whereOf(s)][0]} ${WHERE[whereOf(s)][1]}`, minutesOf(s) ? ` · ${minutesOf(s)} min` : ''),
       s.line ? el('p', { class: 'hub-line' }, inline(s.line)) : null,
       how.length ? md(how.join('\n'), 'hub-md hub-how') : null,
       el('div', { class: 'hub-row' },
@@ -328,7 +359,10 @@
       ...qs.map((x) => ({ x, card: questionCard, now: soon(x), key: dueMs(x.due) || 9e15 })),
       ...steps.map((x) => ({ x, card: stepCard, now: soon(x), key: dueMs(x.due) || 9e15 })),
     ];
-    const now = all.filter((a) => a.now).sort((a, b) => a.key - b.key);
+    // In the order to do them: what's due first, then grouped by where he'll be (phone, anywhere, muse-pro, the Mac).
+    const now = all.filter((a) => a.now).sort((a, b) => a.key - b.key)
+      .slice(0, NOW_MAX).sort((a, b) => (a.card === stepCard || a.card === questionCard ? WHERE[whereOf(a.x)][2] : -1) - (b.card === stepCard || b.card === questionCard ? WHERE[whereOf(b.x)][2] : -1))
+      .concat(all.filter((a) => a.now).sort((a, b) => a.key - b.key).slice(NOW_MAX));
     const later = [...now.slice(NOW_MAX), ...all.filter((a) => !a.now).sort((a, b) => a.key - b.key)];
     return { now: now.slice(0, NOW_MAX), later };
   }
@@ -343,7 +377,12 @@
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: now.length ? '👋' : '🌿' }),
       el('p', {}, el('b', { text: now.length ? `${now.length === 1 ? 'One thing needs' : `${now.length} things need`} you` : 'Nothing needs you today' }), ` · ${helping}`),
       el('span', { class: 'faint small', text: hub.at ? ago(hub.at) : '' })));
-    if (now.length) box.append(el('div', { class: 'hub-cards' }, now.map((a) => a.card(a.x))));
+    if (now.length) {
+      const mins = now.reduce((t, a) => t + minutesOf(a.x), 0);
+      box.append(el('section', { class: 'hub-home', id: 'home', 'aria-label': 'Unblock' },
+        el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2', text: `🏠 Unblock${mins ? ` in ~${mins} min` : ''}` }), el('span', { class: 'faint small', text: 'top to bottom' })),
+        el('div', { class: 'hub-cards' }, now.map((a) => a.card(a.x)))));
+    }
     box.append(workingNow());
     if (later.length) box.append(fold('later', [el('span', { class: 'hub-h', text: `Later · ${later.length}` }), el('span', { class: 'faint', text: 'whenever you feel like it' })], el('div', { class: 'hub-cards' }, later.map((a) => a.card(a.x)))));
     const more = motion(); if (more) box.append(more);
@@ -360,7 +399,13 @@
     const typing = view.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.value.trim();
     if (typing && !force) return; // never pull a half-written note out from under him
     painted = sig;
-    const swap = () => view.replaceChildren(build());
+    const swap = () => {
+      view.replaceChildren(build());
+      if (location.hash === '#home' && !homed && hub) { // opened from the 🏠 heads-up text: glide to Unblock once
+        homed = true; const h = view.querySelector('#home') || view.querySelector('.hub-calm');
+        if (h) requestAnimationFrame(() => h.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
+      }
+    };
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!calm && !still && !view.hidden && document.startViewTransition && view.firstElementChild) { try { document.startViewTransition(swap); return; } catch { /* fall through */ } }
     swap();
@@ -403,4 +448,6 @@
     painted = ''; paint(false, !moved);
   }, 60e3);
   document.addEventListener('DOMContentLoaded', () => paint());
+  addEventListener('hashchange', () => { if (location.hash === '#home') { homed = false; painted = ''; paint(true); } });
 })();
+

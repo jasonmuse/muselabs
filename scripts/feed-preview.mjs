@@ -50,7 +50,8 @@ const HUB = () => {
     hub: {
       at: min(3), by: 'preview',
       steps: [
-        { id: 'demo~tonight', title: 'Make the sample channel (~5 min, your login)', line: 'A made-up step that is due today.', how: ['Open the site', 'Pick a name', 'Tap ✓'], due: ahead(0), by: 'a sample chat' },
+        { id: 'demo~tonight', title: 'Make the sample channel (~5 min, your login)', line: 'A made-up step that is due today.', how: ['Open the site', 'Pick a name', 'Tap ✓'], due: ahead(0), where: 'phone', minutes: 5, by: 'a sample chat' },
+        { id: 'demo~pro', title: 'Sign the sample tool in on the laptop', line: 'A made-up step a running job waits on.', how: ['In the sample folder run `python sample/auth.py --page demo`', 'Pick the account'], blocking: true, where: 'muse-pro', minutes: 2, by: 'a sample chat' },
         ...['Set up the made-up poster (15 min)', 'Look over a pretend form (10 min)', 'Try the sample installer (5 min)', 'Pick a made-up handle (2 min)', 'Sign in again on a test device (3 min)'].map((title, i) => ({ id: `demo~later${i}`, title, line: 'A made-up step that can wait.', noRush: true, by: 'a sample chat' })),
       ],
       questions: [{ id: 'demo-q', title: 'Which sample color?', line: 'No rush.', options: [{ key: 'A', label: 'Teal', star: true }, { key: 'B', label: 'Violet' }], noRush: true, by: 'a sample chat' }],

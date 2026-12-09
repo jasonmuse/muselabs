@@ -1233,3 +1233,11 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
   .hub-pulse:not(.ok) { animation: hubPulse 2.4s ease-in-out infinite; }
   @keyframes hubPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--aqua) 55%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
 }
+/* 🏠 Home mode (Dec 9): where and how long on each step, Copy on every command */
+.hub-home { display: grid; gap: 8px; scroll-margin-top: 90px; }
+.hub-where { margin: -4px 0 0; font-size: 13px; font-weight: 650; color: var(--muted); }
+.hub-code { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: middle; }
+.hub-copy { all: unset; box-sizing: border-box; cursor: pointer; flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 750; background: var(--soft-hi); color: var(--fg); transition: transform .14s var(--ease), background-color .25s var(--ease), color .25s var(--ease); }
+.hub-copy.ok { background: color-mix(in srgb, var(--aqua) 22%, transparent); color: var(--aqua); }
+.hub-copy:active { transform: scale(.94); }
+.hub-copy:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
