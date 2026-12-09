@@ -919,7 +919,8 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hub-answer { display: grid; gap: 6px; }
 .hub-you { margin: 0; padding: 9px 12px; border-radius: 14px; background: var(--you); border: 1px solid var(--you-line); font-size: 14.5px; overflow-wrap: anywhere; }
 .hub-reply { padding: 9px 12px; border-radius: 14px; background: var(--os); border: 1px solid var(--os-line); color: var(--fg); }
-.hub-wait { margin: 0; font-size: 13px; color: var(--faint); }
+.hub-wait, .hub-steps { margin: 0; font-size: 12.5px; color: var(--faint); }
+.hub-steps span { transition: color .3s var(--ease); } .hub-steps span.on { color: var(--aqua); font-weight: 650; }
 .hub-note-box { display: flex; gap: 8px; align-items: flex-end; }
 .hub-note-box textarea { flex: 1; min-width: 0; resize: none; font: inherit; font-size: 16px; color: var(--fg); background: var(--soft); border: 1px solid var(--soft-line); border-radius: 14px; padding: 10px 12px; min-height: 22px; transition: height .2s var(--ease); }
 .hub-note-box textarea:focus { outline: 2px solid var(--aqua); outline-offset: 0; }

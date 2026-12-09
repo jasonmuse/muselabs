@@ -7,8 +7,11 @@
 //   claude.ai Muse Hub, written by scripts/hub_sync.py site after every Muse Hub change.
 // - What he taps goes out the way everything on this site does (POST /feed/api/send): a reply file in the vault and
 //   a ping to Muse OS, which does it the Muse Hub way and answers in that file. A step's ✓ is item
-//   "hub:step:<id>", a question's pick "hub:q:<id>", a note "hub:note". Merge happens right here with the PRs
-//   panel's passkey; without the PR key it queues for 🚦 Dispatch and says so.
+//   "hub:step:<id>", a question's pick "hub:q:<id>", a note "hub:note".
+// - No Claude session for what a script can do (Moo, Dec 9: "i dont want unneccasasary sessions"): Merge goes straight
+//   to GitHub with the PRs panel's passkey (checks green, no conflicts, or an honest no), with GitHub as the fallback;
+//   the open PRs in In motion come live from GitHub; and while a tap of his waits for its answer the page checks
+//   every few seconds (a cheap "anything new?" call, no Muse OS turn), so the answer shows moments after it's written.
 // - Every word is drawn as text (never as HTML); links are https only.
 (() => {
   'use strict';
@@ -142,12 +145,19 @@
     wrap.append(ta, go);
     return wrap;
   }
+  // Where a tap or note is, with times, so he knows he's been heard: Sent 8:21 → Working → Done 8:24.
+  const clock = (v) => { const t = ms(v); return t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''; };
+  function progress(n) {
+    const steps = [['Sent', clock(n.at), true], ['Working', '', n.state === 'working' || n.state === 'done'], ['Done', clock(n.answeredAt), n.state === 'done']];
+    return el('p', { class: 'hub-steps' }, steps.map(([label, t, on], i) => el('span', { class: on ? 'on' : '' }, i ? ' → ' : '', `${label}${t ? ` ${t}` : ''}`)));
+  }
   function answerLine(tap) {
     if (!tap) return null;
     const answered = tap.state === 'done' && tap.note;
     return el('div', { class: `hub-answer${answered ? ' done' : ''}` },
       el('p', { class: 'hub-you' }, el('b', { text: 'You ' }), str(tap.text)),
-      answered ? md(tap.note, 'hub-md hub-reply') : el('p', { class: 'hub-wait', text: tap.state === 'working' ? 'Muse OS is on it…' : 'Sent · Muse OS is on it' }));
+      progress(tap),
+      answered ? md(tap.note, 'hub-md hub-reply') : null);
   }
 
   function stepCard(s) {
@@ -203,16 +213,17 @@
     const mergeBtn = el('button', { type: 'button', class: 'btn primary small', text: '✅ Merge' });
     mergeBtn.addEventListener('click', async () => {
       if (h && h.prsReady()) { h.prAction({ repo: name, number: Number(p.n) }, 'merge', mergeBtn); return; }
-      // No PR key on this site: it can't merge by itself, so the tap waits for 🚦 Dispatch, and says so.
-      send(item, `Muse Hub PR: ${str(p.repo)}#${p.n}`, `Merge ${str(p.repo)}#${p.n}`, mergeBtn, 'Queued. Dispatch will merge it and answer here.');
+      // The site's PR key isn't set up: say so and open it on GitHub, where one tap merges it (no Claude session).
+      toast('Merge isn’t set up on this site yet. Opening it on GitHub.');
+      if (safeUrl(p.url)) window.open(p.url, '_blank', 'noopener');
     });
     return el('article', { class: 'hub-card pr', style: `view-transition-name: h-${vt(item)}` },
       el('div', { class: 'hub-top' }, el('span', { class: 'hub-kind', text: '🔀' }), el('h3', { text: `${name} #${p.n}${p.title ? ` · ${str(p.title)}` : ''}` })),
       p.needsYou ? el('p', { class: 'hub-line' }, inline(p.needsYou)) : null,
       p.summary ? md(p.summary, 'hub-md hub-how') : null,
       el('div', { class: 'hub-row' },
-        tap ? el('span', { class: 'chip ok', text: 'Queued · Dispatch will merge' }) : mergeBtn,
-        safeUrl(p.url) ? el('a', { class: 'btn small', href: p.url, target: '_blank', rel: 'noopener noreferrer', text: 'See it ↗' }) : null),
+        mergeBtn,
+        safeUrl(p.url) ? el('a', { class: 'btn small', href: p.url, target: '_blank', rel: 'noopener noreferrer', text: 'Open on GitHub ↗' }) : null),
       answerLine(tap && tap.note ? tap : null));
   }
   function shipCard(s) {
@@ -225,7 +236,9 @@
   function motion() {
     const j = hub.jobs || {}; const ses = hub.sessions || {}; const st = hub.stuck || {};
     const running = arr(j.running); const waiting = arr(j.waiting); const done = arr(j.done).slice(0, 5);
-    const chats = arr(ses.items); const openPrs = arr(hub.open);
+    const chats = arr(ses.items);
+    const live = host() && host().livePrs(); // straight from GitHub (the PRs panel's list), so never stale
+    const openPrs = live ? live.map((p) => ({ repo: p.repo, n: p.number, title: p.title, draft: p.draft, url: p.url })) : arr(hub.open);
     const parts = [];
     if (running.length || waiting.length || done.length) parts.push(el('div', { class: 'hub-group' },
       el('h4', { text: '🖥️ On your computers' }),
@@ -246,7 +259,7 @@
 
   function notes() {
     // His notes from the claude.ai Muse Hub (hub.notes) and from this site (hub:note replies), newest first.
-    const here = replies.filter((r) => r.item === 'hub:note').map((r) => ({ id: r.id, at: r.at, text: r.text, state: r.state, answer: r.note, chat: '' }));
+    const here = replies.filter((r) => r.item === 'hub:note').map((r) => ({ id: r.id, at: r.at, text: r.text, state: r.state, answer: r.note, answeredAt: r.answeredAt, chat: '' }));
     for (const r of sentHere.values()) if (r.item === 'hub:note' && !here.some((x) => x.id === r.id)) here.push({ id: r.id, at: r.at, text: r.text, state: 'sent', answer: '' });
     const all = [...here, ...arr(hub && hub.notes)].sort((a, b) => ms(b.at) - ms(a.at)).slice(0, 12);
     return el('section', { class: 'hub-notes' },
@@ -254,7 +267,8 @@
       noteBox('hub:note', 'Tell Muse OS anything (Muse Hub at muselabs.app)', 'Tell Muse OS anything…'),
       el('ol', { class: 'hub-note-list' }, all.map((n) => el('li', { class: `hub-note ${n.state === 'done' ? 'done' : ''}` },
         el('p', { class: 'hub-you' }, str(n.text), el('span', { class: 'faint', text: ` · ${ago(n.at)}` })),
-        n.answer ? md(n.answer, 'hub-md hub-reply') : el('p', { class: 'hub-wait', text: n.state === 'working' ? 'Muse OS is on it…' : n.state === 'queued' ? 'Queued for the next check' : 'Sent · Muse OS is on it' }),
+        progress(n),
+        n.answer ? md(n.answer, 'hub-md hub-reply') : null,
         safeUrl(n.chat) ? el('a', { class: 'hub-chat', href: n.chat, target: '_blank', rel: 'noopener noreferrer', text: 'Open the chat ↗' }) : null))));
   }
 
@@ -305,6 +319,10 @@
     },
     shown() { paint(); },
   };
+  // While a tap of his waits for its answer (the last half hour), check every 6 seconds: one small call that usually
+  // comes back "nothing new" (304). It never wakes Muse OS.
+  const waiting = () => replies.some((r) => str(r.item).startsWith('hub:') && r.state !== 'done' && Date.now() - ms(r.at) < 30 * 60e3) || sentHere.size > 0;
+  setInterval(() => { const h = host(); if (h && h.check && !document.hidden && waiting()) h.check(); }, 6e3);
   // Times like "5m ago" stay right while it's open.
   setInterval(() => { if (!document.hidden && !$('#view-hub').hidden) { painted = ''; paint(false, true); } }, 60e3);
   document.addEventListener('DOMContentLoaded', () => paint());
