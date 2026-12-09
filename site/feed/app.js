@@ -288,8 +288,11 @@
     get: (k, d = null) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } },
   };
-  // Hub comes first (Dec 9: Muse Hub and Muse Feed merged on this site); Feed and Stream are the next tabs.
-  const TABS = ['hub', 'feed', 'stream'];
+  // Hub comes first (Dec 9: Muse Hub and Muse Feed merged on this site); Feed and Stream are the next tabs, then the
+  // tabs that carry his other pages over (Dec 9: "I want everything consolidated on a site I can use anywhere"). The
+  // tabs are whatever the bar in index.html holds: a tab's script registers itself in window.MuseTabs[name] with
+  // apply(data, replies, instant) (each load) and shown() (each time he opens it).
+  const TABS = [...document.querySelectorAll('#tabs .seg-tab')].map((b) => b.id.replace(/^tab-/, ''));
   let tab = TABS.includes(store.get('musefeed.tab')) ? store.get('musefeed.tab') : 'hub';
   let topic = store.get('musefeed.topic', 'all');
   if (topic !== 'all' && topic !== 'saved' && !Object.hasOwn(TOPICS, topic)) topic = 'all';
@@ -683,6 +686,7 @@
     if (Array.isArray(data.saved)) savedList = data.saved.map(storyOf).filter(Boolean);
     setInterests(data.stream && Array.isArray(data.stream.interests) ? data.stream.interests : interests);
     if (window.MuseHub) window.MuseHub.apply(data.hub, replies, instant);
+    for (const t of Object.values(window.MuseTabs || {})) if (t && t.apply) t.apply(data, replies, instant);
     const arrived = first ? [] : [...items.keys()].filter((id) => !had.has(id));
     lastNew = arrived.length;
     if (lastNew) newSince = { n: lastNew, at: now() };
@@ -746,7 +750,7 @@
     morphText($('#status'), label);
     const btn = $('#refresh'); const coming = signedIn && refreshing();
     for (const n of [btn, $('#inbox-btn'), $('#prs-btn')]) { if (inApp()) showSoftly(n); else hideSoftly(n); } // they leave with a small exit too
-    if (inApp()) { if ($('#tabs').hidden) showSoftly($('#tabs')); } else hideSoftly($('#tabs'));
+    if (inApp()) { if ($('#tabs').hidden) { showSoftly($('#tabs')); requestAnimationFrame(placeThumb); } } else hideSoftly($('#tabs'));
     btn.classList.toggle('coming', coming);
     btn.disabled = coming;
     btn.setAttribute('aria-label', coming ? 'A fresh feed is on its way' : 'Fresh feed');
@@ -1983,7 +1987,8 @@
       for (const t of TABS) { const on = tab === t; $(`#tab-${t}`).setAttribute('aria-selected', String(on)); $(`#tab-${t}`).tabIndex = on ? 0 : -1; }
       if (tab === 'stream') { paintTopics(); openStream(); } else { stopDrip(); if (!opening) scrollTo({ top: tab === 'feed' ? feedY : 0, behavior: 'instant' }); }
       if (tab === 'hub' && window.MuseHub) window.MuseHub.shown();
-      paintNewPill(); paintStreamDot();
+      const extra = window.MuseTabs && window.MuseTabs[tab]; if (extra && extra.shown) extra.shown();
+      placeThumb(); paintNewPill(); paintStreamDot();
     };
     if (instant) { go(); return; }
     const root = document.documentElement;
@@ -2009,9 +2014,18 @@
     if (!on) auroraWake();
     toast(on ? 'Work mode: calmer, same feed' : 'Back to the usual look');
   });
-  $('#tab-hub').addEventListener('click', () => setTab('hub'));
-  $('#tab-feed').addEventListener('click', () => setTab('feed'));
-  $('#tab-stream').addEventListener('click', () => setTab('stream'));
+  for (const t of TABS) $(`#tab-${t}`).addEventListener('click', () => setTab(t));
+  // The bar's thumb slides under the tab he's on, measured (tabs differ in width, and the bar scrolls sideways on a
+  // phone when they don't all fit), and the tab he's on is kept in view.
+  function placeThumb() {
+    const b = $(`#tab-${tab}`); const seg = b && b.parentElement; if (!b || !seg) return;
+    seg.style.setProperty('--thumb-x', `${b.offsetLeft - 3}px`);
+    seg.style.setProperty('--thumb-w', `${b.offsetWidth}px`);
+    const room = seg.clientWidth; const want = b.offsetLeft - (room - b.offsetWidth) / 2;
+    if (seg.scrollWidth > room + 2) seg.scrollTo({ left: Math.max(0, want), behavior: reduced ? 'instant' : 'smooth' });
+  }
+  addEventListener('resize', placeThumb);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeThumb, () => {});
   $('#tabs').addEventListener('keydown', (e) => { // arrow keys move between the two tabs
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
@@ -2360,7 +2374,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(dripTimer); else if (tab === 'stream') drip(); });
   function paintNewPill() {
     const p = $('#newpill');
-    const n = tab === 'hub' ? 0 : tab === 'stream' ? (nearTop() ? 0 : newAbove) : (riverNearTop() ? 0 : feedAbove);
+    const n = tab === 'stream' ? (nearTop() ? 0 : newAbove) : tab === 'feed' ? (riverNearTop() ? 0 : feedAbove) : 0;
     if (n && inApp()) { $('#newpill-t').textContent = `${n} new`; showSoftly(p); } else if (!p.hidden) hideSoftly(p);
   }
   $('#newpill').addEventListener('click', () => toTop());

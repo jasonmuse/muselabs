@@ -537,12 +537,14 @@ html { overscroll-behavior-y: none; }
 .tabs.away::after, .tabs.away::before { opacity: 1; }
 .seg { transition: background-color .3s var(--ease); }
 .tabs.away .seg { background: color-mix(in srgb, var(--deep) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.seg { position: relative; flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 3px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); max-width: 360px; }
-.seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--solid); box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--violet) 60%, transparent);
-  transition: transform .42s var(--spring); }
-.tabs[data-tab="feed"] .seg-thumb { transform: translateX(100%); }
-.tabs[data-tab="stream"] .seg-thumb { transform: translateX(200%); }
-.seg-tab { all: unset; box-sizing: border-box; position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+/* The tabs: as many as the bar holds (Dec 9), the thumb measured by app.js (placeThumb) and gliding between them; on a
+   phone where they don't all fit, the bar scrolls sideways and keeps the tab he's on in view. */
+.seg { position: relative; flex: 1; min-width: 0; display: flex; padding: 3px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); max-width: 520px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding: 0 12px; }
+.seg::-webkit-scrollbar { display: none; }
+.seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: var(--thumb-w, 0); transform: translateX(var(--thumb-x, 0)); border-radius: 999px; background: var(--solid); box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--violet) 60%, transparent);
+  transition: transform .42s var(--spring), width .42s var(--spring); }
+.seg-tab { all: unset; box-sizing: border-box; position: relative; z-index: 1; flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
   font-size: 14px; font-weight: 700; color: var(--muted); -webkit-tap-highlight-color: transparent; transition: color .3s var(--ease), transform .18s var(--ease); }
 .seg-tab[aria-selected="true"] { color: var(--on-solid); }
 .seg-tab:active { transform: scale(.96); }
@@ -957,3 +959,37 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 @media (prefers-reduced-motion: reduce) {
   .hub-card, .hub-fold-body, .hub-fold-in, .hub-fold-head .chev, .hub-opts .opt, .hub-note-box textarea { transition: none; }
 }
+
+/* ---------- 🗂️ Projects (Dec 9): every project on the board at a glance ---------- */
+.proj-tools { display: grid; gap: 4px; }
+.proj-search { box-sizing: border-box; width: 100%; font: inherit; font-size: 16px; color: var(--fg); background: var(--soft); border: 1px solid var(--soft-line); border-radius: 14px; padding: 10px 14px; transition: border-color .25s var(--ease), background-color .25s var(--ease); }
+.proj-search:focus { outline: none; border-color: color-mix(in srgb, var(--aqua) 60%, transparent); background: var(--soft-hi); }
+.proj-filters { margin-top: 6px; }
+.proj-list { display: grid; gap: 10px; }
+.proj-group { margin: 10px 2px 0; font-size: 12.5px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.proj-cards { display: grid; gap: 10px; }
+.proj .hub-fold-head { align-items: flex-start; padding-bottom: 6px; }
+.proj-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.proj-name b { font-size: 16.5px; font-weight: 750; }
+.proj-name .faint { font-size: 13px; }
+.proj-when { font-size: 12.5px; color: var(--faint); white-space: nowrap; padding-top: 2px; }
+.proj .chip { flex: none; margin-top: 1px; }
+.chip.need { color: var(--fg); } .chip.need::before { background: var(--amber); }
+.chip.quiet::before { background: var(--violet); }
+.proj-status { margin: -2px 16px 12px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; max-height: 6em; overflow: hidden; transition: opacity .25s var(--ease), max-height .35s var(--ease), margin .35s var(--ease); }
+.proj.on .proj-status { opacity: 0; max-height: 0; margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .proj-status { transition: none; } }
+.proj-status b { color: var(--fg); }
+.proj-status a { color: var(--link); text-decoration: none; font-weight: 600; }
+.proj-body { display: grid; gap: 10px; }
+.proj-row { display: grid; gap: 2px; }
+.proj-k { font-size: 11.5px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.proj-links { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.chipbtn.small { padding: 6px 11px; font-size: 13px; text-decoration: none; }
+.proj-todo { margin: 0; padding: 0 0 0 18px; display: grid; gap: 10px; }
+.proj-todo li { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.proj-todo li::marker { color: var(--faint); font-weight: 700; }
+.proj-todo li.now::marker { color: var(--amber); }
+.proj-todo-d { font-size: 14px; color: var(--muted); }
+.proj-todo a { color: var(--link); text-decoration: none; font-weight: 600; font-size: 14px; }
+.proj-none { text-align: center; padding: 24px 0; }

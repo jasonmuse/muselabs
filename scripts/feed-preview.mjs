@@ -12,6 +12,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseBoard } from '../feed-api/projects.js';
 
 const ROOT = fileURLToPath(new URL('../site/', import.meta.url));
 const PORT = Number(process.env.PORT) || 8788;
@@ -34,6 +35,44 @@ const min = (m) => new Date(Date.now() - m * 60e3).toISOString();
 const iso = (t) => new Date(t).toISOString();
 
 // ---------- sample data (made up: nothing here is anyone's) ----------
+// A made-up Projects board, read by the real parser (feed-api/projects.js).
+const day = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
+const BOARD = () => `Updated: ${day(0)} 08:25 ET · Claude (sample)
+## 🙋 Waiting on Moo
+### 🔥 Now
+1. **Sample App** · **Try the new build on your phone** · It's in TestFlight, about 2 minutes. · [Build](https://example.com/)
+2. **Tiny Game** · **Pick a name** · Three made-up ideas wait for your pick.
+### 🧊 Can wait
+3. **Pixel Pets** · **Save a key** · Whenever you like.
+## 🏗️ Projects
+### 🔨 Building now
+#### Sample App · a made-up app
+- **Status:** Live: **1.4** since Monday · ads running
+- **Last:** ${day(0)} · 9:12am: a new widget [#42](https://example.com/)
+- **In flight:** [#43](https://example.com/) a faster search
+- **Needs you:** Try the new build on your phone (2 min).
+- **Next:** more people coming back each week
+- **Links:** [Chat](https://example.com/) · [Repo](https://example.com/)
+#### Tiny Game · a pretend puzzle game
+- **Status:** Level 3 of 10 built
+- **Last:** ${day(2)} · the level select screen
+- **Needs you:** Pick a name.
+- **Next:** levels 4 and 5
+#### Pixel Pets · a sample idle game
+- **Status:** first sketch only
+- **Last:** ${day(12)} · sprites drawn
+- **Next:** the feeding loop
+### ✅ Live, runs itself
+#### Daily Digest · made-up morning summary
+- **Status:** runs every morning at 7
+- **Last:** ${day(1)} · a calmer layout
+- **Links:** [Site](https://example.com/)
+### 💤 Parked
+#### Old Experiment
+- **Status:** paused
+- **Last:** ${day(40)} · parked
+`;
+
 const feed = () => ({
   v: 1, updated: min(95), by: 'Muse OS',
   matters: 'Nothing needs you right now. The new Stream tab is filling up, and the Fresh feed button asks Muse OS for new picks.',
@@ -100,7 +139,7 @@ async function api(req, res, path, url) {
   if (req.method === 'GET' && path === 'feed') {
     await new Promise((done) => { setTimeout(done, 700); }); // about as long as the real one takes to ask GitHub
     for (const r of replies) if (r.state !== 'done' && r.dueAt && Date.now() >= r.dueAt) Object.assign(r, { state: 'done', note: r.item === 'refresh' ? 'Your fresh feed is in: 4 old cards pruned, 6 new ones. (A made-up answer.)' : 'Yes: it checks every time you come back now. (A made-up answer, so the inbox badge has something to show.)', answeredAt: iso(Date.now()) });
-    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] } };
+    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] }, projects: empty ? null : parseBoard(BOARD()) };
     const etag = tag([out.replies, out.saved, out.feed && out.feed.items.length]);
     if (req.headers['if-none-match'] === etag) return json(res, 304, null, { etag });
     return json(res, 200, out, { etag });
