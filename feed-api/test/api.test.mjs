@@ -72,6 +72,8 @@ function fakeWorld() {
             stream: files.has('stream.json') ? { text: files.get('stream.json').text } : null,
             saved: files.has('saved.json') ? { text: files.get('saved.json').text } : null,
             hub: files.has('hub.json') ? { text: files.get('hub.json').text } : null,
+            working: files.has('working.json') ? { text: files.get('working.json').text } : null,
+            jobs: files.has('jobs-running') ? { entries: JSON.parse(files.get('jobs-running').text) } : null,
           },
         },
       });
@@ -933,6 +935,21 @@ test('the feed brings the Hub mirror with only its known lists, and a Hub tap pi
   await call('POST', 'send', { cookies: { mf_s: s }, body: { item: 'hub:step:muse-os~x', about: 'Muse Hub step: Do it', text: '✓ Off my list' } });
   assert.match(pings()[0], /^📥 Muse Hub · [^ ]+ · step: Moo tapped something on Muse Hub/);
   assert.doesNotMatch(pings()[0], /Off my list/, 'the ping never carries his words');
+});
+
+test('Working now comes with the feed: sessions from working.json and the jobs in Jobs/running', async () => {
+  const s = await signIn();
+  world.files.set('working.json', { text: JSON.stringify({ items: [
+    { id: 'session_a', title: '🧘 Calm Hub', task: 'make it calm', state: 'working', started: '2026-12-09T17:00:00Z', url: 'https://claude.ai/code/session_a', extra: 1 },
+    { id: 'session_b', title: 'Done one', state: 'done', finished: '2026-12-09T17:30:00Z', url: 'https://evil.example/x' },
+    'junk'] }) });
+  world.files.set('jobs-running', { text: JSON.stringify([
+    { name: 'muse-pro--build-thing.md', type: 'blob', object: { text: '---\ntitle: Build the thing\nmachine: muse-pro\n---\nwords' } },
+    { name: 'README.txt', type: 'blob', object: { text: 'x' } }]) });
+  const r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.deepEqual(r.json.working.sessions.map((x) => [x.id, x.state, x.url]), [['session_a', 'working', 'https://claude.ai/code/session_a'], ['session_b', 'done', null]]);
+  assert.equal(r.json.working.sessions[0].extra, undefined);
+  assert.deepEqual(r.json.working.jobs, [{ id: 'build-thing', title: 'Build the thing', machine: 'muse-pro' }]);
 });
 
 test('without hub.json the feed still opens, with no Hub', async () => {

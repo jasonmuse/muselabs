@@ -281,7 +281,7 @@ function vaultTrouble(status, what) {
   return new HttpError(502, 'github', `${what} ${status}`);
 }
 
-const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!) {
+const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!, $working: String!, $jobs: String!) {
   repository(owner: $owner, name: $name) {
     feed: object(expression: $feed) { ... on Blob { text } }
     prefs: object(expression: $prefs) { ... on Blob { text } }
@@ -291,6 +291,8 @@ const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $pre
     hub: object(expression: $hub) { ... on Blob { text } }
     board: object(expression: $board) { ... on Blob { text } }
     done: object(expression: $done) { ... on Blob { text } }
+    working: object(expression: $working) { ... on Blob { text } }
+    jobs: object(expression: $jobs) { ... on Tree { entries { name type object { ... on Blob { text } } } } }
   }
 }`;
 
@@ -304,7 +306,7 @@ async function readVault(env) {
     headers: ghHeaders(env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
     body: JSON.stringify({
       query: VAULT_QUERY,
-      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md`, done: at('done.json') },
+      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md`, done: at('done.json'), working: at('working.json'), jobs: `${CONFIG.branch}:Jobs/running` },
     }),
   });
   if (!r.ok) throw vaultTrouble(r.status, 'read');
@@ -326,7 +328,31 @@ async function readVault(env) {
     hub: parseJSON(repo.hub && repo.hub.text),
     board: repo.board && typeof repo.board.text === 'string' ? repo.board.text : null,
     done: parseJSON(repo.done && repo.done.text),
+    working: parseJSON(repo.working && repo.working.text),
+    running: runningJobs(repo.jobs),
   };
+}
+
+// Working now (Dec 9: "Why can't I see what's actively workin on the hub"): the sessions that said they started
+// (working.json, written by `hub_sync.py session start|done` in the vault) and the jobs Muse Runner holds right
+// now (the files in Jobs/running, which it moves there when it takes one). Both come in the same GitHub call, so
+// a session or job shows the moment it's pushed: no Claude turn, no tokens.
+function workingOf(v) {
+  if (!v || typeof v !== 'object' || !Array.isArray(v.items)) return [];
+  const https = (u) => (typeof u === 'string' && /^https:\/\/claude\.ai\/code\/[A-Za-z0-9_]+$/.test(u) ? u : null);
+  return v.items.filter((r) => r && typeof r === 'object' && typeof r.id === 'string').slice(0, 30).map((r) => ({
+    id: clean(r.id, 80), title: clean(r.title, 120), task: clean(r.task, 200), state: r.state === 'done' ? 'done' : 'working',
+    started: clean(r.started, 40), updated: clean(r.updated, 40), finished: clean(r.finished, 40), note: clean(r.note, 200), url: https(r.url),
+  }));
+}
+function runningJobs(tree) {
+  const entries = tree && Array.isArray(tree.entries) ? tree.entries : [];
+  return entries.filter((e) => e && e.type === 'blob' && /\.md$/.test(e.name)).slice(0, 20).map((e) => {
+    const [machine, rest] = e.name.includes('--') ? e.name.split(/--(.*)/s) : ['', e.name];
+    const head = /^---\s*\n([\s\S]*?)\n---/.exec(String((e.object && e.object.text) || '').slice(0, 4000));
+    const title = head && /^title:\s*(.+)$/m.exec(head[1]);
+    return { id: clean(rest.replace(/\.md$/, ''), 120), title: clean(title ? title[1] : rest.replace(/\.md$/, ''), 160), machine: clean(machine, 40) };
+  });
 }
 
 async function getFile(env, name, { signal } = {}) {
@@ -453,6 +479,7 @@ async function getFeed(ctx) {
     saved: savedList(v.saved),
     stream: { interests: interestsOf(v.stream) },
     hub: hubOf(v.hub),
+    working: { sessions: workingOf(v.working), jobs: v.running || [] },
     projects: parseBoard(v.board),
     done: doneOf(v.done),
   };

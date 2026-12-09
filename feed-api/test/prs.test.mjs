@@ -55,6 +55,10 @@ function fakeGitHub() {
         { id: 'PR_2', number: 3, title: 'Someone else’s', isDraft: false, mergeable: 'MERGEABLE', headRefOid: SHA, repository: { name: 'x', owner: { login: 'other' } }, commits: { nodes: [] } },
       ] } } });
     }
+    if (url.pathname === '/repos/jasonmuse/muselabs/actions/runs') return reply({ workflow_runs: [{ id: 7, name: 'Deploy', display_title: 'Hub calm', run_started_at: '2026-12-09T17:00:00Z' }] });
+    if (url.pathname === '/repos/jasonmuse/muselabs/commits/HEAD/check-runs') return reply({ check_runs: [{ name: 'deploy', app: { slug: 'github-actions' } }] });
+    if (url.pathname === '/repos/jasonmuse/muse-commute/actions/runs') return reply({ message: 'nope' }, 403);
+    if (url.pathname === '/repos/jasonmuse/muse-commute/commits/HEAD/check-runs') return reply({ check_runs: [{ name: 'Xcode Cloud · Build 116', app: { slug: 'xcode-cloud', name: 'Xcode Cloud' }, started_at: '2026-12-09T17:05:00Z', html_url: 'https://appstoreconnect.apple.com/x' }] });
     if (url.pathname === '/repos/jasonmuse/muselabs/pulls/18' && method === 'GET') return reply({ state: state.merged ? 'closed' : 'open', merged: state.merged, draft: state.draft, title: 'A PR', node_id: 'PR_1', head: { sha: state.sha }, body: BODY });
     if (url.pathname === '/repos/jasonmuse/muselabs' && method === 'GET') return reply(state.allow);
     if (url.pathname === '/repos/jasonmuse/muselabs/pulls/18/merge' && method === 'PUT') {
@@ -142,6 +146,10 @@ test('the list: only his repos, with draft, CI, mergeable, the merge methods and
   assert.equal(typeof list.csrf, 'string');
   assert.deepEqual(list.passkeys, []);
   assert.equal(list.canAddPasskey, true);
+  assert.deepEqual(list.builds.map((b) => [b.repo, b.title, b.what, b.url]), [
+    ['muselabs', 'Hub calm', 'Deploy', 'https://github.com/jasonmuse/muselabs/actions/runs/7'],
+    ['muse-commute', 'Xcode Cloud · Build 116', 'Xcode Cloud', 'https://appstoreconnect.apple.com/x'],
+  ]);
 });
 
 test('every POST needs the CSRF token from the sign-in, on top of same origin', async () => {

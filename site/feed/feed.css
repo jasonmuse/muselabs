@@ -1211,3 +1211,33 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .done-more { justify-self: center; }
 @keyframes done-shimmer { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .done-m::after { animation: none; } .done-m img, .done-m video { transition: none; } }
+
+/* Hub · calm top line, Working now (Dec 9) */
+.hub-calm { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); }
+.hub-calm p { margin: 0; flex: 1; min-width: 0; font-size: 15px; color: var(--muted); }
+.hub-calm b { color: var(--fg); font-weight: 750; }
+.hub-calm-icon { font-size: 20px; }
+.hub-now { display: grid; gap: 8px; }
+.hub-now-list { list-style: none; margin: 0; padding: 4px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); display: grid; }
+.hub-now-row { display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; min-width: 0; transition: opacity .4s var(--ease); }
+.hub-now-row + .hub-now-row { border-top: 1px solid var(--line); }
+.hub-now-row.gone { opacity: .55; }
+.hub-now-main { min-width: 0; flex: 1; }
+.hub-now-title { margin: 0; font-weight: 650; font-size: 14.5px; overflow-wrap: anywhere; }
+.hub-now-title a { color: var(--fg); text-decoration: none; }
+.hub-now-sub { margin: 2px 0 0; font-size: 13px; color: var(--faint); overflow-wrap: anywhere; }
+.hub-now-empty { margin: 0; padding: 14px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); }
+.hub-pulse { flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--aqua); }
+.hub-pulse.ok { width: auto; height: auto; margin-top: 0; background: none; color: var(--aqua); font-size: 13px; font-weight: 800; }
+@media (prefers-reduced-motion: no-preference) {
+  .hub-pulse:not(.ok) { animation: hubPulse 2.4s ease-in-out infinite; }
+  @keyframes hubPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--aqua) 55%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
+}
+/* 🏠 Home mode (Dec 9): where and how long on each step, Copy on every command */
+.hub-home { display: grid; gap: 8px; scroll-margin-top: 90px; }
+.hub-where { margin: -4px 0 0; font-size: 13px; font-weight: 650; color: var(--muted); }
+.hub-code { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: middle; }
+.hub-copy { all: unset; box-sizing: border-box; cursor: pointer; flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 750; background: var(--soft-hi); color: var(--fg); transition: transform .14s var(--ease), background-color .25s var(--ease), color .25s var(--ease); }
+.hub-copy.ok { background: color-mix(in srgb, var(--aqua) 22%, transparent); color: var(--aqua); }
+.hub-copy:active { transform: scale(.94); }
+.hub-copy:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
