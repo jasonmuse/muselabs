@@ -308,6 +308,9 @@
     swap();
   }
 
+  // The pieces other tabs share (Projects, Done, Social), so every tab looks and moves the same.
+  window.MuseUI = { el, str, arr, safeUrl, inline, md, ago, fold, vt, skeleton };
+
   window.MuseHub = {
     apply(data, allReplies) {
       if (data && typeof data === 'object') hub = data;

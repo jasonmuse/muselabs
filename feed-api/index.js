@@ -28,6 +28,7 @@ import { clean, cookie, deriveKey, digest, json, parseJSON, readCookies, seal, t
 import { FEEDS, TOPICS, httpsUrl, plainText, readTopic } from './stream.js';
 import { makePrRoutes } from './prs.js';
 import { makeGlanceRoutes } from './glance.js';
+import { parseBoard } from './projects.js';
 
 export const CONFIG = {
   owner: 'jasonmuse',
@@ -277,7 +278,7 @@ function vaultTrouble(status, what) {
   return new HttpError(502, 'github', `${what} ${status}`);
 }
 
-const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!) {
+const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!) {
   repository(owner: $owner, name: $name) {
     feed: object(expression: $feed) { ... on Blob { text } }
     prefs: object(expression: $prefs) { ... on Blob { text } }
@@ -285,6 +286,7 @@ const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $pre
     stream: object(expression: $stream) { ... on Blob { text } }
     saved: object(expression: $saved) { ... on Blob { text } }
     hub: object(expression: $hub) { ... on Blob { text } }
+    board: object(expression: $board) { ... on Blob { text } }
   }
 }`;
 
@@ -298,7 +300,7 @@ async function readVault(env) {
     headers: ghHeaders(env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
     body: JSON.stringify({
       query: VAULT_QUERY,
-      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json') },
+      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md` },
     }),
   });
   if (!r.ok) throw vaultTrouble(r.status, 'read');
@@ -318,6 +320,7 @@ async function readVault(env) {
     stream: parseJSON(repo.stream && repo.stream.text),
     saved: parseJSON(repo.saved && repo.saved.text),
     hub: parseJSON(repo.hub && repo.hub.text),
+    board: repo.board && typeof repo.board.text === 'string' ? repo.board.text : null,
   };
 }
 
@@ -426,6 +429,7 @@ async function getFeed(ctx) {
     saved: savedList(v.saved),
     stream: { interests: interestsOf(v.stream) },
     hub: hubOf(v.hub),
+    projects: parseBoard(v.board),
   };
   const etag = `W/"${await digest(JSON.stringify(out))}"`;
   const headers = { etag, ...(await renewal(ctx, user)) };
