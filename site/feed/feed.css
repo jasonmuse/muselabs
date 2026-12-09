@@ -537,10 +537,11 @@ html { overscroll-behavior-y: none; }
 .tabs.away::after, .tabs.away::before { opacity: 1; }
 .seg { transition: background-color .3s var(--ease); }
 .tabs.away .seg { background: color-mix(in srgb, var(--deep) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.seg { position: relative; flex: 1; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); max-width: 360px; }
-.seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: var(--solid); box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--violet) 60%, transparent);
+.seg { position: relative; flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 3px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); max-width: 360px; }
+.seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--solid); box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--violet) 60%, transparent);
   transition: transform .42s var(--spring); }
-.tabs[data-tab="stream"] .seg-thumb { transform: translateX(100%); }
+.tabs[data-tab="feed"] .seg-thumb { transform: translateX(100%); }
+.tabs[data-tab="stream"] .seg-thumb { transform: translateX(200%); }
 .seg-tab { all: unset; box-sizing: border-box; position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; cursor: pointer;
   font-size: 14px; font-weight: 700; color: var(--muted); -webkit-tap-highlight-color: transparent; transition: color .3s var(--ease), transform .18s var(--ease); }
 .seg-tab[aria-selected="true"] { color: var(--on-solid); }
@@ -880,3 +881,78 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 /* The Work mode switch rides on the tab bar (always one tap away, and the header stays as slim as it was). */
 .mode-btn { margin-left: auto; }
 .tabs.away .mode-btn { background: color-mix(in srgb, var(--deep) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+
+/* ---------- Hub (hub.js): Muse Hub on this site (Dec 9). Needs you, Can wait, In motion, Your notes. ---------- */
+.hub-in { display: grid; gap: 14px; padding-top: 14px; }
+.hub-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.hub-h2 { font-family: var(--font-display); font-weight: 800; font-size: 22px; letter-spacing: -.02em; margin: 0; white-space: nowrap; }
+.hub-cards { display: grid; gap: 12px; }
+.hub-card { padding: 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--lift); display: grid; gap: 10px; min-width: 0;
+  transition: opacity .3s var(--ease), transform .3s var(--ease), border-color .3s var(--ease); }
+.hub-card.ticked { opacity: .62; }
+.hub-card.q { border-color: color-mix(in srgb, var(--violet) 40%, var(--line)); }
+.hub-card.ship { border-color: color-mix(in srgb, var(--amber) 45%, var(--line)); }
+.hub-top { display: flex; align-items: flex-start; gap: 10px; }
+.hub-top h3 { margin: 0; font-size: 16.5px; line-height: 1.3; font-weight: 700; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hub-kind { font-size: 18px; line-height: 1.2; }
+.hub-line { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.hub-md { color: var(--muted); font-size: 14.5px; overflow-wrap: anywhere; }
+.hub-md p { margin: 0 0 6px; } .hub-md p:last-child { margin-bottom: 0; }
+.hub-md ul { margin: 4px 0 0; padding-left: 18px; } .hub-md li { margin: 2px 0; }
+.hub-md a, .hub-list a, .hub-line a { color: var(--link); text-decoration: none; font-weight: 600; }
+.hub-md code { font-size: 12.5px; background: var(--soft); border-radius: 6px; padding: 1px 5px; word-break: break-all; }
+.hub-how { padding: 10px 12px; border-radius: 14px; background: var(--soft); }
+.hub-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn.small { padding: 9px 13px; border-radius: 12px; font-size: 14px; }
+.btn.ghost { background: transparent; }
+.chip { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 650; background: var(--soft); border: 1px solid var(--soft-line); white-space: nowrap; }
+.chip.due { color: var(--amber); }
+.chip.ok { color: var(--aqua); border-color: var(--os-line); }
+.hub-opts { display: grid; gap: 8px; }
+.hub-opts .opt { all: unset; box-sizing: border-box; cursor: pointer; padding: 11px 14px; border-radius: 14px; background: var(--soft); border: 1px solid var(--soft-line); font-weight: 600; font-size: 14.5px;
+  transition: background-color .25s var(--ease), transform .2s var(--ease), opacity .25s var(--ease); }
+.hub-opts .opt.star { border-color: color-mix(in srgb, var(--violet) 55%, transparent); }
+.hub-opts .opt.picked { background: var(--solid); color: var(--on-solid); }
+.hub-opts .opt[disabled]:not(.picked) { opacity: .45; cursor: default; }
+.hub-opts .opt:active, .hub-fold-head:active { transform: scale(.98); }
+.hub-by { margin: 0; font-size: 12px; color: var(--faint); }
+.hub-answer { display: grid; gap: 6px; }
+.hub-you { margin: 0; padding: 9px 12px; border-radius: 14px; background: var(--you); border: 1px solid var(--you-line); font-size: 14.5px; overflow-wrap: anywhere; }
+.hub-reply { padding: 9px 12px; border-radius: 14px; background: var(--os); border: 1px solid var(--os-line); color: var(--fg); }
+.hub-wait { margin: 0; font-size: 13px; color: var(--faint); }
+.hub-note-box { display: flex; gap: 8px; align-items: flex-end; }
+.hub-note-box textarea { flex: 1; min-width: 0; resize: none; font: inherit; font-size: 16px; color: var(--fg); background: var(--soft); border: 1px solid var(--soft-line); border-radius: 14px; padding: 10px 12px; min-height: 22px; transition: height .2s var(--ease); }
+.hub-note-box textarea:focus { outline: 2px solid var(--aqua); outline-offset: 0; }
+.hub-fold { border-radius: 20px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
+.hub-fold-head { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; transition: transform .2s var(--ease); }
+.hub-fold-head .hub-h { font-weight: 750; }
+.hub-fold-head .faint { flex: 1; font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-fold-head .chev { transition: transform .32s var(--ease); font-size: 20px; color: var(--faint); }
+.hub-fold.on .chev { transform: rotate(90deg); }
+.hub-fold-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .36s var(--ease); }
+.hub-fold.on .hub-fold-body { grid-template-rows: 1fr; }
+.hub-fold-in { overflow: hidden; min-height: 0; padding: 0 16px; opacity: 0; transition: opacity .3s var(--ease), padding .36s var(--ease); }
+.hub-fold.on .hub-fold-in { opacity: 1; padding: 0 16px 16px; }
+.hub-fold .hub-cards .hub-card { background: var(--soft); }
+.hub-group + .hub-group { margin-top: 12px; }
+.hub-group h4 { margin: 0 0 6px; font-size: 14px; }
+.hub-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.hub-list .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); margin-right: 8px; vertical-align: middle; }
+.hub-list .dot.live { background: var(--aqua); box-shadow: 0 0 0 0 var(--aqua); }
+.faint { color: var(--faint); } .small { font-size: 12.5px; }
+.hub-notes { display: grid; gap: 10px; margin-top: 6px; }
+.hub-note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.hub-note { display: grid; gap: 6px; }
+.hub-chat { font-size: 13px; color: var(--link); text-decoration: none; font-weight: 600; }
+.hub-skel { display: grid; gap: 12px; }
+.hub-card.shimmer { position: relative; overflow: hidden; }
+.hub-card.shimmer i { display: block; height: 14px; border-radius: 7px; background: var(--sk-a); }
+.hub-card.shimmer i:first-child { width: 60%; height: 18px; } .hub-card.shimmer i:last-child { width: 40%; }
+@media (prefers-reduced-motion: no-preference) {
+  .hub-card.shimmer::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--sk-hi), transparent); animation: sheenBig 1.4s ease-in-out infinite; background-size: 200% 100%; }
+  .hub-list .dot.live { animation: hubPulse 2s ease-out infinite; }
+  @keyframes hubPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--aqua) 60%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-card, .hub-fold-body, .hub-fold-in, .hub-fold-head .chev, .hub-opts .opt, .hub-note-box textarea { transition: none; }
+}

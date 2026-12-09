@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Muse Feed</title>
+    <title>Muse Hub</title>
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="dark light" />
@@ -12,12 +12,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Muse Feed" />
+    <meta name="apple-mobile-web-app-title" content="Muse Hub" />
     <link rel="manifest" href="/feed/manifest.webmanifest" />
     <link rel="icon" href="/feed/favicon.png" />
     <link rel="apple-touch-icon" href="/feed/apple-touch-icon.png" />
     <link rel="preload" href="/assets/fonts/bricolage-grotesque-800.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/feed/feed.css" />
+    <script src="/feed/hub.js" defer></script>
     <script src="/feed/app.js" defer blocking="render"></script>
   </head>
   <body>
@@ -38,7 +39,8 @@
       <nav class="tabs" id="tabs" aria-label="Views" hidden>
         <div class="seg" role="tablist" aria-label="Views">
           <span class="seg-thumb" id="seg-thumb" aria-hidden="true"></span>
-          <button type="button" role="tab" class="seg-tab" id="tab-feed" aria-selected="true" aria-controls="view-feed">Feed</button>
+          <button type="button" role="tab" class="seg-tab" id="tab-hub" aria-selected="true" aria-controls="view-hub">Hub</button>
+          <button type="button" role="tab" class="seg-tab" id="tab-feed" aria-selected="false" aria-controls="view-feed" tabindex="-1">Feed</button>
           <button type="button" role="tab" class="seg-tab" id="tab-stream" aria-selected="false" aria-controls="view-stream" tabindex="-1"><span class="live-dot" aria-hidden="true"></span>Stream<span class="seg-new" id="stream-new" hidden></span></button>
         </div>
         <button type="button" class="hbtn mode-btn" id="mode-btn" title="Work mode: a calmer, news-desk look (stays on this device)" aria-label="Work mode" aria-pressed="false"><svg class="i-work" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3.5 12.5h17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor"/></svg></button>
@@ -71,7 +73,9 @@
       <main id="app" hidden>
         <div class="reveal" id="banner-wrap"><div><p class="banner" id="banner"></p></div></div>
 
-        <div class="view" id="view-feed" role="tabpanel" aria-labelledby="tab-feed">
+        <div class="view hub" id="view-hub" role="tabpanel" aria-labelledby="tab-hub"></div>
+
+        <div class="view" id="view-feed" role="tabpanel" aria-labelledby="tab-feed" hidden>
           <section class="say" id="say" aria-label="Say something to Muse OS">
             <div class="say-box" id="say-box">
               <textarea id="say-text" rows="1" maxlength="4000" placeholder="Say something to Muse OS…" aria-label="Say something to Muse OS"></textarea>

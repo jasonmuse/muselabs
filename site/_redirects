@@ -1,3 +1,5 @@
 /privacy /poof/privacy 301
 /terms /poof/terms 301
 /frog-quest /frogquest/ 301
+/hub /feed/ 302
+/hub/ /feed/ 302

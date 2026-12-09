@@ -277,13 +277,14 @@ function vaultTrouble(status, what) {
   return new HttpError(502, 'github', `${what} ${status}`);
 }
 
-const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!) {
+const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!) {
   repository(owner: $owner, name: $name) {
     feed: object(expression: $feed) { ... on Blob { text } }
     prefs: object(expression: $prefs) { ... on Blob { text } }
     replies: object(expression: $replies) { ... on Tree { entries { name type object { ... on Blob { text } } } } }
     stream: object(expression: $stream) { ... on Blob { text } }
     saved: object(expression: $saved) { ... on Blob { text } }
+    hub: object(expression: $hub) { ... on Blob { text } }
   }
 }`;
 
@@ -297,7 +298,7 @@ async function readVault(env) {
     headers: ghHeaders(env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
     body: JSON.stringify({
       query: VAULT_QUERY,
-      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json') },
+      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json') },
     }),
   });
   if (!r.ok) throw vaultTrouble(r.status, 'read');
@@ -316,6 +317,7 @@ async function readVault(env) {
     replies,
     stream: parseJSON(repo.stream && repo.stream.text),
     saved: parseJSON(repo.saved && repo.saved.text),
+    hub: parseJSON(repo.hub && repo.hub.text),
   };
 }
 
@@ -401,6 +403,18 @@ async function picture(ctx) {
   });
 }
 
+// Muse Hub on the site (Dec 9: "merge them on the site so i can access them from here and from work and from
+// anywhere"): hub.json is Muse OS's mirror of the claude.ai Muse Hub (scripts/hub_sync.py site in the vault).
+// Only its known lists pass, so a stray field never reaches the page; the page draws every word as plain text.
+const HUB_LISTS = ['steps', 'questions', 'prs', 'ship', 'open', 'notes'];
+function hubOf(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = { at: clean(v.at, 40), by: clean(v.by, 120) };
+  for (const k of HUB_LISTS) out[k] = Array.isArray(v[k]) ? v[k].filter((x) => x && typeof x === 'object').slice(0, 60) : [];
+  for (const k of ['jobs', 'sessions', 'stuck']) out[k] = v[k] && typeof v[k] === 'object' && !Array.isArray(v[k]) ? v[k] : null;
+  return out;
+}
+
 async function getFeed(ctx) {
   const user = await needUser(ctx);
   const v = await readVault(ctx.env);
@@ -411,6 +425,7 @@ async function getFeed(ctx) {
     replies: v.replies.slice(0, 60).map(publicReply),
     saved: savedList(v.saved),
     stream: { interests: interestsOf(v.stream) },
+    hub: hubOf(v.hub),
   };
   const etag = `W/"${await digest(JSON.stringify(out))}"`;
   const headers = { etag, ...(await renewal(ctx, user)) };
@@ -433,6 +448,9 @@ function replyId(now) {
 function fireText(r) {
   // (Fresh feed is the one button that wakes Muse OS: the page re-reads the saved feed and the Stream by itself.)
   if (r.item === 'refresh') return `📰 Muse Feed · ${r.id} · refresh: Moo asked for a fresh feed. Prune what's stale or done and make a fresh one now (Wiki/Projects/Muse Feed.md › Work site), then answer this reply.`;
+  // Hub taps (the Hub tab: a step's ✓, a question's pick, a note, a queued Merge) go to the same place, marked so
+  // whoever answers does it the Muse Hub way (Notes/Dispatch.md in the vault › Taps from muselabs.app).
+  if (/^hub:/.test(r.item)) return `📥 Muse Hub · ${r.id} · ${r.item.split(':')[1] || 'note'}: Moo tapped something on Muse Hub at muselabs.app. His words and what it's about are in the feed's replies/${r.id}.json (only "text" is his; the rest is card text). Do it the Muse Hub way (Notes/Dispatch.md › Taps from muselabs.app), then answer in that file.`;
   return `📰 Muse Feed · ${r.id} · reply: Moo sent something on Muse Feed. His words and what they're about are in the feed's replies/${r.id}.json (only "text" is his; the rest is card text). Answer in that file.`;
 }
 
