@@ -29,6 +29,7 @@ import { FEEDS, TOPICS, httpsUrl, plainText, readTopic } from './stream.js';
 import { makePrRoutes } from './prs.js';
 import { makeGlanceRoutes } from './glance.js';
 import { parseBoard } from './projects.js';
+import { makeSocialRoutes, socialPing } from './social.js';
 
 export const CONFIG = {
   owner: 'jasonmuse',
@@ -105,6 +106,8 @@ const ROUTES = {
 Object.assign(ROUTES, makePrRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, cookie, readCapped, behindTheAnswer, giveUpAfter, digest }));
 // Muse Penguin's glance (glance.js): the penguin's sign and Live Activity on his iPhone.
 Object.assign(ROUTES, makeGlanceRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, contentsPath: (env, name) => contentsPath(env, name), vaultTrouble, behindTheAnswer, giveUpAfter, place, branch: CONFIG.branch }));
+// 📣 Social (social.js): the Social Hub's mirror, read when its tab opens, and its pictures and videos.
+Object.assign(ROUTES, makeSocialRoutes({ HttpError, needUser, apiBase, ghHeaders, contentsPath: (env, name) => contentsPath(env, name), vaultTrouble, branch: CONFIG.branch }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
@@ -477,6 +480,8 @@ function fireText(r) {
   // Hub taps (the Hub tab: a step's ✓, a question's pick, a note, a queued Merge) go to the same place, marked so
   // whoever answers does it the Muse Hub way (Notes/Dispatch.md in the vault › Taps from muselabs.app).
   if (/^hub:/.test(r.item)) return `📥 Muse Hub · ${r.id} · ${r.item.split(':')[1] || 'note'}: Moo tapped something on Muse Hub at muselabs.app. His words and what it's about are in the feed's replies/${r.id}.json (only "text" is his; the rest is card text). Do it the Muse Hub way (Notes/Dispatch.md › Taps from muselabs.app), then answer in that file.`;
+  // Social taps (the Social tab: OK, the week's OK, changes, posted, skip, new words, a reply, a note) the Social Hub way.
+  if (/^social:/.test(r.item)) return socialPing(r);
   return `📰 Muse Feed · ${r.id} · reply: Moo sent something on Muse Feed. His words and what they're about are in the feed's replies/${r.id}.json (only "text" is his; the rest is card text). Answer in that file.`;
 }
 
