@@ -966,3 +966,76 @@ test('a story’s picture: only of a story the API read, only an image, signed i
   assert.equal((await call('GET', 'thumb?t=anime&id=snotthere', { cookies: { mf_s: s }, now: SNOW })).status, 404);
   assert.equal((await call('GET', `thumb?t=anime&id=${story.id}`, { cookies: { mf_s: s }, now: SNOW })).status, 502, 'text that says it is a picture is not one');
 });
+
+// ---------- 📣 Social (social.js) ----------
+const SOCIAL = {
+  at: '2026-12-09T14:00:00Z', by: 'social_sync', source: 'https://claude.ai/artifact/x',
+  posts: [
+    { id: 'bb-1', platform: 'instagram', format: 'reel', status: 'needs_ok', title: 'No.1 Sample', caption: 'hi', poster: 'social/media/a1.jpg', video: 'social/media/a1.mp4', slides: ['javascript:alert(1)', 'https://cdn.jsdelivr.net/x.jpg', 'social/media/../x.jpg'], postedUrl: 'http://not-https.example', secret: 'nope', bufferId: 'b1' },
+    { id: 'bad id!', title: 'x' },
+    'junk',
+  ],
+  replies: [{ id: 'r1', post: 'bb-1', comment: 'nice', draft: 'thanks', url: 'https://www.instagram.com/p/x', state: 'weird' }],
+  sent: [{ id: 's1', at: '2026-12-08T10:00:00Z', kind: 'ok', post: 'bb-1', state: 'sent', files: [{ id: 'f' }] }],
+  live: { state: 'working', what: 'checking', extra: 1 },
+};
+
+test('Social: social.json comes only signed in, with only known fields, https links and our media paths, and an ETag', async () => {
+  assert.equal((await call('GET', 'social')).status, 401);
+  const s = await signIn();
+  const none = await call('GET', 'social', { cookies: { mf_s: s } });
+  assert.equal(none.status, 200);
+  assert.equal(none.json.social, null);
+  world.files.set('social.json', { text: JSON.stringify(SOCIAL), sha: 'x1' });
+  const r = await call('GET', 'social', { cookies: { mf_s: s } });
+  assert.equal(r.status, 200);
+  const [p] = r.json.social.posts;
+  assert.equal(r.json.social.posts.length, 1);
+  assert.equal(p.id, 'bb-1');
+  assert.equal(p.video, 'social/media/a1.mp4');
+  assert.deepEqual(p.slides, ['https://cdn.jsdelivr.net/x.jpg']);
+  assert.equal(p.postedUrl, undefined);
+  assert.equal(p.secret, undefined);
+  assert.equal(p.bufferId, undefined);
+  assert.equal(r.json.social.replies[0].state, 'new');
+  assert.equal(r.json.social.sent[0].files, 1);
+  assert.deepEqual(r.json.social.live, { state: 'working', what: 'checking' });
+  const again = await call('GET', 'social', { cookies: { mf_s: s }, headers: { 'if-none-match': r.headers.get('etag') } });
+  assert.equal(again.status, 304);
+});
+
+test('Social: media comes only signed in, only from social/media/, with its type, a range for video, and a download name', async () => {
+  const bytes = Buffer.from('0123456789');
+  world.files.set('social/media/a1.mp4', { bytes, text: '', sha: 'm1' });
+  const get = (q, s, headers = {}) => handle(new Request(`${ORIGIN}/feed/api/media?path=${q}`, { headers: { ...(s ? { cookie: `mf_s=${s}` } : {}), ...headers } }), ENV);
+  assert.equal((await get('social/media/a1.mp4')).status, 401);
+  const s = await signIn();
+  for (const bad of ['pictures/a.jpg', 'social/media/../feed.json', 'social/media/a.exe', 'social/media/.hidden.jpg', 'social.json']) {
+    assert.equal((await get(encodeURIComponent(bad), s)).status, 400, bad);
+  }
+  const whole = await get('social/media/a1.mp4', s);
+  assert.equal(whole.status, 200);
+  assert.equal(whole.headers.get('content-type'), 'video/mp4');
+  assert.equal(whole.headers.get('accept-ranges'), 'bytes');
+  assert.equal(await whole.text(), '0123456789');
+  const part = await get('social/media/a1.mp4', s, { range: 'bytes=2-5' });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 2-5/10');
+  assert.equal(await part.text(), '2345');
+  assert.equal((await get('social/media/a1.mp4', s, { range: 'bytes=99-' })).status, 416);
+  const dl = await get('social/media/a1.mp4&download=1', s);
+  assert.equal(dl.headers.get('content-disposition'), 'attachment; filename="a1.mp4"');
+  assert.equal((await get('social/media/nope.jpg', s)).status, 404);
+});
+
+test('Social: a Social tap is saved like any reply and pings the Social Hub way, never with his words', async () => {
+  const s = await signIn();
+  const r = await call('POST', 'send', { cookies: { mf_s: s }, body: { item: 'social:edit:bb-1', about: 'Social Hub post: No.1 Sample (Instagram)', text: 'my new caption words' } });
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(world.files.get(`replies/${r.json.reply.id}.json`).text).item, 'social:edit:bb-1');
+  assert.match(pings()[0], /^📣 Social Hub · [^ ]+ · edit: Moo tapped "new words" in the Social tab/);
+  assert.match(pings()[0], /social_sync\.py/);
+  assert.doesNotMatch(pings()[0], /my new caption|No\.1 Sample/);
+  await call('POST', 'send', { cookies: { mf_s: s }, body: { item: 'social:whatever:x', about: 'x', text: 'y' } });
+  assert.match(pings()[1], / · tap: Moo tapped "a tap"/);
+});

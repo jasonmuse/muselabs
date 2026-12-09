@@ -125,6 +125,27 @@ setInterval(() => {
   stories[t].unshift(s); born += 1;
 }, 15000).unref();
 
+
+// 📣 Social: made-up posts for made-up pages (never real posts), with the sample pictures and the sample video.
+const dayOff = (n) => { const d = new Date(Date.now() + n * 864e5); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d); };
+const social = () => ({
+  at: min(6), by: 'social_sync', source: 'https://example.com/social-hub',
+  posts: [
+    { id: 'demo-reel-1', platform: 'instagram', format: 'reel', status: 'needs_ok', title: 'No.001 A pixel critter: how does it glow?', caption: 'A made-up reel caption for trying the page.\n\nIt explains a made-up creature in three made-up facts.', tags: '#pixelart #sample #8bit', account: '@sample.pixels', avatar: '🐉', by: 'Buffer', project: 'pixels', projectName: 'Sample Pixels', date: dayOff(1), time: '9:00pm', length: '0:24', poster: 'social/media/sample-story-2.jpg', video: 'social/media/sample-pr.mp4', group: 'g1', groupTitle: 'No.001 A pixel critter', alt: 'A made-up pixel critter glowing in a cave.', notes: ['Checked: every fact is made up for this preview.'], tiktok: { caption: 'how does a pixel critter glow?', tags: '#pixelart #sample' }, shorts: { title: 'How does a pixel critter glow?', description: 'A sample Short.', tags: 'pixel, sample', playlist: 'Samples' } },
+    { id: 'demo-reel-1-tt', platform: 'tiktok', format: 'reel', status: 'needs_ok', title: 'No.001 A pixel critter (TikTok)', caption: 'how does a pixel critter glow? #pixelart', account: '@sample.pixels', avatar: '🐉', by: 'Buffer', project: 'pixels', projectName: 'Sample Pixels', date: dayOff(1), time: '9:05pm', poster: 'social/media/sample-story-2.jpg', video: 'social/media/sample-pr.mp4', group: 'g1', groupTitle: 'No.001 A pixel critter' },
+    ...[0, 1, 2, 3, 4].map((i) => ({ id: `demo-week-${i}`, platform: i % 2 ? 'threads' : 'instagram', format: i % 2 ? 'text' : 'carousel', status: 'needs_ok', title: `Week post ${i + 1}: a made-up idea`, caption: i % 2 ? 'a short made-up thread for trying the page. one app for your whole shelf, a made-up line.' : 'A made-up carousel caption.', topic: i % 2 ? 'Sample Topic' : '', tags: i % 2 ? '' : '#sample #shelf', account: '@sample.studio', avatar: '📚', by: 'Buffer', project: 'shelf', projectName: 'Sample Shelf', date: dayOff(i + 1), time: '12:30pm', batch: 'week-demo', batchTitle: 'Your week of sample posts', order: i, slides: i % 2 ? [] : ['social/media/sample-story-1.jpg', 'social/media/sample-story-3.jpg', 'social/media/sample-story-4.jpg'], alt: i % 2 ? '' : ['Slide one, made up.', 'Slide two, made up.', 'Slide three, made up.'] })),
+    { id: 'demo-reddit', platform: 'reddit', format: 'reddit', status: 'needs_ok', title: 'A made-up Reddit post', redditTitle: 'I made a tiny sample app (made up for a preview)', redditBody: 'Hi all! This is **made up**.\n\n- one list\n- no account\n\nThanks for reading.', sub: 'sampleapps', flair: 'Showcase', account: 'Your Reddit account', by: 'Jason', project: 'shelf', projectName: 'Sample Shelf', date: dayOff(2), time: '10:00am' },
+    { id: 'demo-posted', platform: 'instagram', format: 'carousel', status: 'posted', title: 'A posted sample carousel', caption: 'Already up (made up).', account: '@sample.studio', avatar: '📚', by: 'Buffer', project: 'shelf', projectName: 'Sample Shelf', date: dayOff(-2), time: '12:30pm', postedAt: iso(Date.now() - 2 * 864e5), postedUrl: 'https://example.com/p/1', results: '1.2k views · 80 likes (made up)', slides: ['social/media/sample-story-5.jpg', 'social/media/sample-story-6.jpg'] },
+    { id: 'demo-sched', platform: 'instagram', format: 'reel', status: 'scheduled', title: 'A scheduled sample reel', caption: 'Goes out by itself (made up).', account: '@sample.pixels', avatar: '🐉', by: 'Buffer', project: 'pixels', projectName: 'Sample Pixels', date: dayOff(0), time: '9:00pm', poster: 'social/media/sample-story-6.jpg', video: 'social/media/sample-pr.mp4', okAt: min(600), note: 'Checked and scheduled (made up).' },
+  ],
+  replies: [
+    { id: 'demo-r1', post: 'demo-posted', platform: 'instagram', account: '@sample.studio', from: 'sample_friend', comment: 'this looks so nice (a made-up comment)', draft: 'thank you!! more soon 🐧', url: 'https://example.com/c/1', at: min(90), state: 'new', project: 'shelf' },
+    { id: 'demo-r2', post: 'demo-posted', platform: 'instagram', from: 'another_sample', comment: 'what app is this? (made up)', draft: 'it’s a sample app, free on the store', url: 'https://example.com/c/2', at: min(400), state: 'replied', reply: 'it’s a sample app!', repliedAt: min(300), project: 'shelf' },
+  ],
+  sent: [{ id: 'demo-s1', at: min(800), kind: 'changes', post: 'demo-sched', state: 'done', text: 'can the title be shorter? (made up)', note: 'Done: shorter title (a made-up answer).', doneAt: min(780) }],
+  live: { state: 'idle', what: '' },
+});
+
 // ---------- the stand-in API ----------
 function json(res, status, body, extra = {}) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra });
@@ -199,6 +220,19 @@ async function api(req, res, path, url) {
     const name = /^pictures\/(sample-[a-z0-9-]{1,40}\.jpg)$/.exec(url.searchParams.get('path') || '');
     if (!name) return json(res, 404, { error: 'not_found' });
     try { const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url))); res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' }); return res.end(data); } catch { return json(res, 404, { error: 'not_found' }); }
+  }
+  if (req.method === 'GET' && path === 'social') {
+    await new Promise((done) => { setTimeout(done, 400); });
+    const out = { social: empty ? null : social() };
+    return json(res, 200, out, { etag: tag(out.social && out.social.posts.length) });
+  }
+  if (req.method === 'GET' && path === 'media') {
+    // Sample files only (scripts/preview/), never the vault's.
+    const name = /^social\/media\/(sample-[a-z0-9-]{1,40}\.(jpg|mp4))$/.exec(url.searchParams.get('path') || '');
+    if (!name) return json(res, 404, { error: 'not_found' });
+    const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url)));
+    res.writeHead(200, { 'content-type': name[2] === 'mp4' ? 'video/mp4' : 'image/jpeg', 'cache-control': 'no-cache' });
+    return res.end(data);
   }
   if (req.method === 'POST' && path === 'prefs') return json(res, 200, { ok: true });
   if (req.method === 'POST' && path === 'auth/out') return json(res, 200, { ok: true });
