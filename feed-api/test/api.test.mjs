@@ -71,6 +71,7 @@ function fakeWorld() {
             replies: entries.length ? { entries } : null,
             stream: files.has('stream.json') ? { text: files.get('stream.json').text } : null,
             saved: files.has('saved.json') ? { text: files.get('saved.json').text } : null,
+            hub: files.has('hub.json') ? { text: files.get('hub.json').text } : null,
           },
         },
       });
@@ -919,6 +920,26 @@ test('the feed brings his saved stories and the words Muse OS marks as his, clea
   const r = await call('GET', 'feed', { cookies: { mf_s: s } });
   assert.deepEqual(r.json.saved.map((x) => [x.id, x.title, x.name, x.topic]), [['sgood1', 'Good one', 'Anime News Network', 'anime']]);
   assert.deepEqual(r.json.stream.interests, ['Silksong', 'One Piece', 'Godot']);
+});
+
+test('the feed brings the Hub mirror with only its known lists, and a Hub tap pings the Muse Hub way', async () => {
+  const s = await signIn();
+  world.files.set('hub.json', { text: JSON.stringify({ at: '2026-12-09T13:00:00Z', by: 'a check', steps: [{ id: 'muse-os~x', title: 'Do it (2 min)' }, 'junk'], questions: [], secret: 'nope', jobs: { running: [] }, sessions: [1] }), sha: 'h1' });
+  const r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.deepEqual(r.json.hub.steps, [{ id: 'muse-os~x', title: 'Do it (2 min)' }]);
+  assert.equal(r.json.hub.secret, undefined);
+  assert.deepEqual(r.json.hub.jobs, { running: [] });
+  assert.equal(r.json.hub.sessions, null);
+  await call('POST', 'send', { cookies: { mf_s: s }, body: { item: 'hub:step:muse-os~x', about: 'Muse Hub step: Do it', text: '✓ Off my list' } });
+  assert.match(pings()[0], /^📥 Muse Hub · [^ ]+ · step: Moo tapped something on Muse Hub/);
+  assert.doesNotMatch(pings()[0], /Off my list/, 'the ping never carries his words');
+});
+
+test('without hub.json the feed still opens, with no Hub', async () => {
+  const s = await signIn();
+  const r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.hub, null);
 });
 
 test('Fresh feed is still the one tap that wakes Muse OS, and it asks for a prune too', async () => {

@@ -288,7 +288,9 @@
     get: (k, d = null) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } },
   };
-  let tab = store.get('musefeed.tab') === 'stream' ? 'stream' : 'feed';
+  // Hub comes first (Dec 9: Muse Hub and Muse Feed merged on this site); Feed and Stream are the next tabs.
+  const TABS = ['hub', 'feed', 'stream'];
+  let tab = TABS.includes(store.get('musefeed.tab')) ? store.get('musefeed.tab') : 'hub';
   let topic = store.get('musefeed.topic', 'all');
   if (topic !== 'all' && topic !== 'saved' && !Object.hasOwn(TOPICS, topic)) topic = 'all';
   const stream = new Map(); // story id → story, from every topic
@@ -680,6 +682,7 @@
     // What he saved from the Stream (on any device), and the words Muse OS marks as his there.
     if (Array.isArray(data.saved)) savedList = data.saved.map(storyOf).filter(Boolean);
     setInterests(data.stream && Array.isArray(data.stream.interests) ? data.stream.interests : interests);
+    if (window.MuseHub) window.MuseHub.apply(data.hub, replies, instant);
     const arrived = first ? [] : [...items.keys()].filter((id) => !had.has(id));
     lastNew = arrived.length;
     if (lastNew) newSince = { n: lastNew, at: now() };
@@ -695,7 +698,7 @@
     feedStamp = stamp;
     if (instant) paint();
     else if (signature() === painted) setStatus(); // the same page: only the status line may have changed
-    else if (tab === 'stream') paint(); // the Feed is out of sight: drawn without a morph, so no tap waits on one
+    else if (tab !== 'feed') paint(); // the Feed is out of sight: drawn without a morph, so no tap waits on one
     else smooth(holdRiver(paint));
     paintNewPill();
   }
@@ -1975,15 +1978,16 @@
     const go = () => {
       if (!opening && tab === 'feed') feedY = scrollY;
       tab = next; store.set('musefeed.tab', tab);
-      $('#view-feed').hidden = tab !== 'feed'; $('#view-stream').hidden = tab !== 'stream';
+      for (const t of TABS) $(`#view-${t}`).hidden = tab !== t;
       $('#tabs').dataset.tab = tab;
-      for (const [id, on] of [['#tab-feed', tab === 'feed'], ['#tab-stream', tab === 'stream']]) { $(id).setAttribute('aria-selected', String(on)); $(id).tabIndex = on ? 0 : -1; }
-      if (tab === 'stream') { paintTopics(); openStream(); } else { stopDrip(); if (!opening) scrollTo({ top: feedY, behavior: 'instant' }); }
+      for (const t of TABS) { const on = tab === t; $(`#tab-${t}`).setAttribute('aria-selected', String(on)); $(`#tab-${t}`).tabIndex = on ? 0 : -1; }
+      if (tab === 'stream') { paintTopics(); openStream(); } else { stopDrip(); if (!opening) scrollTo({ top: tab === 'feed' ? feedY : 0, behavior: 'instant' }); }
+      if (tab === 'hub' && window.MuseHub) window.MuseHub.shown();
       paintNewPill(); paintStreamDot();
     };
     if (instant) { go(); return; }
     const root = document.documentElement;
-    root.dataset.vt = next === 'stream' ? 'left' : 'right'; root.classList.add('vt-tab');
+    root.dataset.vt = TABS.indexOf(next) > TABS.indexOf(tab) ? 'left' : 'right'; root.classList.add('vt-tab');
     smooth(go);
     const done = () => { delete root.dataset.vt; root.classList.remove('vt-tab'); };
     if (morphing) morphing.finished.then(done, done); else done();
@@ -2005,11 +2009,14 @@
     if (!on) auroraWake();
     toast(on ? 'Work mode: calmer, same feed' : 'Back to the usual look');
   });
+  $('#tab-hub').addEventListener('click', () => setTab('hub'));
   $('#tab-feed').addEventListener('click', () => setTab('feed'));
   $('#tab-stream').addEventListener('click', () => setTab('stream'));
   $('#tabs').addEventListener('keydown', (e) => { // arrow keys move between the two tabs
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault(); setTab(tab === 'feed' ? 'stream' : 'feed'); $(tab === 'feed' ? '#tab-feed' : '#tab-stream').focus();
+    e.preventDefault();
+    const i = (TABS.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+    setTab(TABS[i]); $(`#tab-${tab}`).focus();
   });
   // Once the header has scrolled away, a small 📥 rides on the tab bar so the inbox is always one tap away.
   if ('IntersectionObserver' in window) {
@@ -2098,7 +2105,7 @@
   function streamChanged() {
     clearTimeout(changedTimer);
     changedTimer = setTimeout(() => {
-      if (signedIn && !$('#app').hidden && signature() !== painted) { if (tab === 'stream') paint(); else smooth(holdRiver(paint)); }
+      if (signedIn && !$('#app').hidden && signature() !== painted) { if (tab !== 'feed') paint(); else smooth(holdRiver(paint)); }
       else if (tab === 'stream') streamSync();
       paintStreamDot();
     }, 120);
@@ -2353,7 +2360,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(dripTimer); else if (tab === 'stream') drip(); });
   function paintNewPill() {
     const p = $('#newpill');
-    const n = tab === 'stream' ? (nearTop() ? 0 : newAbove) : (riverNearTop() ? 0 : feedAbove);
+    const n = tab === 'hub' ? 0 : tab === 'stream' ? (nearTop() ? 0 : newAbove) : (riverNearTop() ? 0 : feedAbove);
     if (n && inApp()) { $('#newpill-t').textContent = `${n} new`; showSoftly(p); } else if (!p.hidden) hideSoftly(p);
   }
   $('#newpill').addEventListener('click', () => toTop());
@@ -2625,6 +2632,8 @@
     addEventListener('load', () => { sw.register('/feed/sw.js', { scope: '/feed/', updateViaCache: 'none' }).catch(() => {}); });
   }
 
+  // What the Hub tab (hub.js) borrows from here: the API, the toast, the inbox and the PRs panel's passkey merge.
+  window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), check: () => load() };
   setStatus(); boot();
   if (back) { // boot() has put the saved feed on screen by now: back to the same place, with the same words up top
     if (back.y > 0) scrollTo({ top: back.y, behavior: 'instant' });
