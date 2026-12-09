@@ -278,7 +278,7 @@ function vaultTrouble(status, what) {
   return new HttpError(502, 'github', `${what} ${status}`);
 }
 
-const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!) {
+const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!) {
   repository(owner: $owner, name: $name) {
     feed: object(expression: $feed) { ... on Blob { text } }
     prefs: object(expression: $prefs) { ... on Blob { text } }
@@ -287,6 +287,7 @@ const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $pre
     saved: object(expression: $saved) { ... on Blob { text } }
     hub: object(expression: $hub) { ... on Blob { text } }
     board: object(expression: $board) { ... on Blob { text } }
+    done: object(expression: $done) { ... on Blob { text } }
   }
 }`;
 
@@ -300,7 +301,7 @@ async function readVault(env) {
     headers: ghHeaders(env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
     body: JSON.stringify({
       query: VAULT_QUERY,
-      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md` },
+      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md`, done: at('done.json') },
     }),
   });
   if (!r.ok) throw vaultTrouble(r.status, 'read');
@@ -321,6 +322,7 @@ async function readVault(env) {
     saved: parseJSON(repo.saved && repo.saved.text),
     hub: parseJSON(repo.hub && repo.hub.text),
     board: repo.board && typeof repo.board.text === 'string' ? repo.board.text : null,
+    done: parseJSON(repo.done && repo.done.text),
   };
 }
 
@@ -366,7 +368,9 @@ const publicReply = (r) => ({
 // Pictures live next to the feed, in its pictures/ folder; replies and feed items name them as "pictures/<file>".
 const PICTURE_PATH = /^pictures\/[A-Za-z0-9._-]{1,120}\.(jpe?g|png|webp|gif)$/;
 const picturePaths = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && PICTURE_PATH.test(x)).slice(0, 8) : []);
-const PICTURE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+const PICTURE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4' };
+// The ✅ Done tab's pictures and clips (done.json names them as "done/<file>"; muse-os scripts/done_sync.py).
+const DONE_MEDIA_PATH = /^done\/[A-Za-z0-9._-]{1,120}\.(jpe?g|png|webp|gif|mp4)$/;
 
 // What the bytes really are (never trust the name or the page's word for it).
 function sniffImage(b64) {
@@ -387,7 +391,7 @@ function sniffImage(b64) {
 async function picture(ctx) {
   await needUser(ctx);
   const path = ctx.url.searchParams.get('path') || '';
-  if (!PICTURE_PATH.test(path)) throw new HttpError(400, 'bad_path');
+  if (!PICTURE_PATH.test(path) && !DONE_MEDIA_PATH.test(path)) throw new HttpError(400, 'bad_path');
   const r = await fetch(`${apiBase(ctx.env)}${contentsPath(ctx.env, path)}?ref=${CONFIG.branch}`, {
     headers: ghHeaders(ctx.env.FEED_GITHUB_TOKEN, { accept: 'application/vnd.github.raw' }),
   });
@@ -418,6 +422,23 @@ function hubOf(v) {
   return out;
 }
 
+// ✅ Done (Dec 9): the Muse Done cards, mirrored into the vault (done.json, muse-os scripts/done_sync.py). Only these
+// fields pass, each capped; links are https only and media only "done/<file>" paths, which the picture route serves.
+function doneOf(v) {
+  if (!v || typeof v !== 'object' || !Array.isArray(v.cards)) return null;
+  const https = (u) => (typeof u === 'string' && /^https:\/\/\S+$/.test(u) && u.length <= 800 ? u : null);
+  const cards = v.cards.filter((c) => c && typeof c === 'object' && typeof c.id === 'string').slice(0, 400).map((c) => ({
+    id: clean(c.id, 120), project: clean(c.project, 40), emoji: clean(c.emoji, 8), title: clean(c.title, 200),
+    detail: clean(c.detail, 1200), at: clean(c.at, 40), by: clean(c.by, 120),
+    links: (Array.isArray(c.links) ? c.links : []).filter((l) => l && https(l.url)).slice(0, 8).map((l) => ({ label: clean(l.label, 60), url: l.url })),
+    media: (Array.isArray(c.media) ? c.media : []).filter((m) => m && DONE_MEDIA_PATH.test(String(m.src))).slice(0, 8).map((m) => ({
+      src: m.src, kind: m.kind === 'video' ? 'video' : 'img', loop: Boolean(m.loop),
+      w: Number.isInteger(m.w) ? m.w : null, h: Number.isInteger(m.h) ? m.h : null, caption: clean(m.caption, 160), alt: clean(m.alt, 300),
+    })),
+  }));
+  return { at: clean(v.at, 40), cards };
+}
+
 async function getFeed(ctx) {
   const user = await needUser(ctx);
   const v = await readVault(ctx.env);
@@ -430,6 +451,7 @@ async function getFeed(ctx) {
     stream: { interests: interestsOf(v.stream) },
     hub: hubOf(v.hub),
     projects: parseBoard(v.board),
+    done: doneOf(v.done),
   };
   const etag = `W/"${await digest(JSON.stringify(out))}"`;
   const headers = { etag, ...(await renewal(ctx, user)) };

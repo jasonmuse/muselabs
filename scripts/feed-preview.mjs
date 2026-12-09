@@ -35,6 +35,15 @@ const min = (m) => new Date(Date.now() - m * 60e3).toISOString();
 const iso = (t) => new Date(t).toISOString();
 
 // ---------- sample data (made up: nothing here is anyone's) ----------
+
+// Made-up ✅ Done cards, with the sample pictures and the sample clip (scripts/preview/).
+const DONE = () => ({ at: min(5), cards: [
+  { id: 'd1', project: 'sample-app', emoji: '🚀', title: 'Sample App 1.4 is live', detail: 'The new widget and a **faster search**, made up for this preview.', at: min(40), by: 'Claude (sample)', links: [{ label: 'sample #42', url: 'https://example.com/' }], media: [{ src: 'done/sample-story-1.jpg', kind: 'img', w: 1200, h: 800, caption: 'The widget' }, { src: 'done/sample-pr.mp4', kind: 'img', loop: true, w: 640, h: 360, caption: 'A loop' }] },
+  { id: 'd2', project: 'tiny-game', emoji: '🎮', title: 'Tiny Game: level 3 built', detail: 'Three pretend puzzles and a calmer soundtrack.', at: min(200), by: 'Claude (sample)', links: [], media: [{ src: 'done/sample-story-2.jpg', kind: 'img', w: 1200, h: 800 }] },
+  { id: 'd3', project: 'sample-app', emoji: '🧹', title: 'Old test files cleared', detail: 'Nothing to look at, just tidier.', at: min(60 * 26), by: 'Muse Runner (sample)', links: [], media: [] },
+  { id: 'd4', project: 'pixel-pets', emoji: '🐾', title: 'Pixel Pets sprites drawn', detail: 'Four made-up pets in 16 colors.', at: min(60 * 50), by: 'Claude (sample)', links: [{ label: 'example.com', url: 'https://example.com/' }], media: [{ src: 'done/sample-story-3.jpg', kind: 'img', w: 1200, h: 800 }, { src: 'done/sample-story-4.jpg', kind: 'img', w: 1200, h: 800 }, { src: 'done/sample-story-5.jpg', kind: 'img', w: 1200, h: 800 }] },
+] });
+
 // A made-up Projects board, read by the real parser (feed-api/projects.js).
 const day = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
 const BOARD = () => `Updated: ${day(0)} 08:25 ET · Claude (sample)
@@ -139,7 +148,7 @@ async function api(req, res, path, url) {
   if (req.method === 'GET' && path === 'feed') {
     await new Promise((done) => { setTimeout(done, 700); }); // about as long as the real one takes to ask GitHub
     for (const r of replies) if (r.state !== 'done' && r.dueAt && Date.now() >= r.dueAt) Object.assign(r, { state: 'done', note: r.item === 'refresh' ? 'Your fresh feed is in: 4 old cards pruned, 6 new ones. (A made-up answer.)' : 'Yes: it checks every time you come back now. (A made-up answer, so the inbox badge has something to show.)', answeredAt: iso(Date.now()) });
-    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] }, projects: empty ? null : parseBoard(BOARD()) };
+    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] }, projects: empty ? null : parseBoard(BOARD()), done: empty ? null : DONE() };
     const etag = tag([out.replies, out.saved, out.feed && out.feed.items.length]);
     if (req.headers['if-none-match'] === etag) return json(res, 304, null, { etag });
     return json(res, 200, out, { etag });
@@ -196,9 +205,10 @@ async function api(req, res, path, url) {
   }
   if (req.method === 'GET' && path === 'picture') {
     // Sample pictures only (scripts/preview/), never the vault's.
-    const name = /^pictures\/(sample-[a-z0-9-]{1,40}\.jpg)$/.exec(url.searchParams.get('path') || '');
+    const name = /^(?:pictures|done)\/(sample-[a-z0-9-]{1,40}\.(jpg|mp4))$/.exec(url.searchParams.get('path') || '');
     if (!name) return json(res, 404, { error: 'not_found' });
-    try { const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url))); res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' }); return res.end(data); } catch { return json(res, 404, { error: 'not_found' }); }
+    await new Promise((done) => { setTimeout(done, 150 + Math.random() * 500); });
+    try { const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url))); res.writeHead(200, { 'content-type': name[2] === 'mp4' ? 'video/mp4' : 'image/jpeg', 'cache-control': 'no-cache' }); return res.end(data); } catch { return json(res, 404, { error: 'not_found' }); }
   }
   if (req.method === 'POST' && path === 'prefs') return json(res, 200, { ok: true });
   if (req.method === 'POST' && path === 'auth/out') return json(res, 200, { ok: true });
