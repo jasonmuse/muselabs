@@ -237,3 +237,14 @@ test('on a device with nowhere to save, the worker just passes requests on to th
   w.down = true;
   await assert.rejects(w.open().response);
 });
+
+test('a PR picture that fails to load turns into a "View on GitHub" link, never an empty box', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const app = await readFile(new URL('../../site/feed/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../../site/feed/feed.css', import.meta.url), 'utf8');
+  assert.match(app, /onerror: \(\) => missing\(frame\)/);
+  assert.match(app, /addEventListener\('error', \(\) => missing\(v\)\)/);
+  assert.match(app, /View on GitHub/);
+  assert.match(css, /\.pr-m\.miss/);
+  assert.match(css, /prefers-reduced-motion: no-preference\) \{ \.pr-m\.miss/); // the fade only when motion is welcome
+});

@@ -1507,16 +1507,24 @@
     if (!kinds.length) return null;
     const src = (i) => `/feed/api/pr-media?repo=${encodeURIComponent(p.repo)}&n=${p.number}&i=${i}`;
     const pics = kinds.map((k, i) => (k === 'video' ? null : src(i))).filter(Boolean);
+    // A picture that won't load (gone, or over the size the feed hands over) becomes a small "View on GitHub" link
+    // in its place, never an empty box.
+    const missing = (node) => {
+      if (!node.isConnected) return;
+      node.replaceWith(el('a', { class: 'pr-m miss', href: safeUrl(p.url) || 'https://github.com/', target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'This picture can’t be previewed here. View it on GitHub' },
+        el('span', { text: 'Too big to preview' }), el('b', {}, 'View on GitHub ', el('span', { 'aria-hidden': 'true', text: '↗' }))));
+    };
     return el('div', { class: 'pr-media' }, kinds.map((kind, i) => {
       if (kind === 'video') {
         const v = el('video', { class: 'pr-m wait', src: src(i), loop: true, playsinline: true, autoplay: true, preload: 'metadata', 'aria-label': 'A video from the PR' });
         v.muted = true; v.defaultMuted = true;
         v.addEventListener('loadeddata', () => v.classList.remove('wait'));
+        v.addEventListener('error', () => missing(v));
         v.addEventListener('click', () => { v.controls = !v.controls; });
         return v;
       }
       const frame = el('button', { type: 'button', class: 'pr-m wait', 'aria-label': 'Open the picture', onclick: () => openLightbox(pics, pics.indexOf(src(i))) },
-        el('img', { src: src(i), alt: '', loading: 'lazy', decoding: 'async', onload: (e) => { e.currentTarget.classList.add('in'); frame.classList.remove('wait'); }, onerror: () => frame.remove() }));
+        el('img', { src: src(i), alt: '', loading: 'lazy', decoding: 'async', onload: (e) => { e.currentTarget.classList.add('in'); frame.classList.remove('wait'); }, onerror: () => missing(frame) }));
       return frame;
     }));
   }
