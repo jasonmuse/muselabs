@@ -839,6 +839,9 @@ video.pr-m { width: auto; aspect-ratio: 16 / 9; }
 .pr-m img.in { opacity: 1; }
 .pr-m.wait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, #fff 10%, transparent) 50%, transparent 70%) 0 0 / 250% 100%; }
 .pr-m:active { transform: scale(.97); }
+.pr-m.miss { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 16px; min-width: 150px; height: 84px; text-decoration: none; color: var(--muted, inherit); background: color-mix(in srgb, currentColor 7%, transparent); font-size: 12.5px; }
+.pr-m.miss b { font-weight: 600; color: var(--accent, currentColor); }
+@media (prefers-reduced-motion: no-preference) { .pr-m.miss { animation: missIn .45s var(--ease) backwards; } @keyframes missIn { from { opacity: 0; transform: scale(.96); } } }
 
 /* ---------- Work mode ----------
    The same feed with a calmer, news-desk look (Moo, Dec 8: "a work mode that still looks cool just more professional

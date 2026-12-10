@@ -4,3 +4,6 @@ site/version.txt
 Thumbs.db
 # Local previews (wrangler pages dev)
 .wrangler/
+
+# Local tool caches (Miniflare/wrangler)
+node_modules/
