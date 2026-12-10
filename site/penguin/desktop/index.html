@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Muse Penguin for your desktop: try it</title>
+    <meta name="description" content="Tiny pixel penguins that hatch right on your desktop. Download the Muse Penguin demo for Mac or Windows." />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href="https://muselabs.app/penguin/desktop/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Muse Labs" />
+    <meta property="og:url" content="https://muselabs.app/penguin/desktop/" />
+    <meta property="og:title" content="Muse Penguin for your desktop" />
+    <meta property="og:description" content="Tiny pixel penguins that hatch right on your desktop. Mac and Windows." />
+    <meta property="og:image" content="https://muselabs.app/assets/work/muse-penguin.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0E0D13" />
+    <link rel="icon" href="/assets/work/muse-penguin-icon.png" />
+    <link rel="apple-touch-icon" href="/assets/work/muse-penguin-touch.png" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <script src="/assets/motion.js" defer></script>
+    <style>
+      .brand img { image-rendering: pixelated; border-radius: 8px; }
+      .reel-frame video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #4a5c8e; }
+      .stores .store small { display: block; margin-top: 3px; font-weight: 600; font-size: 12px; opacity: 0.72; }
+      .stores .store.alt { border: 1px solid var(--border); background: var(--surface); color: var(--text, #f2f0ff); font-weight: 650; }
+      .stores .store.mine { order: -1; }
+      .steps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+      .steps .card ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.55; }
+      .steps .card b { white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/penguin/"><img src="/assets/work/muse-penguin-icon.png" alt="" width="32" height="32" />Muse Penguin</a>
+      <nav>
+        <a href="#open">Opening it</a>
+        <a href="/penguin/#help">Help</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Tiny penguins, <span class="grad">right on your desktop.</span></h1>
+        <p class="lede">
+          Pick an egg, keep it warm, and say hi to whoever hatches. They waddle, nap and slide around your screen, and before long
+          they find a world of their own. It updates itself, so this is the only download you need.
+        </p>
+        <div class="stores" id="get">
+          <a class="store" data-os="mac-arm" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-mac-arm64.dmg">Mac<small>Apple chip (M1 and later)</small></a>
+          <a class="store alt" data-os="mac-intel" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-mac-x64.dmg">Mac<small>Intel</small></a>
+          <a class="store" data-os="win" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-windows.zip">Windows<small>10 and 11 · .zip</small></a>
+        </div>
+        <p class="fine">Free · A demo for friends · Keeps its own save, apart from any other Muse Penguin</p>
+        <figure class="window reel-frame">
+          <div class="window-bar"><span></span><span></span><span></span></div>
+          <video src="/assets/penguin/desktop-first-start.mp4" poster="/assets/penguin/desktop-first-start.jpg" width="640" height="360" autoplay muted loop playsinline aria-label="An egg on a desktop hatches into a small pixel penguin; later the penguins hop through a glowing portal into a snowy world window, then crack out through its glass"></video>
+        </figure>
+      </section>
+
+      <section id="open" class="section">
+        <h2>Opening it the first time</h2>
+        <p>It isn't signed by Apple or Microsoft yet, so your computer asks once before it opens. After that it opens like anything else.</p>
+        <div class="steps">
+          <div class="card">
+            <h3>Windows</h3>
+            <ol>
+              <li>Unzip it anywhere (right-click › <b>Extract All</b>).</li>
+              <li>Open <b>Muse Penguin.exe</b> inside.</li>
+              <li>If a blue “Windows protected your PC” box shows up: <b>More info</b> › <b>Run anyway</b>.</li>
+            </ol>
+          </div>
+          <div class="card">
+            <h3>Mac</h3>
+            <ol>
+              <li>Open the .dmg and drag Muse Penguin into Applications.</li>
+              <li>Right-click it › <b>Open</b> › <b>Open</b>.</li>
+              <li>On macOS 15 and later: open it once, then System Settings › Privacy &amp; Security › <b>Open Anyway</b>.</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section class="section faq">
+        <h2>Good to know</h2>
+        <details>
+          <summary>Where do they go when I close it?</summary>
+          <p>They wait for you. Click the penguin in your tray (Windows) or menu bar (Mac) for the Penguin Hub, settings, and to hide them for a bit.</p>
+        </details>
+        <details>
+          <summary>They're too small (or too big)</summary>
+          <p>They start small. Penguin Hub › Settings › Size takes them all the way up to Chonky.</p>
+        </details>
+        <details>
+          <summary>I want to start over</summary>
+          <p>
+            Quit it, then delete the folder “Muse Penguin Demo”: on Windows it's in <code>%APPDATA%</code>, on a Mac in
+            <code>~/Library/Application Support</code>. Or keep your penguins and just watch the start again: Settings › Play the welcome again.
+          </p>
+        </details>
+        <details>
+          <summary>Found a bug, or have an idea?</summary>
+          <p>Click the penguin in your tray or menu bar › Tell Jason something…, or email <a href="mailto:admin@muselabs.app">admin@muselabs.app</a>.</p>
+        </details>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>© 2026 Jason Muse</span>
+      <a href="/penguin/">Muse Penguin</a>
+      <a href="/penguin/privacy">Privacy</a>
+      <a href="mailto:admin@muselabs.app">admin@muselabs.app</a>
+    </footer>
+    <script>
+      // (the button for the computer you're on goes first)
+      (() => {
+        const ua = navigator.userAgent, win = /Windows/.test(ua), mac = /Macintosh|Mac OS X/.test(ua);
+        const pick = win ? "win" : mac ? "mac-arm" : null;
+        const el = pick && document.querySelector('[data-os="' + pick + '"]');
+        if (el) el.classList.add("mine");
+        // (Reduce Motion: the video waits for a tap instead of playing by itself)
+        const v = document.querySelector(".reel-frame video");
+        if (v && matchMedia("(prefers-reduced-motion: reduce)").matches) { v.removeAttribute("autoplay"); v.pause(); v.controls = true; }
+      })();
+    </script>
+  </body>
+</html>
