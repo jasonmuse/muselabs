@@ -1332,3 +1332,107 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hub-notes .hub-note .hub-you { font-weight: 600; }
 .hub-notes .hub-note .hub-you .faint { font-weight: 400; }
 .hub-notes .hub-note.done { opacity: .82; }
+
+/* ---------- 🏠 Home (Dec 11): Muse Home, moved here from its artifact. The Hub's calm panels, plus little lit screens. ---------- */
+.home-sec { scroll-margin-top: calc(64px + env(safe-area-inset-top, 0px)); }
+.home-intro { max-width: 60ch; }
+.home-jump { margin: -4px -2px 0; }
+/* A screen: a picture, or a clip that plays while it's on screen. It shimmers until it has something to show. */
+.home-screen { position: relative; display: block; overflow: hidden; border-radius: 14px; background: #07081a; isolation: isolate; }
+.home-screen::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(199, 184, 255, .16), transparent); transform: translateX(-100%); pointer-events: none; transition: opacity .3s var(--ease); }
+.home-screen.ready::after, .home-screen.broken::after, .home-glyph::after { opacity: 0; animation: none; }
+.home-screen img, .home-screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); }
+.home-screen.cover img, .home-screen.cover video { object-fit: cover; }
+.home-screen.ready img, .home-screen.ready video { opacity: 1; }
+.home-screen.broken { background: var(--soft); }
+.home-glyph { display: grid; place-items: center; aspect-ratio: 1; font-size: 24px; background: var(--soft); }
+.home-play { display: none; position: absolute; inset: 0; margin: auto; width: 34px; height: 34px; border-radius: 50%; place-items: center; font-size: 13px; padding-left: 2px; box-sizing: border-box; color: #fff; background: rgba(10, 9, 19, .62); }
+.home-snd { position: absolute; right: 6px; bottom: 6px; z-index: 1; padding: 2px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: #fff; background: rgba(10, 9, 19, .62); }
+.home-open, .home-clip { all: unset; box-sizing: border-box; cursor: zoom-in; display: block; min-width: 0; -webkit-tap-highlight-color: transparent; transition: transform .2s var(--ease); }
+.home-open { border-radius: 14px; width: 100%; }
+.home-open:active, .home-clip:active { transform: scale(.97); }
+.home-open:focus-visible, .home-clip:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+@media (hover: hover) { .home-open:hover .home-screen.ready img, .home-open:hover .home-screen.ready video, .home-clip:hover .home-screen.ready img, .home-clip:hover .home-screen.ready video { transform: scale(1.03); } }
+/* ▶️ Ready: a small screen, what it is, and how to open it */
+.home-r { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: start; }
+.home-r .home-screen { aspect-ratio: 1; }
+.home-r-main { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.home-r-main h3 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
+.home-how { color: var(--fg); }
+.home-how b { display: block; margin-bottom: 2px; font-size: 11.5px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.home-in .chip { white-space: normal; text-align: left; }
+.home-in .chip.hold { color: var(--coral); }
+.home-in .chip.due::before { background: var(--amber); } .home-in .chip.hold::before { background: var(--coral); }
+.home-in .chip.info { color: var(--muted); }
+/* 🎮 Gameplay: two screens across on a phone, three on a wide page */
+.home-clips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 640px) { .home-clips { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.home-clip { display: grid; gap: 5px; align-content: start; padding: 8px 8px 11px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--lift); }
+.home-clip .home-screen { aspect-ratio: 4 / 3; border-radius: 12px; }
+.home-clip-t { padding: 3px 4px 0; font-weight: 650; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.home-clip-s { padding: 0 4px; font-size: 12.5px; color: var(--faint); }
+/* 💸 Money, 💡 Learned: rows in a panel */
+.home-panel { padding: 2px 16px; }
+.home-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; min-width: 0; }
+.home-row + .home-row, .home-headline + .home-row { border-top: 1px solid var(--line); }
+.home-row .perk-e { padding-top: 1px; }
+.home-row > .chip { flex: none; margin-top: 1px; }
+.home-headline { margin: 0; padding: 14px 0 12px; font-size: 16.5px; line-height: 1.4; font-weight: 650; color: var(--fg); }
+.home-num { flex: none; padding-top: 1px; font-size: 14.5px; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-num.neg { color: var(--coral); }
+.home-dots { gap: 8px; }
+.home-dots li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; color: var(--muted); }
+.home-dots .dot { background: var(--aqua); border-radius: 2px; transform: translateY(-1px); }
+.home-rule { margin-top: 10px; }
+.home-thumb { flex: none; width: 52px; }
+.home-thumb .home-screen, .home-thumb .home-open { border-radius: 12px; }
+.home-thumb .home-screen { aspect-ratio: 1; }
+.home-thumb .home-glyph { font-size: 22px; }
+.home-p-top { display: flex; align-items: flex-start; gap: 10px; }
+.home-p-top .perk-t { flex: 1; min-width: 0; }
+.home-tag { flex: none; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.home-grade { font-family: var(--font-display); font-weight: 800; font-size: 17px; line-height: 1.2; color: var(--aqua); }
+.home-price { font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.home-call { margin: 7px 0 0; }
+.home-tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 2px 14px; margin-top: 6px; }
+.home-tr { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 600; -webkit-tap-highlight-color: transparent; }
+.home-tr:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; border-radius: 12px; }
+.home-tr-i { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: var(--fg); background: var(--soft); border: 1px solid var(--soft-line); box-sizing: border-box; transition: background-color .3s var(--ease), color .3s var(--ease), transform .2s var(--ease); }
+.home-tr:active .home-tr-i { transform: scale(.92); }
+.home-tr.on .home-tr-i { background: var(--aqua); color: var(--night); border-color: transparent; }
+.home-tr-main { display: grid; gap: 5px; min-width: 0; }
+.home-tr-bar { display: block; height: 3px; border-radius: 2px; background: var(--soft-hi); overflow: hidden; }
+.home-tr-bar i { display: block; height: 100%; background: var(--aqua); transform: scaleX(0); transform-origin: left; transition: transform .25s linear; }
+.home-tr-t { font-size: 12.5px; font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
+.home-lives { margin: 5px 0 0; font-size: 12px; color: var(--faint); overflow-wrap: anywhere; }
+.home-lives b { color: var(--muted); font-weight: 650; }
+/* 🙋 Taps */
+.hub-card.home-tap { border-color: color-mix(in srgb, var(--amber) 38%, var(--line)); }
+/* One thing, big: it fades in over the page and settles; out the same way */
+.home-big { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: rgba(5, 6, 18, .88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .3s var(--ease); }
+.home-big.show { opacity: 1; }
+.home-big-fig { margin: 0; width: min(760px, 100%); display: grid; gap: 12px; transform: translateY(10px) scale(.95); transition: transform .38s var(--spring); }
+.home-big.show .home-big-fig { transform: none; }
+.home-big-fig video, .home-big-fig img { display: block; max-width: 100%; max-height: 68svh; margin: 0 auto; border-radius: 14px; background: #000; }
+.home-big-fig figcaption { display: grid; gap: 6px; justify-items: start; color: #e9ebff; font-size: 14.5px; }
+.home-big-fig h3 { margin: 0; font-size: 17px; font-weight: 750; color: #fff; }
+.home-big-fig p { margin: 0; color: #cfd2f2; }
+.home-big-fig p.how { color: #a9add6; font-size: 13.5px; }
+.home-big-fig .hub-row { margin-top: 4px; }
+.home-big-fig .btn { color: #fff; background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .2); }
+.home-big-fig .btn.primary { color: #0a0913; background: #f0edfb; border-color: transparent; }
+.home-big-x { all: unset; box-sizing: border-box; cursor: pointer; position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; color: #fff; background: rgba(255, 255, 255, .16); transition: transform .2s var(--ease), background-color .25s var(--ease); }
+.home-big-x:active { transform: scale(.92); }
+.home-big-x:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .home-screen::after { animation: done-shimmer 1.4s linear infinite; }
+  .home-tr.loading .home-tr-i { animation: hubPulse 1.2s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-play { display: grid; }
+  .home-screen::after { display: none; }
+  .home-screen img, .home-screen video, .home-open, .home-clip, .home-tr-i, .home-tr-bar i, .home-big, .home-big-fig, .home-big-x { transition: none; }
+  .home-open:hover .home-screen img, .home-open:hover .home-screen video, .home-clip:hover .home-screen img, .home-clip:hover .home-screen video { transform: none; }
+}

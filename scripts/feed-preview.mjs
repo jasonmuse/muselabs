@@ -104,6 +104,65 @@ const DONE = () => ({ at: min(5), cards: [
   { id: 'd4', project: 'pixel-pets', emoji: '🐾', title: 'Pixel Pets sprites drawn', detail: 'Four made-up pets in 16 colors.', at: min(60 * 50), by: 'Claude (sample)', links: [{ label: 'example.com', url: 'https://example.com/' }], media: [{ src: 'done/sample-story-3.jpg', kind: 'img', w: 1200, h: 800 }, { src: 'done/sample-story-4.jpg', kind: 'img', w: 1200, h: 800 }, { src: 'done/sample-story-5.jpg', kind: 'img', w: 1200, h: 800 }] },
 ] });
 
+// A made-up 🏠 Home: things to try, clips, a pretend money lab, lessons and taps (the sample pictures, clip and sound).
+const HOME = () => ({
+  updated: min(95), by: 'Claude (sample)', intro: 'One calm place for all of it: what you can try right now, the newest gameplay, the money lab, what we learned, and the few things that wait on you.',
+  ready: [
+    { title: '🚀 Sample App', status: ['ok', 'On TestFlight · 1.4 (42)'], what: 'The new widget and a faster search, side by side.', how: 'Open TestFlight on your phone, tap Sample App, then Update.', media: 'done/sample-story-1.jpg', clip: 'done/sample-pr.mp4', links: [] },
+    { title: '🎮 Tiny Game', status: ['ok', 'Live'], what: 'Three pretend puzzles and a calmer soundtrack.', how: 'Tap Play. It runs right in the browser.', media: 'done/sample-pr.mp4', clip: '', links: [['Play it', 'https://example.com/']] },
+    { title: '🐾 Pixel Pets', status: ['wait', 'One Merge away'], what: 'Four made-up pets in 16 colors. The demo gets built as soon as its PR merges.', how: 'Watch the clip, then tap Merge on #7.', media: 'done/sample-story-3.jpg', clip: '', links: [['Open #7', 'https://example.com/']] },
+    { title: '📻 Pretend Radio', status: ['hold', 'On hold: not streaming yet'], what: 'A made-up station with two hosts.', how: 'Nothing to open yet.', media: '', clip: '', links: [] },
+  ],
+  gameplay: [
+    { title: '🎮 Tiny Game: level 3', when: 'today · first clip', line: 'A made-up level: three switches, a moving bridge and a door that sulks.', how: 'Play it: open the sample project and press F5.', media: 'done/sample-pr.mp4', clip: '', sound: true, links: [] },
+    { title: '🐾 Pixel Pets', when: 'yesterday', line: 'Four pets walk, sit and nap.', how: 'Merged. On the shelf.', media: 'done/sample-story-2.jpg', clip: '', sound: false, links: [] },
+    { title: '🚀 Sample App: the widget', when: 'yesterday', line: 'The widget, before and after.', how: '', media: 'done/sample-story-4.jpg', clip: 'done/sample-pr.mp4', sound: false, links: [['Open it', 'https://example.com/']] },
+    { title: '🌌 A pretend night sky', when: '2 days ago', line: 'One tap on world.', how: 'Live.', media: 'done/sample-pr.mp4', clip: '', sound: false, links: [] },
+    { title: '📻 Pretend Radio, alive', when: '2 days ago', line: 'The hosts live their own day.', how: 'Not streaming yet.', media: 'done/sample-story-5.jpg', clip: '', sound: false, links: [] },
+    { title: '🐠 A sample tank', when: '3 days ago', line: 'Tap the moon and it glows.', how: 'Live.', media: 'done/sample-story-6.jpg', clip: '', sound: false, links: [] },
+  ],
+  money: {
+    asof: 'written this morning', headline: 'It’s all pretend money here. 12 made-up strategies are running on paper and nothing real is on the line.',
+    rule: 'Going real, the sample rule: 100 settled tries with a profit earns one strategy a small cap, and only on your yes.', launch: 'Putting the ready ones up for sale is about 30 minutes of your logins. The sample launch kit has every field to paste.',
+    areas: [
+      { name: '🎲 Coin flips', result: '−$12.40', plain: '6 strategies, 20 flips settled, 9 wins and 11 losses.' },
+      { name: '📈 Pretend stocks', result: '+$48.10', plain: '4 pretend portfolios, 3 days in. Too early to mean much.' },
+      { name: '🪙 Tokens', result: '−$1.05', plain: '2 strategies, just started.' },
+    ],
+    leading: ['Nothing has enough settled tries to call a leader. It takes 10 or more.', 'Pretend stocks: the sample picks are ahead by 0.3%.'],
+    products: [
+      { title: '🧱 Sample tile pack', grade: 'B+', price: '$4.99', call: ['ok', 'Ship'], note: '120 made-up tiles: slopes, water, a waterfall.', media: 'done/sample-story-2.jpg', tracks: [] },
+      { title: '🎛️ Sample shader kit', grade: 'B', price: '$6.99', call: ['wait', 'Ship after you try it 5 min'], note: '8 pretend shaders.', media: 'done/sample-pr.mp4', tracks: [] },
+      { title: '🎵 Sample loops', grade: '', price: '$9', call: ['hold', 'On hold until you listen'], note: '2 loops made in code. The music grade is yours.', media: 'done/sample-story-5.jpg', tracks: [['Sneak', 'done/sample-loop.mp3'], ['Town', 'done/sample-loop.mp3']] },
+      { title: '👕 Sample tee', grade: 'B-', price: '$28', call: ['hold', 'On hold: your call on the wordmark'], note: 'The drawing is good. The words under it are the weak part.', media: '', tracks: [] },
+      { title: '🖼️ Sample prints', grade: 'B+', price: '$5 each', call: ['ok', 'Ship'], note: '8 made-up posters.', media: 'done/sample-story-4.jpg', tracks: [] },
+      { title: '💜 Sample starter', grade: 'B', price: 'free', call: ['ok', 'Ship'], note: 'A free starter, made up.', media: 'done/sample-story-1.jpg', tracks: [] },
+      { title: '🌈 Sample wallpapers', grade: 'B-', price: 'free', call: ['hold', 'On hold as paid'], note: 'Better as a free follow magnet.', media: 'done/sample-story-6.jpg', tracks: [] },
+    ],
+    ventures: [
+      { title: '🏝️ A sample island', next: 'Join the pretend creator program, 15 min.', who: 'you' },
+      { title: '🎬 Sample reels', next: 'Build one test reel, 30 to 45 seconds. Nothing gets posted.', who: 'agent' },
+      { title: '🔗 Sample links page', next: 'Apply to two made-up programs.', who: 'you' },
+      { title: '🧩 Sample store models', next: 'List 5 candidate parts.', who: 'agent' },
+      { title: '📦 Sample shipping', next: 'Verdict: skip it. Say okay or push back.', who: 'you' },
+    ],
+  },
+  lessons: [
+    { title: 'Creative work gets the big models', line: 'Anything people watch or buy gets the careful pass before it ships. (A made-up lesson.)', lives: 'RULES.md › Lean usage' },
+    { title: 'The second post of the day needs the stronger hook', line: 'The late slot only works with the best idea, not the leftover.', lives: 'Notes/Sample/Audience.md' },
+    { title: 'An edge means beating the price', line: 'A try is only good if the real chance is higher than what it costs.', lives: 'Notes/Sample/Scoreboard.md' },
+    { title: 'Perks get watched now', line: 'Each one with what it’s worth and when it ends.', lives: 'Notes/Sample/Perks.md' },
+    { title: 'The penguin faces you', line: 'The icon rests on the normal face now.', lives: 'Assets/sample.gif' },
+    { title: 'Handing over needs a chat you open', line: 'A made-up lesson about hand-overs.', lives: 'Notes/Sample now.md' },
+  ],
+  taps: [
+    { title: '🐾 Pixel Pets batch 2: OK these 5?', line: 'Five pets to fill next week. One tap says make them.', minutes: '1 min', where: 'phone', due: 'by Sat noon', link: ['Answer in the Hub', 'https://muselabs.app/feed/'] },
+    { title: '🎮 Merge Tiny Game #7', line: 'Your comments are fixed. Watch the clip, then Merge.', minutes: '2 min', where: 'anywhere', due: '', link: ['Open #7', 'https://example.com/'] },
+    { title: '🚀 Send Sample App to review', line: 'Everything to paste is in the kit.', minutes: '20 min', where: 'mac', due: 'by Tue', link: ['Review kit', 'https://example.com/'] },
+  ],
+  tapsMore: { line: 'About 12 more no-rush steps are parked in the Hub. None of them block anything.', link: ['Open the Hub', 'https://muselabs.app/feed/'] },
+});
+
 // A made-up Projects board, read by the real parser (feed-api/projects.js).
 const day = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
 const BOARD = () => `Updated: ${day(0)} 08:25 ET · Claude (sample)
@@ -229,7 +288,7 @@ async function api(req, res, path, url) {
   if (req.method === 'GET' && path === 'feed') {
     await new Promise((done) => { setTimeout(done, 700); }); // about as long as the real one takes to ask GitHub
     for (const r of replies) if (r.state !== 'done' && r.dueAt && Date.now() >= r.dueAt) Object.assign(r, { state: 'done', note: r.item === 'refresh' ? 'Your fresh feed is in: 4 old cards pruned, 6 new ones. (A made-up answer.)' : 'Yes: it checks every time you come back now. (A made-up answer, so the inbox badge has something to show.)', answeredAt: iso(Date.now()) });
-    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] }, projects: empty ? null : parseBoard(BOARD()), done: empty ? null : DONE(), ...(empty ? {} : HUB()) };
+    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] }, projects: empty ? null : parseBoard(BOARD()), done: empty ? null : DONE(), home: empty ? null : HOME(), ...(empty ? {} : HUB()) };
     const etag = tag([out.replies, out.saved, out.feed && out.feed.items.length, out.working]);
     if (req.headers['if-none-match'] === etag) return json(res, 304, null, { etag });
     return json(res, 200, out, { etag });
@@ -286,10 +345,10 @@ async function api(req, res, path, url) {
   }
   if (req.method === 'GET' && path === 'picture') {
     // Sample pictures only (scripts/preview/), never the vault's.
-    const name = /^(?:pictures|done)\/(sample-[a-z0-9-]{1,40}\.(jpg|mp4))$/.exec(url.searchParams.get('path') || '');
+    const name = /^(?:pictures|done)\/(sample-[a-z0-9-]{1,40}\.(jpg|mp4|mp3))$/.exec(url.searchParams.get('path') || '');
     if (!name) return json(res, 404, { error: 'not_found' });
     await new Promise((done) => { setTimeout(done, 150 + Math.random() * 500); });
-    try { const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url))); res.writeHead(200, { 'content-type': name[2] === 'mp4' ? 'video/mp4' : 'image/jpeg', 'cache-control': 'no-cache' }); return res.end(data); } catch { return json(res, 404, { error: 'not_found' }); }
+    try { const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url))); res.writeHead(200, { 'content-type': { mp4: 'video/mp4', mp3: 'audio/mpeg' }[name[2]] || 'image/jpeg', 'cache-control': 'no-cache' }); return res.end(data); } catch { return json(res, 404, { error: 'not_found' }); }
   }
   if (req.method === 'GET' && path === 'social') {
     await new Promise((done) => { setTimeout(done, 400); });

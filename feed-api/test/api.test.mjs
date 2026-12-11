@@ -73,6 +73,7 @@ function fakeWorld() {
             saved: files.has('saved.json') ? { text: files.get('saved.json').text } : null,
             hub: files.has('hub.json') ? { text: files.get('hub.json').text } : null,
             working: files.has('working.json') ? { text: files.get('working.json').text } : null,
+            home: files.has('home.json') ? { text: files.get('home.json').text } : null,
             jobs: files.has('jobs-running') ? { entries: JSON.parse(files.get('jobs-running').text) } : null,
           },
         },
@@ -475,6 +476,45 @@ test('pictures come back only signed in, only from the pictures folder, with the
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.match(res.headers.get('cache-control'), /^private/);
   assert.ok(Buffer.from(await res.arrayBuffer()).equals(Buffer.from(PNG, 'base64')));
+});
+
+test('🏠 Home comes with the feed, field by field: https links, done/ media and mp3 previews only', async () => {
+  const s = await signIn();
+  assert.equal((await call('GET', 'feed', { cookies: { mf_s: s } })).json.home, null, 'no home.json yet');
+  world.files.set('home.json', { sha: 'h', text: JSON.stringify({
+    updated: '2026-12-11T14:00:00-05:00', by: 'a test', intro: 'One calm place.', secret: 'never passes',
+    ready: [
+      { title: '🎮 Sample Game', status: ['ok', 'Live'], what: 'A thing to try.', how: 'Tap Play.', media: 'done/home-sample.webp', clip: 'done/home-sample.mp4', links: [['Play', 'https://example.com/play'], ['Bad', 'http://example.com/'], ['Worse', 'javascript:alert(1)']], extra: 1 },
+      { title: 'No picture', status: ['shouting', 'Odd tone'], media: '../../AGENTS.md', clip: 'pictures/x.png' },
+      'not a row',
+    ],
+    gameplay: [{ title: 'A clip', when: 'Dec 11', line: 'What happens.', how: 'F5.', media: 'done/home-clip.mp4', sound: 'yes' }, { title: 'Loud', media: 'done/home-loud.mp4', sound: true }],
+    money: {
+      asof: 'this morning', headline: 'All paper.', rule: 'The rule.', launch: 'About 45 minutes.',
+      areas: [{ name: '🏀 Sports', result: '−$1.00', plain: 'Plain words.' }], leading: ['One line', 5],
+      products: [{ title: '🎵 Kit', grade: 'B+', price: '$9', call: ['hold', 'On hold'], note: 'Loops.', media: 'done/home-kit.webp', tracks: [['Sneak', 'done/home-k1.mp3'], ['Out', 'done/../feed.json'], ['Vid', 'done/home-x.mp4'], 'nope'] }],
+      ventures: [{ title: 'A venture', next: 'A step.', who: 'you' }, { title: 'Another', next: 'A step.', who: 'someone' }],
+    },
+    lessons: [{ title: 'A lesson', line: 'Why.', lives: 'AGENTS.md' }],
+    taps: [1, 2, 3, 4, 5, 6].map((n) => ({ title: `Tap ${n}`, line: 'Do it.', minutes: '2 min', where: 'phone', due: 'by Sat', link: ['Open', 'https://example.com/tap'] })),
+    tapsMore: { line: 'More wait in the Hub.', link: ['Open', 'ftp://example.com/'] },
+  }) });
+  const { home } = (await call('GET', 'feed', { cookies: { mf_s: s } })).json;
+  assert.deepEqual(Object.keys(home).sort(), ['by', 'gameplay', 'intro', 'lessons', 'money', 'ready', 'taps', 'tapsMore', 'updated']);
+  assert.deepEqual(home.ready[0], { title: '🎮 Sample Game', status: ['ok', 'Live'], what: 'A thing to try.', how: 'Tap Play.', media: 'done/home-sample.webp', clip: 'done/home-sample.mp4', links: [['Play', 'https://example.com/play']] });
+  assert.deepEqual([home.ready.length, home.ready[1].status, home.ready[1].media, home.ready[1].clip], [2, ['info', 'Odd tone'], '', ''], 'a path outside done/ never passes');
+  assert.deepEqual(home.gameplay.map((g) => g.sound), [false, true]);
+  assert.deepEqual(home.money.products[0].tracks, [['Sneak', 'done/home-k1.mp3']]);
+  assert.deepEqual(home.money.leading, ['One line']);
+  assert.deepEqual(home.money.ventures.map((x) => x.who), ['you', 'agent']);
+  assert.equal(home.taps.length, 5, 'five taps at most');
+  assert.deepEqual(home.tapsMore, { line: 'More wait in the Hub.', link: null });
+  // A music preview comes back like a clip: signed in only, from done/ only, as audio.
+  world.files.set('done/home-k1.mp3', { bytes: Buffer.from('ID3 pretend'), text: '', sha: 'm' });
+  assert.equal((await call('GET', 'picture?path=done/home-k1.mp3')).status, 401);
+  assert.equal((await call('GET', `picture?path=${encodeURIComponent('pictures/a.mp3')}`, { cookies: { mf_s: s } })).status, 400);
+  const res = await handle(new Request(`${ORIGIN}/feed/api/picture?path=done/home-k1.mp3`, { headers: { cookie: `mf_s=${s}` } }), ENV);
+  assert.deepEqual([res.status, res.headers.get('content-type')], [200, 'audio/mpeg']);
 });
 
 test('replies show only real picture paths', async () => {

@@ -303,6 +303,8 @@
   // apply(data, replies, instant) (each load) and shown() (each time he opens it).
   const TABS = [...document.querySelectorAll('#tabs .seg-tab')].map((b) => b.id.replace(/^tab-/, ''));
   let tab = TABS.includes(store.get('musefeed.tab')) ? store.get('musefeed.tab') : 'hub';
+  // A link can name a tab: muselabs.app/feed/#tab-home opens 🏠 Home (the old Muse Home artifact points here).
+  const hashTab = () => { const m = /^#tab-([a-z]+)$/.exec(location.hash); return m && TABS.includes(m[1]) ? m[1] : null; };
   let topic = store.get('musefeed.topic', 'all');
   if (topic !== 'all' && topic !== 'saved' && !Object.hasOwn(TOPICS, topic)) topic = 'all';
   const stream = new Map(); // story id → story, from every topic
@@ -506,7 +508,7 @@
         statusNote = 'Opening your feed';
         screen('app', true); skeleton();
       }
-      setTab(location.hash === '#home' ? 'hub' : tab, { instant: true, opening: true }); // the tab he was on last
+      setTab(location.hash === '#home' ? 'hub' : hashTab() || tab, { instant: true, opening: true }); // the tab he was on last (or the one a link names)
     }
     const r = await api('feed', { headers: cached && saved.etag ? { 'if-none-match': saved.etag } : {} });
     if (r.status === 304 && cached) { // the saved feed is still the latest: nothing to draw again
@@ -2666,7 +2668,7 @@
 
   // What the Hub tab (hub.js) borrows from here: the API, the toast, the inbox and the PRs panel's passkey merge.
   // muselabs.app/feed#home (🏠 Home mode, the heads-up text links here): the Hub, scrolled to Unblock.
-  addEventListener('hashchange', () => { if (location.hash === '#home' && signedIn) setTab('hub'); });
+  addEventListener('hashchange', () => { if (!signedIn) return; if (location.hash === '#home') setTab('hub'); else if (hashTab() && hashTab() !== tab) setTab(hashTab()); });
   window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), liveBuilds: () => builds, refreshPrs: () => loadPrs(), check: () => load() };
   setStatus(); boot();
   if (back) { // boot() has put the saved feed on screen by now: back to the same place, with the same words up top
