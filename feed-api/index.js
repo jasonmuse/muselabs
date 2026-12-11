@@ -281,7 +281,7 @@ function vaultTrouble(status, what) {
   return new HttpError(502, 'github', `${what} ${status}`);
 }
 
-const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!, $working: String!, $jobs: String!) {
+const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!, $working: String!, $jobs: String!, $home: String!) {
   repository(owner: $owner, name: $name) {
     feed: object(expression: $feed) { ... on Blob { text } }
     prefs: object(expression: $prefs) { ... on Blob { text } }
@@ -292,6 +292,7 @@ const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $pre
     board: object(expression: $board) { ... on Blob { text } }
     done: object(expression: $done) { ... on Blob { text } }
     working: object(expression: $working) { ... on Blob { text } }
+    home: object(expression: $home) { ... on Blob { text } }
     jobs: object(expression: $jobs) { ... on Tree { entries { name type object { ... on Blob { text } } } } }
   }
 }`;
@@ -306,7 +307,7 @@ async function readVault(env) {
     headers: ghHeaders(env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
     body: JSON.stringify({
       query: VAULT_QUERY,
-      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md`, done: at('done.json'), working: at('working.json'), jobs: `${CONFIG.branch}:Jobs/running` },
+      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md`, done: at('done.json'), working: at('working.json'), jobs: `${CONFIG.branch}:Jobs/running`, home: at('home.json') },
     }),
   });
   if (!r.ok) throw vaultTrouble(r.status, 'read');
@@ -330,6 +331,7 @@ async function readVault(env) {
     done: parseJSON(repo.done && repo.done.text),
     working: parseJSON(repo.working && repo.working.text),
     running: runningJobs(repo.jobs),
+    home: parseJSON(repo.home && repo.home.text),
   };
 }
 
@@ -397,9 +399,11 @@ const publicReply = (r) => ({
 // Pictures live next to the feed, in its pictures/ folder; replies and feed items name them as "pictures/<file>".
 const PICTURE_PATH = /^pictures\/[A-Za-z0-9._-]{1,120}\.(jpe?g|png|webp|gif)$/;
 const picturePaths = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && PICTURE_PATH.test(x)).slice(0, 8) : []);
-const PICTURE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4' };
+const PICTURE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mp3: 'audio/mpeg' };
 // The ✅ Done tab's pictures and clips (done.json names them as "done/<file>"; muse-os scripts/done_sync.py).
 const DONE_MEDIA_PATH = /^done\/[A-Za-z0-9._-]{1,120}\.(jpe?g|png|webp|gif|mp4)$/;
+// The 🏠 Home tab's music previews sit in the same folder (home.json names them as "done/<file>.mp3").
+const HOME_AUDIO_PATH = /^done\/[A-Za-z0-9._-]{1,120}\.mp3$/;
 
 // What the bytes really are (never trust the name or the page's word for it).
 function sniffImage(b64) {
@@ -420,7 +424,7 @@ function sniffImage(b64) {
 async function picture(ctx) {
   await needUser(ctx);
   const path = ctx.url.searchParams.get('path') || '';
-  if (!PICTURE_PATH.test(path) && !DONE_MEDIA_PATH.test(path)) throw new HttpError(400, 'bad_path');
+  if (!PICTURE_PATH.test(path) && !DONE_MEDIA_PATH.test(path) && !HOME_AUDIO_PATH.test(path)) throw new HttpError(400, 'bad_path');
   const r = await fetch(`${apiBase(ctx.env)}${contentsPath(ctx.env, path)}?ref=${CONFIG.branch}`, {
     headers: ghHeaders(ctx.env.FEED_GITHUB_TOKEN, { accept: 'application/vnd.github.raw' }),
   });
@@ -482,6 +486,42 @@ function doneOf(v) {
   return { at: clean(v.at, 40), cards };
 }
 
+// 🏠 Home (Moo, Dec 11: "i thought we were moving to make everything be on the feed page… away from artifacts"): the
+// one page for "where can i see it all?", home.json in the feed's folder (muse-os Notes/Playbooks/Agent log and Muse
+// Hub.md › 🏠 Muse Home). Five parts: what's ready to try, each game's newest clip, the Money Lab, what was learned,
+// his taps. Only these fields pass, each capped; a link is https only, and media only "done/<file>" paths (the
+// picture route serves them, signed in). A status is [tone, words]; a link is [label, url]; a track is [name, file].
+const HOME_TONES = ['ok', 'wait', 'hold', 'info'];
+function homeOf(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const rows = (x, max) => (Array.isArray(x) ? x : []).filter((y) => y && typeof y === 'object' && !Array.isArray(y)).slice(0, max);
+  const words = (x, max, n) => (Array.isArray(x) ? x : []).filter((y) => typeof y === 'string').slice(0, max).map((y) => clean(y, n));
+  const media = (p) => (typeof p === 'string' && DONE_MEDIA_PATH.test(p) ? p : '');
+  const tone = (p) => (Array.isArray(p) && clean(p[1], 80) ? [HOME_TONES.includes(p[0]) ? p[0] : 'info', clean(p[1], 80)] : null);
+  const link = (p) => (Array.isArray(p) && typeof p[1] === 'string' && /^https:\/\/\S+$/.test(p[1]) && p[1].length <= 800 ? [clean(p[0], 60) || 'Open', p[1]] : null);
+  const links = (x) => (Array.isArray(x) ? x : []).map(link).filter(Boolean).slice(0, 4);
+  const m = v.money && typeof v.money === 'object' && !Array.isArray(v.money) ? v.money : null;
+  const more = v.tapsMore && typeof v.tapsMore === 'object' && !Array.isArray(v.tapsMore) ? v.tapsMore : null;
+  return {
+    updated: clean(v.updated, 40), by: clean(v.by, 120), intro: clean(v.intro, 400),
+    ready: rows(v.ready, 12).map((r) => ({ title: clean(r.title, 120), status: tone(r.status), what: clean(r.what, 400), how: clean(r.how, 400), media: media(r.media), clip: media(r.clip), links: links(r.links) })),
+    gameplay: rows(v.gameplay, 24).map((g) => ({ title: clean(g.title, 120), when: clean(g.when, 60), line: clean(g.line, 400), how: clean(g.how, 400), media: media(g.media), clip: media(g.clip), sound: g.sound === true, links: links(g.links) })),
+    money: m ? {
+      asof: clean(m.asof, 80), headline: clean(m.headline, 400), rule: clean(m.rule, 400), launch: clean(m.launch, 400),
+      areas: rows(m.areas, 8).map((a) => ({ name: clean(a.name, 60), result: clean(a.result, 24), plain: clean(a.plain, 400) })),
+      leading: words(m.leading, 8, 400),
+      products: rows(m.products, 30).map((p) => ({
+        title: clean(p.title, 120), grade: clean(p.grade, 4), price: clean(p.price, 24), call: tone(p.call), note: clean(p.note, 400), media: media(p.media),
+        tracks: (Array.isArray(p.tracks) ? p.tracks : []).filter((t) => Array.isArray(t) && typeof t[1] === 'string' && HOME_AUDIO_PATH.test(t[1])).slice(0, 6).map((t) => [clean(t[0], 40) || 'Track', t[1]]),
+      })),
+      ventures: rows(m.ventures, 20).map((x) => ({ title: clean(x.title, 120), next: clean(x.next, 400), who: x.who === 'you' ? 'you' : 'agent' })),
+    } : null,
+    lessons: rows(v.lessons, 12).map((l) => ({ title: clean(l.title, 120), line: clean(l.line, 500), lives: clean(l.lives, 200) })),
+    taps: rows(v.taps, 5).map((t) => ({ title: clean(t.title, 120), line: clean(t.line, 400), minutes: clean(t.minutes, 20), where: clean(t.where, 20), due: clean(t.due, 40), link: link(t.link) })),
+    tapsMore: more ? { line: clean(more.line, 300), link: link(more.link) } : null,
+  };
+}
+
 async function getFeed(ctx) {
   const user = await needUser(ctx);
   const v = await readVault(ctx.env);
@@ -496,6 +536,7 @@ async function getFeed(ctx) {
     working: { sessions: workingOf(v.working), jobs: v.running || [] },
     projects: parseBoard(v.board),
     done: doneOf(v.done),
+    home: homeOf(v.home),
   };
   const etag = `W/"${await digest(JSON.stringify(out))}"`;
   const headers = { etag, ...(await renewal(ctx, user)) };

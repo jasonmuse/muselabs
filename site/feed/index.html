@@ -22,6 +22,7 @@
     <script src="/feed/projects.js" defer></script>
     <script src="/feed/social.js" defer></script>
     <script src="/feed/done.js" defer></script>
+    <script src="/feed/home.js" defer></script>
     <script src="/feed/app.js" defer blocking="render"></script>
   </head>
   <body>
@@ -43,6 +44,7 @@
         <div class="seg" role="tablist" aria-label="Views">
           <span class="seg-thumb" id="seg-thumb" aria-hidden="true"></span>
           <button type="button" role="tab" class="seg-tab" id="tab-hub" aria-selected="true" aria-controls="view-hub">Hub</button>
+          <button type="button" role="tab" class="seg-tab" id="tab-home" aria-selected="false" aria-controls="view-home" tabindex="-1">Home</button>
           <button type="button" role="tab" class="seg-tab" id="tab-feed" aria-selected="false" aria-controls="view-feed" tabindex="-1">Feed</button>
           <button type="button" role="tab" class="seg-tab" id="tab-social" aria-selected="false" aria-controls="view-social" tabindex="-1">Social<span class="seg-new" id="social-new" hidden></span></button>
           <button type="button" role="tab" class="seg-tab" id="tab-stream" aria-selected="false" aria-controls="view-stream" tabindex="-1"><span class="live-dot" aria-hidden="true"></span>Stream<span class="seg-new" id="stream-new" hidden></span></button>
@@ -80,6 +82,7 @@
         <div class="reveal" id="banner-wrap"><div><p class="banner" id="banner"></p></div></div>
 
         <div class="view hub" id="view-hub" role="tabpanel" aria-labelledby="tab-hub"></div>
+        <div class="view hub" id="view-home" role="tabpanel" aria-labelledby="tab-home" hidden></div>
         <div class="view hub" id="view-projects" role="tabpanel" aria-labelledby="tab-projects" hidden></div>
         <div class="view hub" id="view-done" role="tabpanel" aria-labelledby="tab-done" hidden></div>
 
