@@ -119,6 +119,11 @@ a.card:active { transform: scale(0.97); transition-duration: 0.12s; }
 .badge { padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; background: color-mix(in srgb, var(--pink) 14%, transparent); color: var(--pink); }
 .card.slot { border-style: dashed; }
 .card.shop { background: linear-gradient(160deg, color-mix(in srgb, var(--violet) 14%, var(--card)), var(--card) 60%); }
+.card.has-cover { padding-top: 0; overflow: hidden; }
+.card .cover { display: block; margin: 0 -18px 6px; aspect-ratio: 63 / 50; justify-self: stretch; overflow: hidden; background: var(--shimmer-a); border-bottom: 1px solid var(--line); }
+.card .cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.card.has-cover .emoji { display: none; }
+.card .price { font-size: 13px; font-weight: 650; color: var(--ink-dim); }
 .notify {
   display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border-radius: 999px;
   font-weight: 650; font-size: 14px; text-decoration: none; background: var(--ink); color: var(--bg);
