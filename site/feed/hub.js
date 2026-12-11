@@ -7,7 +7,8 @@
 //   💸 Money     💳 Perks (what to use before it resets), the money one-liners, money to-dos folded
 //   🎮 Projects  folded: what waits, by project; what else is moving; old things gone quiet
 //   ✅ Done      the last three finished things, and a door to the Done tab
-// then one box to tell Muse OS anything. Stale things hide themselves (a date that went by, an answered note).
+// then one box to tell Muse OS anything, his notes folded under it. Stale things hide themselves (a date that went by,
+// an answered note after 3 days).
 // - What it shows comes with the feed (GET /feed/api/feed › hub): hub.json in the vault, Muse OS's mirror of the
 //   claude.ai Muse Hub, written by scripts/hub_sync.py site after every Muse Hub change.
 // - What he taps goes out the way everything on this site does (POST /feed/api/send): a reply file in the vault and
@@ -102,7 +103,7 @@
     return `${Math.round(h / 24)}d ago`;
   }
   function dueText(d) {
-    const t = Date.parse(`${str(d)}T12:00:00`); if (!t) return '';
+    const t = Date.parse(`${str(d).slice(0, 10)}T12:00:00`); if (!t) return ''; // a day, or a full time: the day is what shows
     const days = Math.round((t - Date.parse(`${new Date().toLocaleDateString('en-CA')}T12:00:00`)) / 864e5);
     if (days === 0) return 'today'; if (days === 1) return 'tomorrow'; if (days < 0) return 'overdue';
     return `by ${new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
@@ -463,7 +464,7 @@
       el('button', { type: 'button', class: 'btn small hub-door', text: `See all ${cards.length} ›`, onclick: () => goTab('done') }));
   }
 
-  // ---------- 💬 one box; what's in flight under it; answered ones fold away and leave after 3 days ----------
+  // ---------- 💬 one box; his notes fold under it (in flight first); answered ones leave after 3 days ----------
   const NOTE_KEEP_MS = 3 * 864e5;
   function notes() {
     const here = replies.filter((r) => r.item === 'hub:note').map((r) => ({ id: r.id, at: r.at, text: r.text, state: r.state, answer: r.note, answeredAt: r.answeredAt, chat: '' }));
@@ -478,10 +479,10 @@
       progress(n),
       n.answer ? md(n.answer, 'hub-md hub-reply') : null,
       safeUrl(n.chat) ? el('a', { class: 'hub-chat', href: n.chat, target: '_blank', rel: 'noopener noreferrer', text: 'Open the chat ↗' }) : null);
+    const bits = [open.length && `${open.length} in flight`, answered.length && `${answered.length} answered`].filter(Boolean);
     return el('section', { class: 'hub-notes', 'aria-label': 'Tell Muse OS' },
       noteBox('hub:note', 'Tell Muse OS anything (Muse Hub at muselabs.app)', 'Tell Muse OS anything…'),
-      open.length ? el('ol', { class: 'hub-note-list' }, open.map(one)) : null,
-      answered.length ? fold('answered', [el('span', { class: 'hub-h', text: `Answered · ${answered.length}` }), el('span', { class: 'faint', text: 'the last 3 days' })], el('ol', { class: 'hub-note-list' }, answered.map(one))) : null);
+      open.length || answered.length ? fold('notes', [el('span', { class: 'hub-h', text: 'Your notes' }), el('span', { class: 'faint', text: bits.join(' · ') })], el('ol', { class: 'hub-note-list' }, [...open, ...answered].map(one))) : null);
   }
 
   function skeleton() {
