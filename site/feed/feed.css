@@ -934,11 +934,11 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hub-fold-head .hub-h { font-weight: 750; }
 .hub-fold-head .faint { flex: 1; font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-fold-head .chev { transition: transform .32s var(--ease); font-size: 20px; color: var(--faint); }
-.hub-fold.on .chev { transform: rotate(90deg); }
+.hub-fold.on > .hub-fold-head .chev { transform: rotate(90deg); }
 .hub-fold-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .36s var(--ease); }
-.hub-fold.on .hub-fold-body { grid-template-rows: 1fr; }
+.hub-fold.on > .hub-fold-body { grid-template-rows: 1fr; }
 .hub-fold-in { overflow: hidden; min-height: 0; padding: 0 16px; opacity: 0; transition: opacity .3s var(--ease), padding .36s var(--ease); }
-.hub-fold.on .hub-fold-in { opacity: 1; padding: 0 16px 16px; }
+.hub-fold.on > .hub-fold-body > .hub-fold-in { opacity: 1; padding: 0 16px 16px; }
 .hub-fold .hub-cards .hub-card { background: var(--soft); }
 .hub-group + .hub-group { margin-top: 12px; }
 .hub-group h4 { margin: 0 0 6px; font-size: 14px; }
@@ -1244,3 +1244,83 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hub-copy.ok { background: color-mix(in srgb, var(--aqua) 22%, transparent); color: var(--aqua); }
 .hub-copy:active { transform: scale(.94); }
 .hub-copy:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+
+/* ---------- Hub, redone calm (Dec 11): ⭐ Today · 💸 Money · 🎮 Projects · ✅ Done. One thing, one place. ---------- */
+.hub-in { gap: 18px; }
+.hub-sec { display: grid; gap: 10px; min-width: 0; }
+.hub-h2 { font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.hub-h2-e { font-size: .92em; }
+.hub-sub { margin: 0; font-size: 13.5px; color: var(--faint); }
+.hub-sub b { color: var(--muted); font-weight: 700; }
+.hub-home .hub-now { margin-top: 2px; }
+.hub-now-list.flat { padding: 0; border: 0; background: none; border-radius: 0; }
+/* A card is two lines and one button; its steps open under it */
+.hub-card { gap: 8px; padding: 14px 16px; }
+.hub-top h3 { font-size: 16px; }
+.hub-where { margin: -3px 0 0; }
+.hub-line { font-size: 14.5px; }
+.hub-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .34s var(--ease); margin-top: -8px; }
+.hub-more.on { grid-template-rows: 1fr; margin-top: 0; }
+.hub-more-in { overflow: hidden; min-height: 0; display: grid; gap: 10px; opacity: 0; transition: opacity .28s var(--ease); }
+.hub-more.on .hub-more-in { opacity: 1; padding-bottom: 2px; }
+.hub-more-in .hub-note-box { padding: 2px; }
+.hub-more-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); margin-left: auto; }
+.hub-more-btn .chev { display: inline-block; font-size: 16px; line-height: 1; transition: transform .3s var(--ease); }
+.hub-more-btn[aria-expanded="true"] .chev { transform: rotate(90deg); }
+/* Panels: perks, money lines, the last three done */
+.hub-panel { list-style: none; margin: 0; padding: 4px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--lift); display: grid; min-width: 0; }
+.hub-panel.perks { padding: 14px 16px 6px; gap: 4px; }
+.perk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.perk-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.perk, .money-lines li, .done-mini li { display: flex; align-items: center; gap: 12px; padding: 11px 0; min-width: 0; transition: opacity .35s var(--ease); }
+.perk + .perk, .money-lines li + li, .done-mini li + li { border-top: 1px solid var(--line); }
+.perk.used { opacity: .55; }
+.perk-main { flex: 1; min-width: 0; }
+.perk-t { margin: 0; font-weight: 650; font-size: 14.5px; overflow-wrap: anywhere; }
+.perk-t a { color: var(--fg); text-decoration: none; }
+.perk-s { margin: 2px 0 0; font-size: 13px; color: var(--faint); overflow-wrap: anywhere; }
+.perk-s a { color: var(--link); text-decoration: none; font-weight: 600; }
+.perk-e { flex: none; width: 26px; text-align: center; font-size: 17px; }
+.perk.used .perk-e { color: var(--aqua); font-weight: 800; font-size: 14px; }
+.perk-days { flex: none; min-width: 58px; box-sizing: border-box; text-align: center; padding: 5px 8px; border-radius: 12px; font-size: 12.5px; font-weight: 750; background: var(--soft); border: 1px solid var(--soft-line); color: var(--muted); }
+.perk-days.hot { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 12%, transparent); }
+.perk-used { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 800; color: var(--muted); background: var(--soft); border: 1px solid var(--soft-line); transition: transform .16s var(--ease), background-color .25s var(--ease), color .25s var(--ease); }
+.perk-used:hover { background: var(--soft-hi); color: var(--aqua); } .perk-used:active { transform: scale(.92); } .perk-used:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+.perk-used[disabled] { opacity: .5; }
+/* Folds inside the page's panels sit flat; a fold inside a fold is a quiet row */
+.hub-panel .hub-fold, .hub-fold .hub-fold { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+.hub-panel .hub-fold-head, .hub-fold .hub-fold .hub-fold-head { padding: 12px 0; }
+.hub-panel .hub-fold-in, .hub-fold .hub-fold .hub-fold-in { padding: 0; }
+.hub-panel .hub-fold.on > .hub-fold-body > .hub-fold-in, .hub-fold .hub-fold.on > .hub-fold-body > .hub-fold-in { padding: 0 0 10px; }
+.hub-panel .hub-fold-head .hub-h, .hub-fold .hub-fold .hub-fold-head .hub-h { font-size: 14px; font-weight: 650; color: var(--muted); }
+.hub-now .hub-fold { border: 0; background: none; }
+.hub-now .hub-fold-head { padding: 6px 16px; } .hub-now .hub-fold-head .hub-h { font-size: 13.5px; font-weight: 650; color: var(--faint); }
+.hub-fold-head .hub-h.big { font-family: var(--font-display); font-weight: 800; font-size: 20px; letter-spacing: -.02em; display: inline-flex; align-items: center; gap: 8px; }
+.hub-fold-in > .hub-group:first-child { margin-top: 2px; }
+.hub-group h4 { font-size: 13px; letter-spacing: .02em; color: var(--muted); margin: 0 0 8px; }
+.hub-fold-in > .hub-list + .hub-list { margin-top: 8px; }
+.hub-door { justify-self: start; margin-top: 12px; color: var(--muted); }
+.hub-sec > .hub-door { margin-top: 0; }
+.hub-notes { margin-top: 4px; }
+.hub-notes > .hub-fold { background: none; border: 0; }
+.hub-notes > .hub-fold .hub-fold-head { padding: 6px 2px; } .hub-notes > .hub-fold .hub-fold-in { padding: 0 2px; } .hub-notes > .hub-fold.on > .hub-fold-body > .hub-fold-in { padding: 6px 2px 4px; }
+.hub-notes > .hub-fold .hub-h { font-size: 14px; font-weight: 650; color: var(--muted); }
+/* A row: the same card, folded to its title, inside Money to-dos, Projects and Gone quiet */
+.hub-cards.rows { gap: 0; }
+.hub-rowcard { padding: 0; gap: 0; border: 0; border-radius: 0; background: none !important; box-shadow: none; }
+.hub-rowcard + .hub-rowcard { border-top: 1px solid var(--line); }
+.hub-rowhead { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 0; -webkit-tap-highlight-color: transparent; transition: transform .2s var(--ease); }
+.hub-rowhead:active { transform: scale(.985); }
+.hub-rowhead:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; border-radius: 10px; }
+.hub-rowmain { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.hub-rowtitle { font-weight: 650; font-size: 14.5px; overflow-wrap: anywhere; }
+.hub-rowsub { font-size: 13px; color: var(--faint); }
+.hub-rowhead .chev { flex: none; font-size: 18px; color: var(--faint); transition: transform .3s var(--ease); }
+.hub-rowhead[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.hub-rowcard .hub-more { margin-top: 0; }
+.hub-rowcard .hub-more.on .hub-more-in { padding: 2px 2px 14px; }
+.hub-fold .hub-list a { color: var(--fg); font-weight: 500; }
+.hub-group + .hub-group { margin-top: 14px; }
+@media (prefers-reduced-motion: reduce) {
+  .hub-rowhead, .hub-rowhead .chev, .hub-more, .hub-more-in, .hub-more-btn .chev, .perk, .perk-used, .money-lines li, .done-mini li { transition: none; }
+}

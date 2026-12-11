@@ -448,7 +448,21 @@ function hubOf(v) {
   const out = { at: clean(v.at, 40), by: clean(v.by, 120) };
   for (const k of HUB_LISTS) out[k] = Array.isArray(v[k]) ? v[k].filter((x) => x && typeof x === 'object').slice(0, 60) : [];
   for (const k of ['jobs', 'sessions', 'stuck']) out[k] = v[k] && typeof v[k] === 'object' && !Array.isArray(v[k]) ? v[k] : null;
+  out.money = moneyOf(v.money);
   return out;
+}
+// 💸 Money on the Hub (Dec 11): 💳 perks with the day each window closes (muse-os scripts/perks.py writes them from
+// Notes/Money/Perks.md) and a few one-liners. Only these fields pass, each capped; a link is https only.
+function moneyOf(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+  const https = (u) => (typeof u === 'string' && /^https:\/\/\S+$/.test(u) && u.length <= 800 ? u : '');
+  const day = (d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '');
+  const rows = (list, max) => (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && /^[A-Za-z0-9._~@-]{1,80}$/.test(x.id)).slice(0, max);
+  return {
+    at: clean(m.at, 40),
+    perks: rows(m.perks, 40).map((p) => ({ id: p.id, card: clean(p.card, 60), emoji: clean(p.emoji, 8), perk: clean(p.perk, 120), worth: clean(p.worth, 40), by: day(p.by), cadence: clean(p.cadence, 40), used: p.used === true, how: clean(p.how, 200) })),
+    lines: rows(m.lines, 6).map((l) => ({ id: l.id, emoji: clean(l.emoji, 8), title: clean(l.title, 60), line: clean(l.line, 200), url: https(l.url) })),
+  };
 }
 
 // ✅ Done (Dec 9): the Muse Done cards, mirrored into the vault (done.json, muse-os scripts/done_sync.py). Only these

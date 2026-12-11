@@ -694,7 +694,7 @@
     // What he saved from the Stream (on any device), and the words Muse OS marks as his there.
     if (Array.isArray(data.saved)) savedList = data.saved.map(storyOf).filter(Boolean);
     setInterests(data.stream && Array.isArray(data.stream.interests) ? data.stream.interests : interests);
-    if (window.MuseHub) window.MuseHub.apply(data.hub || data.working ? { ...(data.hub || {}), working: data.working || null } : null, replies, instant);
+    if (window.MuseHub) window.MuseHub.apply(data.hub || data.working ? { ...(data.hub || {}), working: data.working || null, doneCards: data.done && Array.isArray(data.done.cards) ? data.done.cards.slice(0, 40).map((c) => ({ id: c.id, emoji: c.emoji, title: c.title, project: c.project, at: c.at })) : [] } : null, replies, instant);
     for (const t of Object.values(window.MuseTabs || {})) if (t && t.apply) t.apply(data, replies, instant);
     const arrived = first ? [] : [...items.keys()].filter((id) => !had.has(id));
     lastNew = arrived.length;
