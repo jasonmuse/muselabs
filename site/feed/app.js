@@ -160,11 +160,20 @@
       if (watch.addEventListener) watch.addEventListener('change', fit);
       requestAnimationFrame(snap);
     };
-    // The head bobs every 200ms while the page is in front, as in the GIF (and holds still with Reduce Motion).
+    // It faces you: frame 0 is the normal face, and the head tips up only for a quick double bob every few
+    // seconds while the page is in front (Moo, Dec 10: "the one used is always the face down like normal not
+    // looking up"). Reduce Motion, a hidden page or a still-loading one: the normal face, held.
+    const BOB = [[1, 200], [0, 200], [1, 200], [0, 2600]]; // [frame, ms]: up, down, up, then rest facing you
+    let beat = BOB.length - 1;
     const tick = () => {
-      clearInterval(timer); timer = null;
-      if (reduced || document.hidden || !ready) { if (frame) { frame = 0; draw(); } return; }
-      timer = setInterval(() => { frame = 1 - frame; draw(); }, 200);
+      clearTimeout(timer); timer = null;
+      if (reduced || document.hidden || !ready) { if (frame) { frame = 0; draw(); } beat = BOB.length - 1; return; }
+      const step = () => {
+        beat = (beat + 1) % BOB.length;
+        frame = BOB[beat][0]; draw();
+        timer = setTimeout(step, BOB[beat][1]);
+      };
+      timer = setTimeout(step, BOB[beat][1]);
     };
     fit();
     addEventListener('resize', fit);
