@@ -1324,3 +1324,11 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 @media (prefers-reduced-motion: reduce) {
   .hub-rowhead, .hub-rowhead .chev, .hub-more, .hub-more-in, .hub-more-btn .chev, .perk, .perk-used, .money-lines li, .done-mini li { transition: none; }
 }
+/* His notes: one clear block each (Dec 9: "very hard to read all just blends together") */
+.hub-notes .hub-note-list { gap: 0; }
+.hub-notes .hub-note { padding: 14px 0; gap: 8px; }
+.hub-notes .hub-note:first-child { padding-top: 4px; }
+.hub-notes .hub-note + .hub-note { border-top: 1px solid var(--line); }
+.hub-notes .hub-note .hub-you { font-weight: 600; }
+.hub-notes .hub-note .hub-you .faint { font-weight: 400; }
+.hub-notes .hub-note.done { opacity: .82; }
