@@ -1,0 +1,41 @@
+{
+  "_readme": "The one data file behind /links and /shop. Agents: fill in the slots in \"uses\" (name, blurb, url, program) once Jason has the affiliate program link. A slot with url null shows as 'Link coming soon'; with a url it becomes a real link (rel=sponsored) with an 'Affiliate' badge when \"affiliate\" is true. Never invent a product Jason doesn't use; never put a secret here (this file is public). Merch and kits flip from status 'soon' to 'live' with a url when they exist.",
+  "profile": {
+    "name": "Jason Muse",
+    "handle": "Muse Labs",
+    "line": "I make apps, games and music in Boston, one person, most nights.",
+    "email": "admin@muselabs.app"
+  },
+  "featured": [
+    { "name": "Muse Shelf", "blurb": "Every movie, show, game and book on one shelf. Free on iPhone.", "url": "https://apps.apple.com/us/app/muse-shelf-movies-tv-games/id6761553132", "icon": "/assets/shelf/muse-shelf-icon.webp", "chip": "App Store · Free", "primary": true },
+    { "name": "Muse Jukebox", "blurb": "My tracks and game soundtracks, shuffled new every time.", "url": "https://jasonmuse.github.io/muse-jukebox/", "icon": "/assets/work/muse-jukebox.jpg", "chip": "Press play" },
+    { "name": "Instagram", "blurb": "What shipped, what's next.", "url": "https://www.instagram.com/jasonwmuse/", "emoji": "📸", "chip": "@jasonwmuse" }
+  ],
+  "apps": [
+    { "name": "Muse Shelf", "blurb": "Every movie, show, game and book you're into, on one shelf.", "url": "https://apps.apple.com/us/app/muse-shelf-movies-tv-games/id6761553132", "icon": "/assets/shelf/muse-shelf-icon.webp", "chip": "App Store · Free" },
+    { "name": "Frog Quest+", "blurb": "Climb the World Tree, then keep going in endless mode.", "url": "https://apps.apple.com/us/app/frog-quest/id6761079354", "icon": "/assets/work/frog-quest-icon.jpg", "chip": "App Store" },
+    { "name": "Poof", "blurb": "Clears the screenshots you already sent to AI apps.", "url": "/poof/", "icon": "/assets/shelf/poof-icon.webp", "chip": "Coming soon" },
+    { "name": "Muse Penguin", "blurb": "Tiny pixel penguins for your desktop and your phone.", "url": "/penguin/", "icon": "/assets/work/muse-penguin-touch.png", "pixel": true, "chip": "In the lab" }
+  ],
+  "games": [
+    { "name": "Countdown Island", "blurb": "Jump, dive and slide across an island before the bomb hits zero.", "url": "https://amused.itch.io/countdown-island", "icon": "/assets/work/countdown-island.jpg", "chip": "itch.io" },
+    { "name": "Frog Quest", "blurb": "The climb-and-retry original that grew into Frog Quest+.", "url": "https://amused.itch.io/frog-quest", "icon": "/assets/work/frog-quest.jpg", "chip": "itch.io" },
+    { "name": "Boombox Swarm", "blurb": "An arcade game that gets harder the longer you last.", "url": "https://amused.itch.io/boombox-swarm", "icon": "/assets/work/boombox-swarm.jpg", "chip": "itch.io" },
+    { "name": "Upside-Down Pineapple Race", "blurb": "Where it all started: made solo in 48 hours.", "url": "https://amused.itch.io/upside-down-pineapple-race", "icon": "/assets/work/pineapple-race.jpg", "chip": "itch.io" }
+  ],
+  "uses": {
+    "title": "Things I use",
+    "blurb": "The gear and tools behind the apps and games. Picks land here as I add them.",
+    "disclosure": "Some links here are affiliate links: if you buy through one, Muse Labs may earn a small commission, at no extra cost to you.",
+    "slots": [
+      { "category": "Make", "emoji": "⌨️", "title": "Dev tools", "blurb": "What I build the apps and games in.", "name": null, "url": null, "program": null, "affiliate": true },
+      { "category": "Desk", "emoji": "🖥️", "title": "Desk setup", "blurb": "The screen, keyboard and chair that get the hours.", "name": null, "url": null, "program": null, "affiliate": true },
+      { "category": "Sound", "emoji": "🎧", "title": "Music gear", "blurb": "How the tracks and soundtracks get made.", "name": null, "url": null, "program": null, "affiliate": true },
+      { "category": "Play", "emoji": "🎮", "title": "Games and gear", "blurb": "What I play, and what I play it on.", "name": null, "url": null, "program": null, "affiliate": true }
+    ]
+  },
+  "shop": [
+    { "id": "merch", "emoji": "👕", "title": "Merch", "blurb": "Penguin shirts, stickers and mugs, printed when you order.", "status": "soon", "url": null, "notify": "Tell me when it's here" },
+    { "id": "kits", "emoji": "🧰", "title": "Kits & assets", "blurb": "Game kits, pixel art and printables I made for myself, packed up for you.", "status": "soon", "url": null, "notify": "Tell me when it's here" }
+  ]
+}

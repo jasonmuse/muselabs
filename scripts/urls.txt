@@ -23,5 +23,10 @@
 /assets/home.css      200               the homepage's style
 /assets/og-muselabs.jpg 200             the picture shown when the homepage is shared
 /no-such-page-here    404               the Muse Labs "Page not found" page
+/links/                200               link-in-bio page (reads assets/links.json)
+/shop/                 200               things I use (affiliate slots), merch and kits coming soon
+/assets/links.json     200               the data file behind /links and /shop
+/assets/links.css      200
+/assets/links.js       200
 /feed/                200               Muse Feed, Moo's private feed (its sign-in page; not in the sitemap)
 /feed/api/ping        200               Muse Feed's API is deployed (says only whether its keys are set)
