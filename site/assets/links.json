@@ -1,5 +1,5 @@
 {
-  "_readme": "The one data file behind /links and /shop. Agents: fill in the slots in \"uses\" (name, blurb, url, program) once Jason has the affiliate program link. A slot with url null shows as 'Link coming soon'; with a url it becomes a real link (rel=sponsored) with an 'Affiliate' badge when \"affiliate\" is true. Never invent a product Jason doesn't use; never put a secret here (this file is public). Merch and kits flip from status 'soon' to 'live' with a url when they exist.",
+  "_readme": "The one data file behind /links and /shop. Agents: fill in the slots in \"uses\" (name, blurb, url, program) once Jason has the affiliate program link. A slot with url null shows as 'Link coming soon'; with a url it becomes a real link (rel=sponsored) with an 'Affiliate' badge when \"affiliate\" is true. Never invent a product Jason doesn't use; never put a secret here (this file is public). Each shop card flips from status 'soon' to 'live' when its store link exists: set url to the store page (https only) and status to live, and the chip reads Get it on <store>. cover is a picture under /assets/shop/ (pixel true keeps pixel art crisp); price shows beside the chip.",
   "profile": {
     "name": "Jason Muse",
     "handle": "Muse Labs",
@@ -35,7 +35,11 @@
     ]
   },
   "shop": [
-    { "id": "merch", "emoji": "👕", "title": "Merch", "blurb": "Penguin shirts, stickers and mugs, printed when you order.", "status": "soon", "url": null, "notify": "Tell me when it's here" },
-    { "id": "kits", "emoji": "🧰", "title": "Kits & assets", "blurb": "Game kits, pixel art and printables I made for myself, packed up for you.", "status": "soon", "url": null, "notify": "Tell me when it's here" }
+    {"id": "moonpond", "emoji": "🧱", "title": "Moonpond pixel pack", "blurb": "6 animated friends, tiles, items, a UI kit and a pixel font, all in one 32-colour palette (16×16).", "cover": "/assets/shop/moonpond-pixel-pack.png", "pixel": true, "price": "$4.99", "store": "itch.io", "status": "soon", "url": null, "notify": "Tell me when it's here"},
+    {"id": "monsters", "emoji": "🐉", "title": "Moonpond Monsters", "blurb": "Ten animated monsters, two 64×64 bosses and the fire, ink and lightning they throw (32×32).", "cover": "/assets/shop/moonpond-monsters.png", "pixel": true, "price": "$6.99", "store": "itch.io", "status": "soon", "url": null, "notify": "Tell me when it's here"},
+    {"id": "scene-kit-1", "emoji": "🎮", "title": "Scene Kit 1", "blurb": "Four seamless game scenes as stems, plus 35 sound effects. Retro chiptune and PS1 style, royalty-free.", "cover": "/assets/shop/scene-kit-1.png", "pixel": true, "price": "$9", "store": "itch.io and Gumroad", "status": "soon", "url": null, "notify": "Tell me when it's here"},
+    {"id": "calm-life-os", "emoji": "🗂️", "title": "Calm Life OS for Obsidian", "blurb": "One planning screen, a small second brain and rules any AI follows, in plain markdown. Free Starter, $29 Full.", "cover": "/assets/shop/calm-life-os.jpg", "price": "Free + $29", "store": "Payhip", "status": "soon", "url": null, "notify": "Tell me when it's here"},
+    {"id": "pixel-prints", "emoji": "🖼️", "title": "Pixel bestiary prints", "blurb": "Six printable field-guide posters (kraken, phoenix, hydra and more), sharp at every size up to 24×36.", "cover": "/assets/shop/pixel-prints.jpg", "price": "$5 each · $16 for six", "store": "Etsy", "status": "soon", "url": null, "notify": "Tell me when it's here"},
+    {"id": "merch", "emoji": "👕", "title": "Pixel creature tees", "blurb": "Kraken, anglerfish and Muse Penguin shirts, printed when you order.", "cover": "/assets/shop/merch-kraken-tee.jpg", "price": "$28 to $30", "store": "Fourthwall", "status": "soon", "url": null, "notify": "Tell me when it's here"}
   ]
 }
