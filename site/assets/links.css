@@ -1,0 +1,160 @@
+/* /links and /shop: the link-in-bio page and the shop shelf.
+   Same fonts and colors as the homepage (home.css), but light and dark both. Liquid motion: nothing pops. */
+
+@font-face { font-family: "Bricolage Grotesque"; src: url("/assets/fonts/bricolage-grotesque-800.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("/assets/fonts/bricolage-grotesque-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Silkscreen"; src: url("/assets/fonts/silkscreen-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+
+:root {
+  --bg: #0c0b13;
+  --bg-glow: rgba(143, 99, 255, 0.28);
+  --ink: #f5f3fb;
+  --ink-dim: #aaa5bd;
+  --ink-faint: #8a85a1;
+  --card: #16141f;
+  --card-hover: #1d1a2a;
+  --line: #2a2640;
+  --accent: #19e6c1;
+  --accent-ink: #0c0b13;
+  --violet: #8f63ff;
+  --pink: #ff3d8b;
+  --shimmer-a: #1b1827;
+  --shimmer-b: #292539;
+  --font-display: "Bricolage Grotesque", "Segoe UI Variable Display", system-ui, sans-serif;
+  --font-pixel: "Silkscreen", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --spring: cubic-bezier(0.2, 0.9, 0.25, 1.12);
+  color-scheme: dark light;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f3ee;
+    --bg-glow: rgba(143, 99, 255, 0.16);
+    --ink: #1b1726;
+    --ink-dim: #565068;
+    --ink-faint: #706a84;
+    --card: #ffffff;
+    --card-hover: #fbf9ff;
+    --line: #e2dcee;
+    --accent: #0b8f7a;
+    --accent-ink: #ffffff;
+    --violet: #6b3fe0;
+    --pink: #d61f6d;
+    --shimmer-a: #ece7f3;
+    --shimmer-b: #f8f5fc;
+  }
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0; min-height: 100vh;
+  background: radial-gradient(900px 520px at 50% -140px, var(--bg-glow), transparent 70%), var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+img { max-width: 100%; display: block; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 10px; }
+.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
+.col { width: 100%; max-width: 640px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-left, 0px)) 56px max(20px, env(safe-area-inset-right, 0px)); }
+.col.wide { max-width: 880px; }
+
+/* ---------- top ---------- */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0 6px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--font-display); font-weight: 800; font-size: 19px; letter-spacing: -0.01em; }
+.brand img { width: 28px; height: 28px; }
+.top nav { display: flex; gap: 18px; font-size: 14.5px; }
+.top nav a { text-decoration: none; color: var(--ink-dim); transition: color 0.2s var(--ease-out); }
+.top nav a:hover, .top nav a[aria-current] { color: var(--ink); }
+
+/* ---------- profile ---------- */
+.profile { text-align: center; padding: 22px 0 8px; }
+.avatar { width: 96px; height: 96px; margin: 0 auto 14px; display: grid; place-items: center; border-radius: 50%; background: var(--card); border: 1px solid var(--line); box-shadow: 0 14px 40px -14px var(--violet); }
+.avatar img { width: 64px; height: 64px; }
+.kicker { display: inline-block; margin: 0 0 10px; font-family: var(--font-pixel); font-size: 11.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
+.kicker::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 9px; background: currentColor; vertical-align: 1px; }
+h1 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: clamp(34px, 9vw, 48px); line-height: 1; letter-spacing: -0.03em; text-wrap: balance; }
+.profile .line { margin: 12px auto 0; max-width: 28em; color: var(--ink-dim); }
+
+/* ---------- link rows ---------- */
+.group { margin-top: 30px; }
+.group > h2 { margin: 0 0 12px; font-family: var(--font-display); font-weight: 800; font-size: 22px; letter-spacing: -0.02em; }
+.group > .sub { margin: -6px 0 14px; color: var(--ink-dim); font-size: 15px; }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.row {
+  display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 14px 10px 10px;
+  border-radius: 18px; border: 1px solid var(--line); background: var(--card); text-decoration: none;
+  transition: transform 0.28s var(--spring), background-color 0.25s var(--ease-out), border-color 0.25s var(--ease-out), box-shadow 0.3s var(--ease-out);
+}
+.row:hover { transform: translateY(-2px); background: var(--card-hover); border-color: var(--violet); box-shadow: 0 14px 30px -18px var(--violet); }
+.row:active { transform: scale(0.97); transition-duration: 0.12s; }
+.row.primary { background: linear-gradient(135deg, var(--violet), #5b8cff 55%, var(--accent)); border-color: transparent; color: #fff; }
+.row.primary .blurb { color: rgba(255, 255, 255, 0.86); }
+.row.primary .chip { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.thumb { flex: none; width: 48px; height: 48px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--shimmer-a); font-size: 24px; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.words { display: grid; min-width: 0; line-height: 1.3; }
+.name { font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+.blurb { font-size: 13.5px; color: var(--ink-dim); }
+.chip { margin-left: auto; flex: none; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); white-space: nowrap; }
+.chip.dim { background: var(--shimmer-a); color: var(--ink-faint); }
+
+/* ---------- things I use + shop cards ---------- */
+.cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+.card { position: relative; display: grid; gap: 6px; align-content: start; padding: 18px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); transition: transform 0.3s var(--spring), border-color 0.25s var(--ease-out), box-shadow 0.3s var(--ease-out); }
+a.card { text-decoration: none; }
+a.card:hover { transform: translateY(-2px); border-color: var(--violet); box-shadow: 0 14px 30px -18px var(--violet); }
+a.card:active { transform: scale(0.97); transition-duration: 0.12s; }
+.card .emoji { font-size: 28px; line-height: 1; }
+.card .cat { font-family: var(--font-pixel); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-faint); }
+.card h3 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
+.card p { margin: 0; font-size: 14.5px; color: var(--ink-dim); }
+.card .foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.card .chip { margin-left: 0; }
+.badge { padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; background: color-mix(in srgb, var(--pink) 14%, transparent); color: var(--pink); }
+.card.slot { border-style: dashed; }
+.card.shop { background: linear-gradient(160deg, color-mix(in srgb, var(--violet) 14%, var(--card)), var(--card) 60%); }
+.notify {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border-radius: 999px;
+  font-weight: 650; font-size: 14px; text-decoration: none; background: var(--ink); color: var(--bg);
+  transition: transform 0.28s var(--spring), opacity 0.2s var(--ease-out);
+}
+.notify:hover { opacity: 0.88; }
+.notify:active { transform: scale(0.95); transition-duration: 0.12s; }
+
+.disclosure { margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--card) 70%, transparent); font-size: 13.5px; color: var(--ink-dim); }
+.disclosure b { color: var(--ink); }
+.more { display: inline-flex; margin-top: 14px; font-weight: 650; color: var(--accent); text-underline-offset: 4px; }
+
+footer { margin-top: 40px; text-align: center; font-size: 13.5px; color: var(--ink-faint); }
+footer a { text-underline-offset: 3px; }
+footer .pg { width: 40px; margin: 0 auto 10px; }
+
+/* ---------- placeholders: shimmering shapes until links.json lands, never an empty box ---------- */
+.ph { border-radius: 18px; min-height: 68px; background: linear-gradient(100deg, var(--shimmer-a) 30%, var(--shimmer-b) 50%, var(--shimmer-a) 70%) 100% 0 / 300% 100%; }
+.ph.tall { min-height: 140px; border-radius: 20px; }
+
+/* ---------- motion ---------- */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root) { animation: 160ms var(--ease-in) both page-out; }
+  ::view-transition-new(root) { animation: 380ms var(--ease-out) both page-in; }
+  .ph { animation: shimmer 1.4s linear infinite; }
+  .rise { animation: rise 0.42s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 55ms); }
+  .avatar { animation: pop 0.45s var(--spring) both; }
+  .js-fill.ready { animation: fade 0.3s var(--ease-out) both; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes pop { from { opacity: 0; transform: scale(0.8); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes page-out { to { opacity: 0; } }
+  @keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row, .card, .notify { transition: none; }
+}
