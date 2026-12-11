@@ -1,8 +1,14 @@
 // Muse Hub on muselabs.app (Moo, Dec 9: "whats the point of muse hub and muse feed. merge them on the site so i can
 // access them from here and from work and from anywhere and can work remotely even without having access to claude").
 //
-// The Hub tab: Needs you (steps, questions with their options, PRs to look at), In motion (jobs on his computers,
-// chats working, stuck asks, open PRs) and Your notes (a "tell Muse OS anything" box and the answers).
+// The Hub tab, redone calm (Moo, Dec 11: "a little bit overwhelming… needs to be redone smoother, easier… cluttered…
+// doesn't seem smartly organized anymore"). Four parts, top to bottom, and each thing lives in exactly one of them:
+//   ⭐ Today     at most 3 things that need him (short cards; the steps open on a tap) and what's working now
+//   💸 Money     💳 Perks (what to use before it resets), the money one-liners, money to-dos folded
+//   🎮 Projects  folded: what waits, by project; what else is moving; old things gone quiet
+//   ✅ Done      the last three finished things, and a door to the Done tab
+// then one box to tell Muse OS anything, his notes folded under it. Stale things hide themselves (a date that went by,
+// an answered note after 3 days).
 // - What it shows comes with the feed (GET /feed/api/feed › hub): hub.json in the vault, Muse OS's mirror of the
 //   claude.ai Muse Hub, written by scripts/hub_sync.py site after every Muse Hub change.
 // - What he taps goes out the way everything on this site does (POST /feed/api/send): a reply file in the vault and
@@ -97,7 +103,7 @@
     return `${Math.round(h / 24)}d ago`;
   }
   function dueText(d) {
-    const t = Date.parse(`${str(d)}T12:00:00`); if (!t) return '';
+    const t = Date.parse(`${str(d).slice(0, 10)}T12:00:00`); if (!t) return ''; // a day, or a full time: the day is what shows
     const days = Math.round((t - Date.parse(`${new Date().toLocaleDateString('en-CA')}T12:00:00`)) / 864e5);
     if (days === 0) return 'today'; if (days === 1) return 'tomorrow'; if (days < 0) return 'overdue';
     return `by ${new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
@@ -192,55 +198,92 @@
       answered ? md(tap.note, 'hub-md hub-reply') : null);
   }
 
-  function stepCard(s) {
+  // A card says what it is in two lines; the how-to, the note box and who asked open on a tap (never a wall of text).
+  const openCards = new Set(); // cards he opened, kept while the page is up (so a redraw doesn't shut them)
+  function more(item, kids, label = 'Steps') {
+    const body = kids.flat(Infinity).filter(Boolean);
+    if (!body.length) return [null, null];
+    const on = openCards.has(item);
+    const box = el('div', { class: `hub-more${on ? ' on' : ''}` }, el('div', { class: 'hub-more-in' }, body));
+    box.firstElementChild.inert = !on;
+    const btn = el('button', { type: 'button', class: 'btn small ghost hub-more-btn', 'aria-expanded': String(on) }, label, el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }));
+    btn.addEventListener('click', () => {
+      const now = !box.classList.contains('on');
+      box.classList.toggle('on', now); btn.setAttribute('aria-expanded', String(now)); box.firstElementChild.inert = !now;
+      if (now) openCards.add(item); else openCards.delete(item);
+    });
+    return [btn, box];
+  }
+  const meta = (x) => { const w = WHERE[whereOf(x)]; const m = minutesOf(x); return `${w[0]} ${w[1]}${m ? ` · ${m} min` : ''}`; };
+  const byLine = (x) => (x.by ? el('p', { class: 'hub-by', text: `${str(x.by)}${x.updated ? ` · ${ago(x.updated)}` : ''}` }) : null);
+
+  // Two shapes of the same card. In ⭐ Today it's open: title, one line, the button, and "Steps ›" for the how-to.
+  // Inside a fold it's a row (title and where); a tap opens the same things under it. Never a wall.
+  function shell(item, { cls = '', title, chip, where, line, opts, actions, details, detailsLabel, tail }, compact) {
+    const name = `view-transition-name: h-${vt(item)}`;
+    if (compact) {
+      const on = openCards.has(item);
+      const body = el('div', { class: `hub-more${on ? ' on' : ''}` }, el('div', { class: 'hub-more-in' }, line, opts, actions.length ? el('div', { class: 'hub-row' }, actions) : null, details, tail));
+      body.firstElementChild.inert = !on;
+      const head = el('button', { type: 'button', class: 'hub-rowhead', 'aria-expanded': String(on) },
+        el('span', { class: 'hub-rowmain' }, el('span', { class: 'hub-rowtitle', text: title }), where ? el('span', { class: 'hub-rowsub', text: where }) : null),
+        chip, el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }));
+      head.addEventListener('click', () => {
+        const now = !body.classList.contains('on');
+        body.classList.toggle('on', now); head.setAttribute('aria-expanded', String(now)); body.firstElementChild.inert = !now;
+        if (now) openCards.add(item); else openCards.delete(item);
+      });
+      return el('article', { class: `hub-card hub-rowcard ${cls}`, style: name }, head, body);
+    }
+    const [moreBtn, moreBox] = more(item, [details], detailsLabel);
+    return el('article', { class: `hub-card ${cls}`, style: name },
+      el('div', { class: 'hub-top' }, el('h3', { text: title }), chip),
+      where ? el('p', { class: 'hub-where', text: where }) : null,
+      line, opts,
+      el('div', { class: 'hub-row' }, actions, moreBtn),
+      moreBox, tail);
+  }
+  function stepCard(s, compact = false) {
     const item = `hub:step:${s.id}`; const tap = tapFor(item);
     const ticked = tap && /^✓/.test(str(tap.text));
     const how = arr(s.how);
-    const card = el('article', { class: `hub-card${ticked ? ' ticked' : ''}`, style: `view-transition-name: h-${vt(item)}` },
-      el('div', { class: 'hub-top' },
-        el('span', { class: 'hub-kind', text: '📥' }),
-        el('h3', { text: str(s.title) }),
-        s.due ? el('span', { class: `chip${soon(s) ? ' due' : ''}`, text: dueText(s.due) }) : null),
-      el('p', { class: 'hub-where' }, `${WHERE[whereOf(s)][0]} ${WHERE[whereOf(s)][1]}`, minutesOf(s) ? ` · ${minutesOf(s)} min` : ''),
-      s.line ? el('p', { class: 'hub-line' }, inline(s.line)) : null,
-      how.length ? md(how.join('\n'), 'hub-md hub-how') : null,
-      el('div', { class: 'hub-row' },
-        ticked ? el('span', { class: 'chip ok', text: '✓ Off your list · Muse OS clears it' })
-          : el('button', { type: 'button', class: 'btn primary small', text: '✓ Off my list', onclick: (e) => send(item, `Muse Hub step: ${str(s.title)}`, '✓ Off my list', e.currentTarget, 'Off your list. Muse OS takes it from here.') }),
-        safeUrl(s.url) ? el('a', { class: 'btn small', href: s.url, target: '_blank', rel: 'noopener noreferrer', text: 'Open ↗' }) : null,
-        el('button', { type: 'button', class: 'btn small ghost', text: '💬 Note', onclick: (e) => toggleNote(e.currentTarget, card, item, `Muse Hub step: ${str(s.title)}`) })),
-      tap && !ticked ? answerLine(tap) : null,
-      s.by ? el('p', { class: 'hub-by', text: `${str(s.by)}${s.updated ? ` · ${ago(s.updated)}` : ''}` }) : null);
-    return card;
+    const about = `Muse Hub step: ${str(s.title)}`;
+    return shell(item, {
+      cls: ticked ? 'ticked' : '', title: str(s.title), where: meta(s),
+      chip: s.due ? el('span', { class: `chip${soon(s) ? ' due' : ''}`, text: dueText(s.due) }) : null,
+      line: s.line ? el('p', { class: 'hub-line' }, inline(s.line)) : null,
+      actions: [
+        ticked ? el('span', { class: 'chip ok', text: '✓ Off your list' })
+          : el('button', { type: 'button', class: 'btn primary small', text: '✓ Done', 'aria-label': 'Off my list', onclick: (e) => send(item, about, '✓ Off my list', e.currentTarget, 'Off your list. Muse OS takes it from here.') }),
+        safeUrl(s.url) ? el('a', { class: 'btn small', href: s.url, target: '_blank', rel: 'noopener noreferrer', text: 'Open ↗' }) : null],
+      details: [how.length ? md(how.join('\n'), 'hub-md hub-how') : null, noteBox(item, about, 'A note on this…'), byLine(s)],
+      detailsLabel: how.length ? 'Steps' : 'Note',
+      tail: tap && !ticked ? answerLine(tap) : null,
+    }, compact);
   }
-  function toggleNote(btn, card, item, about) {
-    const had = card.querySelector('.hub-note-box');
-    if (had) { had.remove(); return; }
-    const box = noteBox(item, about, 'A note on this…');
-    btn.closest('.hub-row').after(box); box.querySelector('textarea').focus();
-  }
-  function questionCard(q) {
+  function questionCard(q, compact = false) {
     const item = `hub:q:${q.id}`; const tap = tapFor(item);
     const picked = tap && /^🙋/.test(str(tap.text));
-    const card = el('article', { class: 'hub-card q', style: `view-transition-name: h-${vt(item)}` },
-      el('div', { class: 'hub-top' }, el('span', { class: 'hub-kind', text: '🙋' }), el('h3', { text: str(q.title) }), q.due ? el('span', { class: `chip${soon(q) ? ' due' : ''}`, text: dueText(q.due) }) : null),
-      q.line ? el('p', { class: 'hub-line' }, inline(q.line)) : null,
-      arr(q.how).length ? md(arr(q.how).join('\n'), 'hub-md hub-how') : null,
-      el('div', { class: 'hub-opts' }, arr(q.options).map((o) => {
+    const about = `Muse Hub question: ${str(q.title)}`;
+    return shell(item, {
+      cls: 'q', title: str(q.title), where: compact ? `🙋 ${arr(q.options).length} choices${minutesOf(q) ? ` · ${minutesOf(q)} min` : ''}` : '',
+      chip: q.due ? el('span', { class: `chip${soon(q) ? ' due' : ''}`, text: dueText(q.due) }) : null,
+      line: q.line ? el('p', { class: 'hub-line' }, inline(q.line)) : null,
+      opts: el('div', { class: 'hub-opts' }, arr(q.options).map((o) => {
         const label = `${str(o.key)} · ${str(o.label)}${o.star ? ' ⭐' : ''}`;
         const mine = picked && str(tap.text).includes(`question: ${str(o.key)} `);
         return el('button', { type: 'button', class: `opt${o.star ? ' star' : ''}${mine ? ' picked' : ''}`, disabled: picked || null, text: label,
-          onclick: (e) => send(item, `Muse Hub question: ${str(q.title)}`, `🙋 question: ${str(o.key)} (${str(o.label)})`, e.currentTarget, `Sent ${str(o.key)}. Muse OS acts on it.`) });
+          onclick: (e) => send(item, about, `🙋 question: ${str(o.key)} (${str(o.label)})`, e.currentTarget, `Sent ${str(o.key)}. Muse OS acts on it.`) });
       })),
-      q.other === false ? null : el('div', { class: 'hub-row' },
-        safeUrl(q.url) ? el('a', { class: 'btn small', href: q.url, target: '_blank', rel: 'noopener noreferrer', text: 'More ↗' }) : null,
-        el('button', { type: 'button', class: 'btn small ghost', text: '💬 My own words', onclick: (e) => toggleNote(e.currentTarget, card, item, `Muse Hub question: ${str(q.title)}`) })),
-      answerLine(tap),
-      q.by ? el('p', { class: 'hub-by', text: `${str(q.by)}${q.updated ? ` · ${ago(q.updated)}` : ''}` }) : null);
-    return card;
+      actions: [safeUrl(q.url) ? el('a', { class: 'btn small', href: q.url, target: '_blank', rel: 'noopener noreferrer', text: 'More ↗' }) : null],
+      details: [arr(q.how).length ? md(arr(q.how).join('\n'), 'hub-md hub-how') : null, q.other === false ? null : noteBox(item, about, 'In my own words…'), byLine(q)],
+      detailsLabel: arr(q.how).length ? 'More' : 'My own words',
+      tail: answerLine(tap),
+    }, compact);
   }
-  function prCard(p) {
-    const [, name] = str(p.repo).split('/');
+  const repoOf = (p) => str(p.repo).split('/').pop() || str(p.id).split('~')[0];
+  function prCard(p, compact = false) {
+    const name = repoOf(p);
     const item = `hub:pr:${name}~${p.n}`; const tap = tapFor(item);
     const h = host();
     const mergeBtn = el('button', { type: 'button', class: 'btn primary small', text: '✅ Merge' });
@@ -250,27 +293,62 @@
       toast('Merge isn’t set up on this site yet. Opening it on GitHub.');
       if (safeUrl(p.url)) window.open(p.url, '_blank', 'noopener');
     });
-    return el('article', { class: 'hub-card pr', style: `view-transition-name: h-${vt(item)}` },
-      el('div', { class: 'hub-top' }, el('span', { class: 'hub-kind', text: '🔀' }), el('h3', { text: `${name} #${p.n}${p.title ? ` · ${str(p.title)}` : ''}` })),
-      p.needsYou ? el('p', { class: 'hub-line' }, inline(p.needsYou)) : null,
-      p.summary ? md(p.summary, 'hub-md hub-how') : null,
-      el('div', { class: 'hub-row' },
-        mergeBtn,
-        safeUrl(p.url) ? el('a', { class: 'btn small', href: p.url, target: '_blank', rel: 'noopener noreferrer', text: 'Open on GitHub ↗' }) : null),
-      answerLine(tap && tap.note ? tap : null));
+    return shell(item, {
+      cls: 'pr', title: p.title ? str(p.title) : `${name} #${p.n}`, where: `🔀 ${name} #${p.n}`,
+      line: p.needsYou ? el('p', { class: 'hub-line' }, inline(p.needsYou)) : null,
+      actions: [mergeBtn, safeUrl(p.url) ? el('a', { class: 'btn small', href: p.url, target: '_blank', rel: 'noopener noreferrer', text: 'Look ↗' }) : null],
+      details: [p.summary ? md(p.summary, 'hub-md hub-how') : null], detailsLabel: 'What changed',
+      tail: answerLine(tap && tap.note ? tap : null),
+    }, compact);
   }
   function shipCard(s) {
     return el('article', { class: 'hub-card ship' },
-      el('div', { class: 'hub-top' }, el('span', { class: 'hub-kind', text: '🚀' }), el('h3', { text: `${str(s.repo).split('/').pop()}: ${str(s.status || 'ready to ship')}` })),
+      el('div', { class: 'hub-top' }, el('h3', { text: `🚀 ${str(s.repo).split('/').pop()}: ${str(s.status || 'ready to ship')}` })),
       arr(s.points).length ? md(arr(s.points).map((x) => `- ${x}`).join('\n'), 'hub-md hub-how') : null,
       el('div', { class: 'hub-row' }, el('button', { type: 'button', class: 'btn primary small', text: '🚀 Ship', onclick: (e) => send(`hub:ship:${str(s.repo).split('/').pop()}`, `Muse Hub ship: ${str(s.repo)}`, `Ship ${str(s.repo)}`, e.currentTarget, 'Queued. Dispatch ships it and answers here.') })));
   }
 
-  // ---------- Working now (Dec 9: "Why can't I see what's actively workin on the hub ... pls be automated") ----------
+  const linkOr = (url, text) => (safeUrl(url) ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: str(text) }) : el('span', { text: str(text) }));
+  const vt = (id) => { let h = 5381; for (const ch of str(id)) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
+  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const sec = (emoji, title, side, ...kids) => el('section', { class: 'hub-sec', 'aria-label': title },
+    el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: emoji }), title), side ? el('span', { class: 'faint small', text: side }) : null),
+    kids);
+  const goTab = (tab) => { const b = document.getElementById(`tab-${tab}`); if (b) b.click(); };
+
+  // ---------- what goes where: each thing in exactly one place ----------
+  // Today takes at most 3: a 🚀 Ship that's ready, a card marked `blocking`, anything due within ~48 hours, then a PR
+  // that needs his look. Money things (ids "money…~", or group "money") go to 💸 Money; the rest wait under
+  // 🎮 Projects, by project. A date that went by more than 2 days ago, or a card nobody touched in 3 weeks, has gone
+  // quiet: it folds away at the bottom (Muse OS's sweep re-asks or clears it), so old asks never crowd new ones.
+  const NOW_MAX = 3;
+  const QUIET_DUE_MS = 2 * 864e5; const QUIET_IDLE_MS = 21 * 864e5;
+  const dueMs = (d) => Date.parse(`${str(d).slice(0, 10)}T23:59:00`) || 0;
+  const soon = (x) => (x.due && dueMs(x.due) - Date.now() < 48 * 3600e3) || x.blocking === true;
+  const quietOne = (x) => x.blocking !== true && (x.due ? Date.now() - dueMs(x.due) > QUIET_DUE_MS : (ms(x.updated) > 0 && Date.now() - ms(x.updated) > QUIET_IDLE_MS));
+  const isMoney = (x) => str(x.group).toLowerCase() === 'money' || /^money[a-z-]*~/i.test(str(x.id));
+  const projectOf = (x) => { const id = str(x.id); return id.includes('~') ? id.split('~')[0] : 'muse-os'; };
+  const projName = (p) => str(p).replace(/[-_]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  function sorted() {
+    const all = [
+      ...arr(hub.ship).filter((s) => s.ready).map((x) => ({ x, card: shipCard, rank: 0, key: 0 })),
+      ...arr(hub.questions).map((x) => ({ x, card: questionCard, rank: x.blocking === true ? 1 : 2, key: dueMs(x.due) || 9e15, ask: true })),
+      ...arr(hub.steps).map((x) => ({ x, card: stepCard, rank: x.blocking === true ? 1 : 2, key: dueMs(x.due) || 9e15, ask: true })),
+      ...arr(hub.prs).filter((p) => p.needsYou).map((x) => ({ x, card: prCard, rank: 3, key: -ms(x.updated), pr: true })),
+    ];
+    const quiet = all.filter((a) => a.ask && quietOne(a.x));
+    const live = all.filter((a) => !quiet.includes(a));
+    const byUrgency = (a, b) => a.rank - b.rank || a.key - b.key;
+    const today = live.filter((a) => !a.ask || soon(a.x)).sort(byUrgency).slice(0, NOW_MAX);
+    const rest = live.filter((a) => !today.includes(a)).sort(byUrgency);
+    return { today, money: rest.filter((a) => a.ask && isMoney(a.x)), projects: rest.filter((a) => !(a.ask && isMoney(a.x))), quiet };
+  }
+
+  // ---------- ⭐ Today: Working now ----------
   // Sessions say they started and finished themselves (working.json, one script call each, no tokens); jobs are the
   // files Muse Runner holds in Jobs/running; builds come live from GitHub with the PR list. A finished session
-  // stays a few minutes with a ✓, then fades out.
-  const GONE_MS = 4 * 60e3;
+  // stays a few minutes with a ✓, then fades out. Three rows show; more fold under "and N more".
+  const GONE_MS = 4 * 60e3; const NOW_ROWS = 3;
   function long(v) {
     const t = ms(v); if (!t) return '';
     const m = Math.max(1, Math.round((Date.now() - t) / 60e3));
@@ -297,97 +375,139 @@
       ...jobs.map((j) => row(`j${j.id}`, '🖥️', str(j.title), [str(j.machine) || 'your computer', j.started ? `for ${long(j.started)}` : 'running'].join(' · '), j.url)),
       ...builds.map((b) => row(`b${b.url}`, '🛠️', `${str(b.repo)}: ${str(b.title)}`, [str(b.what), b.started ? `for ${long(b.started)}` : 'building'].filter(Boolean).join(' · '), b.url)),
     ];
-    return el('section', { class: 'hub-now', 'aria-label': 'Working now' },
-      el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2', text: 'Working now' }), el('span', { class: 'faint small', text: count ? `${count} for you` : '' })),
-      rows.length ? el('ul', { class: 'hub-now-list' }, rows) : el('p', { class: 'faint hub-now-empty', text: 'All quiet. Things show here the moment they start.' }));
+    const extra = rows.length > NOW_ROWS + 1 ? rows.splice(NOW_ROWS) : [];
+    return el('div', { class: 'hub-now', role: 'group', 'aria-label': 'Working now' },
+      el('p', { class: 'hub-sub' }, el('b', { text: 'Working now' }), count ? ` · ${count} for you` : ''),
+      rows.length ? el('ul', { class: 'hub-now-list' }, rows) : el('p', { class: 'faint hub-now-empty', text: 'All quiet. Things show here the moment they start.' }),
+      extra.length ? fold('now-more', [el('span', { class: 'hub-h', text: `and ${extra.length} more` })], el('ul', { class: 'hub-now-list flat' }, extra)) : null);
   }
-  // Everything else that's moving, folded away: open PRs, waiting and finished jobs, stuck asks.
-  function motion() {
-    const j = hub.jobs || {}; const st = hub.stuck || {};
-    const waiting = arr(j.waiting); const done = arr(j.done).slice(0, 5);
-    const live = host() && host().livePrs(); // straight from GitHub (the PRs panel's list), so never stale
-    const openPrs = live ? live.map((p) => ({ repo: p.repo, n: p.number, title: p.title, draft: p.draft, url: p.url })) : arr(hub.open);
-    const parts = [];
-    if (waiting.length || done.length) parts.push(el('div', { class: 'hub-group' },
-      el('h4', { text: '🖥️ Jobs' }),
-      el('ul', { class: 'hub-list' },
-        waiting.map((r) => el('li', {}, el('span', { class: 'dot' }), linkOr(r.url, r.title), el('span', { class: 'faint', text: ' · waiting' }))),
-        done.map((r) => el('li', {}, el('span', { text: r.ok === false ? '❌ ' : '✅ ' }), linkOr(r.url, r.title), el('span', { class: 'faint', text: ` · ${ago(r.finished)}` }))))));
-    if (openPrs.length) parts.push(el('div', { class: 'hub-group' }, el('h4', { text: `🔀 Open PRs (${openPrs.length})` }),
-      el('ul', { class: 'hub-list' }, openPrs.map((p) => el('li', {}, linkOr(p.url, `${str(p.repo).split('/').pop()} #${p.n} · ${str(p.title)}`), p.draft ? el('span', { class: 'faint', text: ' · draft' }) : null)))));
-    if (st.count) parts.push(el('div', { class: 'hub-group' }, el('h4', { text: `🧩 Asks still open (${st.count})` }),
-      el('ul', { class: 'hub-list' }, arr(st.items).map((s) => el('li', {}, el('span', { class: 'faint', text: `${s.days}d · ` }), linkOr(s.url, s.title), s.note ? el('div', { class: 'faint small', text: str(s.note) }) : null)))));
-    if (!parts.length) return null;
-    const bits = [openPrs.length && `${openPrs.length} PR${openPrs.length > 1 ? 's' : ''}`, waiting.length && `${waiting.length} job${waiting.length > 1 ? 's' : ''} waiting`, st.count && `${st.count} open ask${st.count > 1 ? 's' : ''}`].filter(Boolean);
-    return fold('motion', [el('span', { class: 'hub-h', text: 'Also moving' }), el('span', { class: 'faint', text: bits.join(' · ') })], parts);
-  }
-  const linkOr = (url, text) => (safeUrl(url) ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: str(text) }) : el('span', { text: str(text) }));
 
+  // ---------- 💸 Money ----------
+  // 💳 Perks come from the vault (Notes/Money/Perks.md → scripts/perks.py → hub.json › money.perks): each has the day
+  // its window closes (`by`). One within 14 days that isn't used shows up top, soonest first; the rest wait in
+  // "All perks". A window that already closed shows nothing until the next morning's check writes the new one.
+  const PERK_SOON = 14; const PERK_HOT = 3;
+  const daysTo = (d) => { const t = Date.parse(`${str(d).slice(0, 10)}T12:00:00`); if (!t) return null; return Math.round((t - Date.parse(`${new Date().toLocaleDateString('en-CA')}T12:00:00`)) / 864e5); };
+  const dayName = (d) => new Date(`${str(d).slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const left = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `${n} days`);
+  function perkRow(p, withChip) {
+    const item = `hub:perk:${p.id}`; const tap = tapFor(item);
+    const used = p.used === true || (tap && /^✓/.test(str(tap.text)));
+    const n = daysTo(p.by);
+    return el('li', { class: `perk${used ? ' used' : ''}`, style: `view-transition-name: pk-${vt(item)}` },
+      withChip ? el('span', { class: `perk-days${n != null && n <= PERK_HOT ? ' hot' : ''}`, text: left(n) }) : el('span', { class: 'perk-e', 'aria-hidden': 'true', text: used ? '✓' : str(p.emoji) || '💳' }),
+      el('div', { class: 'perk-main' },
+        el('p', { class: 'perk-t', text: str(p.perk) }),
+        el('p', { class: 'perk-s', text: [str(p.card), str(p.worth), used ? 'used' : n != null && n >= 0 ? dayName(p.by) : str(p.cadence)].filter(Boolean).join(' · ') }),
+        withChip && p.how && n != null && n <= PERK_HOT ? el('p', { class: 'perk-s' }, inline(p.how)) : null),
+      used || !withChip ? null : el('button', { type: 'button', class: 'perk-used', text: '✓', title: 'I used it', 'aria-label': `Used: ${str(p.perk)}`, onclick: (e) => { const b = e.currentTarget; b.disabled = true; send(item, `Perk: ${str(p.card)} · ${str(p.perk)}`, '✓ Used', null, 'Marked used. It comes back when it resets.').then((ok) => { if (!ok && b.isConnected) b.disabled = false; }); } }));
+  }
+  function money(todo) {
+    const m = (hub && hub.money) || {};
+    const perks = arr(m.perks); const lines = arr(m.lines);
+    if (!perks.length && !lines.length && !todo.length) return null;
+    const isUsed = (p) => p.used === true || /^✓/.test(str((tapFor(`hub:perk:${p.id}`) || {}).text));
+    const open = perks.filter((p) => { const n = daysTo(p.by); return !isUsed(p) && n != null && n >= 0 && n <= PERK_SOON; }).sort((a, b) => daysTo(a.by) - daysTo(b.by));
+    const others = perks.filter((p) => !open.includes(p));
+    const kids = [];
+    if (perks.length) {
+      kids.push(el('div', { class: 'hub-panel perks' },
+        el('div', { class: 'perk-head' },
+          el('p', { class: 'hub-sub' }, el('b', { text: '💳 Perks' }), ` · ${open.length ? `${open.length} to use soon` : 'nothing expiring soon 🌿'}`),
+          m.at ? el('span', { class: 'faint small', text: `checked ${ago(m.at)}` }) : null),
+        open.length ? el('ul', { class: 'perk-list' }, open.map((p) => perkRow(p, true))) : null,
+        others.length ? fold('perks-all', [el('span', { class: 'hub-h', text: `All perks · ${perks.length}` })], el('ul', { class: 'perk-list' }, others.map((p) => perkRow(p, false)))) : null));
+    }
+    if (lines.length) {
+      kids.push(el('ul', { class: 'hub-panel money-lines' }, lines.map((l) => el('li', {},
+        el('span', { class: 'perk-e', 'aria-hidden': 'true', text: str(l.emoji) || '💸' }),
+        el('div', { class: 'perk-main' }, el('p', { class: 'perk-t' }, linkOr(l.url, str(l.title))), el('p', { class: 'perk-s' }, inline(l.line)))))));
+    }
+    if (todo.length) kids.push(fold('money-todo', [el('span', { class: 'hub-h', text: `Money to-dos · ${todo.length}` }), el('span', { class: 'faint', text: 'no rush' })], el('div', { class: 'hub-cards rows' }, todo.map((a) => a.card(a.x, true)))));
+    return sec('💸', 'Money', '', kids);
+  }
+
+  // ---------- 🎮 Projects: one fold. What waits, by project; what else is moving; what's gone quiet ----------
+  function projects(rest, quiet) {
+    const j = hub.jobs || {}; const st = hub.stuck || {};
+    const waiting = arr(j.waiting); const done = arr(j.done).slice(0, 3);
+    const live = host() && host().livePrs(); // straight from GitHub (the PRs panel's list), so never stale
+    const cardPrs = new Set(arr(hub.prs).filter((p) => p.needsYou).map((p) => `${repoOf(p)}#${p.n}`)); // already a card: never twice
+    const openPrs = (live ? live.map((p) => ({ repo: p.repo, n: p.number, title: p.title, draft: p.draft, url: p.url })) : arr(hub.open)).filter((p) => !cardPrs.has(`${repoOf(p)}#${p.n}`));
+    const groups = new Map();
+    for (const a of rest) { const k = a.pr ? repoOf(a.x) : projectOf(a.x); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(a); }
+    const parts = [...groups].map(([k, list]) => el('div', { class: 'hub-group' }, el('h4', {}, projName(k), el('span', { class: 'faint', text: ` · ${list.length}` })), el('div', { class: 'hub-cards rows' }, list.map((a) => a.card(a.x, true)))));
+    const moving = [];
+    if (waiting.length || done.length) moving.push(el('ul', { class: 'hub-list' },
+      waiting.map((r) => el('li', {}, el('span', { class: 'dot' }), linkOr(r.url, r.title), el('span', { class: 'faint', text: ' · job waiting' }))),
+      done.map((r) => el('li', {}, el('span', { text: r.ok === false ? '❌ ' : '✅ ' }), linkOr(r.url, r.title), el('span', { class: 'faint', text: ` · ${ago(r.finished)}` })))));
+    if (openPrs.length) moving.push(el('ul', { class: 'hub-list' }, openPrs.slice(0, 12).map((p) => el('li', {}, el('span', { 'aria-hidden': 'true', text: '🔀 ' }), linkOr(p.url, `${repoOf(p)} #${p.n} · ${str(p.title)}`), p.draft ? el('span', { class: 'faint', text: ' · draft' }) : null))));
+    if (st.count) moving.push(el('ul', { class: 'hub-list' }, arr(st.items).slice(0, 8).map((s) => el('li', {}, el('span', { class: 'faint', text: `${s.days}d · ` }), linkOr(s.url, s.title)))));
+    const movingBits = [waiting.length && plural(waiting.length, 'job'), openPrs.length && plural(openPrs.length, 'open PR'), st.count && plural(st.count, 'open ask')].filter(Boolean);
+    if (moving.length) parts.push(fold('motion', [el('span', { class: 'hub-h', text: 'Also moving' }), el('span', { class: 'faint', text: movingBits.join(' · ') })], moving));
+    if (quiet.length) parts.push(fold('quiet', [el('span', { class: 'hub-h', text: `💤 Gone quiet · ${quiet.length}` }), el('span', { class: 'faint', text: 'their date went by' })], el('div', { class: 'hub-cards rows' }, quiet.map((a) => a.card(a.x, true)))));
+    if (!parts.length) return null;
+    parts.push(el('button', { type: 'button', class: 'btn small hub-door', text: 'Open the Projects board ›', onclick: () => goTab('projects') }));
+    const bits = [rest.length ? `${rest.length} waiting` : 'nothing waiting', ...movingBits.slice(1, 2)];
+    return fold('projects', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🎮' }), 'Projects'), el('span', { class: 'faint', text: bits.join(' · ') })], parts);
+  }
+
+  // ---------- ✅ Done: the last three, and a door to the rest ----------
+  function doneSec() {
+    const cards = arr(hub.doneCards).slice().sort((a, b) => ms(b.at) - ms(a.at));
+    if (!cards.length) return null;
+    const today = cards.filter((c) => new Date(ms(c.at)).toDateString() === new Date().toDateString()).length;
+    return sec('✅', 'Done', today ? `${today} today` : '',
+      el('ul', { class: 'hub-panel done-mini' }, cards.slice(0, 3).map((c) => el('li', {},
+        el('span', { class: 'perk-e', 'aria-hidden': 'true', text: str(c.emoji) || '✅' }),
+        el('div', { class: 'perk-main' }, el('p', { class: 'perk-t', text: str(c.title) }), el('p', { class: 'perk-s', text: [projName(c.project || 'other'), ago(c.at)].filter(Boolean).join(' · ') }))))),
+      el('button', { type: 'button', class: 'btn small hub-door', text: `See all ${cards.length} ›`, onclick: () => goTab('done') }));
+  }
+
+  // ---------- 💬 one box; his notes fold under it (in flight first); answered ones leave after 3 days ----------
+  const NOTE_KEEP_MS = 3 * 864e5;
   function notes() {
-    // His notes from the claude.ai Muse Hub (hub.notes) and from this site (hub:note replies), newest first.
     const here = replies.filter((r) => r.item === 'hub:note').map((r) => ({ id: r.id, at: r.at, text: r.text, state: r.state, answer: r.note, answeredAt: r.answeredAt, chat: '' }));
     for (const r of sentHere.values()) if (r.item === 'hub:note' && !here.some((x) => x.id === r.id)) here.push({ id: r.id, at: r.at, text: r.text, state: 'sent', answer: '' });
-    const all = [...here, ...arr(hub && hub.notes)].sort((a, b) => ms(b.at) - ms(a.at)).slice(0, 12);
-    return el('section', { class: 'hub-notes' },
-      el('h2', { class: 'hub-h2', text: 'Your notes' }),
+    const seen = new Set();
+    const all = [...here, ...arr(hub && hub.notes)].filter((n) => (seen.has(n.id) ? false : seen.add(n.id))).sort((a, b) => ms(b.at) - ms(a.at));
+    const closed = (n) => n.state === 'done' || n.state === 'declined';
+    const open = all.filter((n) => !closed(n) && Date.now() - ms(n.at) < 7 * 864e5).slice(0, 4);
+    const answered = all.filter((n) => closed(n) && Date.now() - ms(n.answeredAt || n.at) < NOTE_KEEP_MS).slice(0, 8);
+    const one = (n) => el('li', { class: `hub-note ${closed(n) ? 'done' : ''}` },
+      el('p', { class: 'hub-you' }, str(n.text), el('span', { class: 'faint', text: ` · ${ago(n.at)}` })),
+      progress(n),
+      n.answer ? md(n.answer, 'hub-md hub-reply') : null,
+      safeUrl(n.chat) ? el('a', { class: 'hub-chat', href: n.chat, target: '_blank', rel: 'noopener noreferrer', text: 'Open the chat ↗' }) : null);
+    const bits = [open.length && `${open.length} in flight`, answered.length && `${answered.length} answered`].filter(Boolean);
+    return el('section', { class: 'hub-notes', 'aria-label': 'Tell Muse OS' },
       noteBox('hub:note', 'Tell Muse OS anything (Muse Hub at muselabs.app)', 'Tell Muse OS anything…'),
-      el('ol', { class: 'hub-note-list' }, all.map((n) => el('li', { class: `hub-note ${n.state === 'done' ? 'done' : ''}` },
-        el('p', { class: 'hub-you' }, str(n.text), el('span', { class: 'faint', text: ` · ${ago(n.at)}` })),
-        progress(n),
-        n.answer ? md(n.answer, 'hub-md hub-reply') : null,
-        safeUrl(n.chat) ? el('a', { class: 'hub-chat', href: n.chat, target: '_blank', rel: 'noopener noreferrer', text: 'Open the chat ↗' }) : null))));
+      open.length || answered.length ? fold('notes', [el('span', { class: 'hub-h', text: 'Your notes' }), el('span', { class: 'faint', text: bits.join(' · ') })], el('ol', { class: 'hub-note-list' }, [...open, ...answered].map(one))) : null);
   }
-
-  const vt = (id) => { let h = 5381; for (const ch of str(id)) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
 
   function skeleton() {
     return el('div', { class: 'hub-skel', 'aria-hidden': 'true' }, [0, 1, 2].map(() => el('div', { class: 'hub-card shimmer' }, el('i'), el('i'), el('i'))));
   }
 
-  // ---------- Needs you, calm (Dec 9: "everything says it needs me and overwhelming me ouch") ----------
-  // At most 3 up top: a 🚀 Ship that's ready, a PR that needs his look, anything due within ~48 hours, or a card
-  // marked `blocking` (it holds up something running now). Soonest first. Everything else is one quiet "Later" row,
-  // folded, every card kept.
-  const NOW_MAX = 3;
-  const dueMs = (d) => Date.parse(`${str(d)}T23:59:00`) || 0;
-  const soon = (x) => (x.due && dueMs(x.due) - Date.now() < 48 * 3600e3) || x.blocking === true;
-  function sortedNeeds() {
-    const steps = arr(hub.steps); const qs = arr(hub.questions);
-    const all = [
-      ...arr(hub.ship).filter((s) => s.ready).map((x) => ({ x, card: shipCard, now: true, key: 0 })),
-      ...arr(hub.prs).filter((p) => p.needsYou).map((x) => ({ x, card: prCard, now: true, key: 1 })),
-      ...qs.map((x) => ({ x, card: questionCard, now: soon(x), key: dueMs(x.due) || 9e15 })),
-      ...steps.map((x) => ({ x, card: stepCard, now: soon(x), key: dueMs(x.due) || 9e15 })),
-    ];
-    // In the order to do them: what's due first, then grouped by where he'll be (phone, anywhere, muse-pro, the Mac).
-    const now = all.filter((a) => a.now).sort((a, b) => a.key - b.key)
-      .slice(0, NOW_MAX).sort((a, b) => (a.card === stepCard || a.card === questionCard ? WHERE[whereOf(a.x)][2] : -1) - (b.card === stepCard || b.card === questionCard ? WHERE[whereOf(b.x)][2] : -1))
-      .concat(all.filter((a) => a.now).sort((a, b) => a.key - b.key).slice(NOW_MAX));
-    const later = [...now.slice(NOW_MAX), ...all.filter((a) => !a.now).sort((a, b) => a.key - b.key)];
-    return { now: now.slice(0, NOW_MAX), later };
-  }
-
   function build() {
     const box = el('div', { class: 'hub-in' });
     if (!hub) { box.append(skeleton()); return box; }
-    const { now, later } = sortedNeeds();
+    const { today, money: moneyTodo, projects: rest, quiet } = sorted();
     const working = nowItems().count;
-    const helping = `${working} thing${working === 1 ? '' : 's'} working for you`;
+    const mins = today.reduce((t, a) => t + minutesOf(a.x), 0);
     box.append(el('div', { class: 'hub-calm', style: 'view-transition-name: hub-calm' },
-      el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: now.length ? '👋' : '🌿' }),
-      el('p', {}, el('b', { text: now.length ? `${now.length === 1 ? 'One thing needs' : `${now.length} things need`} you` : 'Nothing needs you today' }), ` · ${helping}`),
+      el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: today.length ? '👋' : '🌿' }),
+      el('p', {}, el('b', { text: today.length ? `${today.length === 1 ? 'One thing needs' : `${today.length} things need`} you` : 'Nothing needs you today' }), today.length && mins ? ` · ~${mins} min` : '', ` · ${working} working for you`),
       el('span', { class: 'faint small', text: hub.at ? ago(hub.at) : '' })));
-    if (now.length) {
-      const mins = now.reduce((t, a) => t + minutesOf(a.x), 0);
-      box.append(el('section', { class: 'hub-home', id: 'home', 'aria-label': 'Unblock' },
-        el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2', text: `🏠 Unblock${mins ? ` in ~${mins} min` : ''}` }), el('span', { class: 'faint small', text: 'top to bottom' })),
-        el('div', { class: 'hub-cards' }, now.map((a) => a.card(a.x)))));
-    }
-    box.append(workingNow());
-    if (later.length) box.append(fold('later', [el('span', { class: 'hub-h', text: `Later · ${later.length}` }), el('span', { class: 'faint', text: 'whenever you feel like it' })], el('div', { class: 'hub-cards' }, later.map((a) => a.card(a.x)))));
-    const more = motion(); if (more) box.append(more);
+    box.append(el('section', { class: 'hub-sec hub-home', id: 'home', 'aria-label': 'Today' },
+      el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '⭐' }), 'Today'), el('span', { class: 'faint small', text: today.length > 1 ? 'top to bottom' : '' })),
+      today.length ? el('div', { class: 'hub-cards' }, today.map((a) => a.card(a.x))) : null,
+      workingNow()));
+    const m = money(moneyTodo); if (m) box.append(m);
+    const p = projects(rest, quiet); if (p) box.append(p);
+    const d = doneSec(); if (d) box.append(d);
     box.append(notes());
-    box.append(el('p', { class: 'foot', text: 'The same list as Muse Hub on claude.ai, so it works from your work PC too. Taps go to Muse OS through your vault; Merge happens right here with your passkey.' }));
+    box.append(el('p', { class: 'foot', text: 'Today holds at most 3. Everything else waits folded, each thing in one place, and old things tuck themselves away. Taps go to Muse OS through your vault; Merge happens right here with your passkey.' }));
     return box;
   }
 

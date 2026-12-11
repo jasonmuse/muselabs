@@ -937,6 +937,24 @@ test('the feed brings the Hub mirror with only its known lists, and a Hub tap pi
   assert.doesNotMatch(pings()[0], /Off my list/, 'the ping never carries his words');
 });
 
+test('the Hub brings 💸 Money: perks and lines field by field, a bad date or link dropped, and a perk tap pings', async () => {
+  const s = await signIn();
+  world.files.set('hub.json', { text: JSON.stringify({ at: '2026-12-11T13:00:00Z', steps: [], money: { at: '2026-12-11T09:43:00Z', secret: 'nope',
+    perks: [{ id: 'flex-q', card: 'Sample Flex', emoji: '💳', perk: 'Turn on 5%', worth: 'up to $75', by: '2026-12-14', cadence: 'each quarter', used: 'yes', balance: 123, how: 'One tap.' }, { id: 'bad id', perk: 'x' }, { id: 'tue', perk: 'Tuesdays', by: 'soon' }, 'junk'],
+    lines: [{ id: 'lab', emoji: '🧪', title: 'Money Lab', line: 'on paper', url: 'http://plain.example/' }, { id: 'kit', title: 'Launch kit', line: 'ready', url: 'https://example.com/kit', extra: 1 }] } }), sha: 'h2' });
+  const r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  const m = r.json.hub.money;
+  assert.equal(m.secret, undefined);
+  assert.deepEqual(m.perks, [
+    { id: 'flex-q', card: 'Sample Flex', emoji: '💳', perk: 'Turn on 5%', worth: 'up to $75', by: '2026-12-14', cadence: 'each quarter', used: false, how: 'One tap.' },
+    { id: 'tue', card: '', emoji: '', perk: 'Tuesdays', worth: '', by: '', cadence: '', used: false, how: '' }]);
+  assert.deepEqual(m.lines, [{ id: 'lab', emoji: '🧪', title: 'Money Lab', line: 'on paper', url: '' }, { id: 'kit', emoji: '', title: 'Launch kit', line: 'ready', url: 'https://example.com/kit' }]);
+  await call('POST', 'send', { cookies: { mf_s: s }, body: { item: 'hub:perk:flex-q', about: 'Perk: Sample Flex · Turn on 5%', text: '✓ Used' } });
+  assert.match(pings()[0], /^📥 Muse Hub · [^ ]+ · perk: Moo tapped something on Muse Hub/);
+  world.files.set('hub.json', { text: JSON.stringify({ steps: [] }), sha: 'h3' });
+  assert.equal((await call('GET', 'feed', { cookies: { mf_s: s } })).json.hub.money, null);
+});
+
 test('Working now comes with the feed: sessions from working.json and the jobs in Jobs/running', async () => {
   const s = await signIn();
   world.files.set('working.json', { text: JSON.stringify({ items: [
