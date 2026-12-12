@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Muse Penguin: their world</title>
+    <meta name="robots" content="noindex" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+      #stage { position: fixed; left: 0; right: 0; top: 0; bottom: 20%; pointer-events: none; }
+      .mp-sky { position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; image-rendering: pixelated; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script>
+      // Muse Penguin's own world, behind the penguin on /penguin/desktop/ (it shows here in a frame of its own).
+      // backdrop.js is the phone app's world, vendored as it is from jasonmuse/muse-penguin@911e7f9 (mobile/web/backdrop.js):
+      // the sky, clouds, mountains and the frozen sea sliding past (the far ones slower), the snowfield and its glitter.
+      // The game's wallpaper runs it on its own the same way (src/wallpaper.js), with a little stand-in for the game: this
+      // is that stand-in, its SHIM, with these differences:
+      //  - the hour holds still (late sunset: ?hour= picks another) and it's always snowing lightly, the way the game's snow
+      //    starts (so the clouds stay thin behind the title), but not with Reduce Motion, when the world holds still;
+      //  - the same world for everyone (the game keeps a sky per colony: this hands it one, and stores nothing);
+      //  - the page sets the pixel size and where the snow starts, and pauses it when the penguin's off screen;
+      //  - the game eases its weather in over a few seconds: that's run ahead before it shows, so it's already snowing;
+      //  - a snowy sky has no stars: the game's snow only dims them, so the cloud covers them here (and the moon with them).
+      (function () {
+        'use strict';
+        const q = new URLSearchParams(location.search);
+        const HOUR = q.get('hour') !== null && isFinite(+q.get('hour')) ? +q.get('hour') : 20.3;
+        const SEED = +q.get('seed') || 23;
+        const host = (() => { try { return parent !== window && parent.__penguinWorld ? parent.__penguinWorld : null; } catch (e) { return null; } })();
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        // (a light snow: the game's own as it starts, 0.3 of the way in, at its usual level 2, the wallpaper's too.
+        // Held still for Reduce Motion, it isn't snowing: snow that doesn't fall would only look like stars.)
+        const W = window.__world = { px: 4, settings: {}, hourNow: () => HOUR, snowLevel: () => (still ? 0 : 0.3), snow: { level: 2 } };
+        Object.defineProperty(W, 'time', { get: () => performance.now() / 1000 });
+        window.__museTiltState = { on: true, raw: 0, down: 1, shake: 0 }; // (the page moves the glitter with your mouse, or the scroll)
+        try {
+          Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: (k) => (k === 'muse-penguin:sky' ? String(SEED) : null), setItem() {}, removeItem() {} } });
+        } catch (e) { /* then it's a sky of its own */ }
+
+        // the pixel size, and the row the snow starts on: the page says (on its own, a guess)
+        const stage = document.getElementById('stage');
+        const fit = () => {
+          const g = host && host.fit ? host.fit() : null;
+          W.px = g ? g.px : Math.max(2, Math.round(Math.min(innerWidth, innerHeight) / 110));
+          stage.style.bottom = (g ? g.bottom : Math.round(innerHeight * 0.2)) + 'px';
+          if (still) wake(1200); // (held still: just long enough to draw it again at the new size)
+        };
+
+        // The world's frames: backdrop.js asks for them as usual, and they come from here, so they can wait while the
+        // penguin's off screen, and the first ones can run ahead. (Its clock runs that far ahead of the page's after.)
+        const raf = window.requestAnimationFrame.bind(window), pnow = performance.now.bind(performance);
+        let next = null, ticking = false, paused = false, want = false, warm = 60, fake = 0, off = 0, lastS = null, wakeT = 0;
+        performance.now = () => pnow() + off;
+        const kick = () => { if (!ticking && !paused && next) { ticking = true; raf(loop); } };
+        window.requestAnimationFrame = (cb) => { next = cb; kick(); return 1; };
+        const sky = (ts) => { const cb = next; next = null; if (cb) { cb(ts); noStars(); } };
+        function loop(now) {
+          ticking = false;
+          if (paused) return;
+          if (warm > 0) {
+            // (60 of its frames, a quarter second apart: 15 seconds of the snow coming in, a dozen a frame)
+            if (!fake) fake = now + 100;
+            for (let i = 0; i < 12 && warm > 0 && next; i++, warm--) { sky(fake); fake += 250; }
+            if (!warm) {
+              off = fake - now;
+              if (host && host.ready) host.ready();
+              if (still || want) { paused = true; return; }
+            }
+          } else {
+            sky(now + off);
+            if (still && now > wakeT) { paused = true; return; }
+          }
+          kick();
+        }
+        function wake(ms) { wakeT = pnow() + ms; if (!warm && paused) { paused = false; kick(); } }
+        window.__pause = (on) => { want = !!on; if (still || warm) return; paused = want; kick(); };
+        window.__fit = fit;
+        addEventListener('resize', fit);
+        fit();
+
+        // a snowy sky has no stars: each time the sky's built again, they're taken out and it's painted again at once,
+        // before that frame shows (the moon and the northern lights go with them)
+        function noStars() {
+          const S = window.__museSky && window.__museSky();
+          if (!S || S === lastS) return;
+          lastS = S;
+          S.stars.length = 0; S.starV = 0;
+          if (window.__museSkyFlat) window.__museSkyFlat();
+        }
+      })();
+    </script>
+    <script src="backdrop.js"></script>
+  </body>
+</html>
