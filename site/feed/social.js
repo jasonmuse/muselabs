@@ -704,7 +704,8 @@
     const n = needsCount();
     if (n) {
       clearTimeout(b.hideTimer); b.classList.remove('closing'); b.hidden = false;
-      if (b.textContent !== String(n)) b.textContent = String(n);
+      const text = n > 9 ? '9+' : String(n); // (over 9 it reads 9+, so it always fits in its tab)
+      if (b.textContent !== text) b.textContent = text;
     } else if (!b.hidden && !b.classList.contains('closing')) {
       if (calm()) { b.hidden = true; return; }
       b.classList.add('closing');

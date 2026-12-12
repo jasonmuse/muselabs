@@ -2448,7 +2448,7 @@
   function paintStreamDot() {
     const d = $('#stream-new');
     const n = tab === 'stream' || !streamOpened ? 0 : [...stream.values()].filter((s) => topicOn(s.topic) && !streamSeen.has(s.id) && (s.got || 0) > streamOpened).length;
-    if (n) { d.textContent = n > 99 ? '99+' : String(n); if (d.hidden) showSoftly(d); } else if (!d.hidden) hideSoftly(d);
+    if (n) { d.textContent = n > 9 ? '9+' : String(n); if (d.hidden) showSoftly(d); } else if (!d.hidden) hideSoftly(d);
   }
   function paintStreamFoot() {
     const sites = new Set([...stream.values()].map((s) => s.src)).size;

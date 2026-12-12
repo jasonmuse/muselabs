@@ -538,11 +538,11 @@ html { overscroll-behavior-y: none; }
 .seg { transition: background-color .3s var(--ease); }
 .tabs.away .seg { background: color-mix(in srgb, var(--deep) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 /* The tabs: as many as the bar holds (Dec 9). Each tab is its label and the same room either side, nothing else in
-   the flow: a count hangs off the label's top-right corner (inside its own tab's room, taking none), so a count
+   the flow: a count hangs off the label's top-right corner (in its own tab's room, taking none; over 9 it reads 9+ so it always fits), so a count
    arriving or going never moves a tab or the pill (Dec 10, Moo: "Look at how the tab is messed up visually"). The pill
    (the thumb) is read from the tabs by app.js (placeThumb) and glides between them; on a phone where they don't all
    fit, the bar scrolls sideways and keeps the tab he's on in view. */
-.seg { --seg-pad: 14px; position: relative; flex: 1; min-width: 0; display: flex; padding: 3px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); max-width: 520px;
+.seg { --seg-pad: 15px; position: relative; flex: 1; min-width: 0; display: flex; padding: 3px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); max-width: 520px;
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding: 0 12px; }
 .seg::-webkit-scrollbar { display: none; }
 .seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 0; width: var(--thumb-w, 0); transform: translateX(var(--thumb-x, 0)); border-radius: 999px; background: var(--solid); box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--violet) 60%, transparent);
@@ -554,8 +554,8 @@ html { overscroll-behavior-y: none; }
 .seg-tab:active { transform: scale(.96); }
 .seg-tab:focus-visible { outline: 2px solid var(--aqua); outline-offset: 1px; }
 .seg-l { position: relative; display: block; line-height: 18px; }
-.seg-new { position: absolute; top: -5px; right: calc(1px - var(--seg-pad)); min-width: 14px; height: 14px; padding: 0 3.5px; border-radius: 999px; display: grid; place-items: center; box-sizing: border-box;
-  background: var(--aqua); color: var(--on-link); font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; pointer-events: none; } /* (inside the pill's height, so it looks the same whether its tab is the one he's on or not) */
+.seg-new { position: absolute; top: -5px; left: calc(100% - 1px); min-width: 14px; height: 14px; padding: 0 3px; letter-spacing: -.2px; border-radius: 999px; display: grid; place-items: center; box-sizing: border-box;
+  background: var(--aqua); color: var(--on-link); font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; pointer-events: none; } /* (inside the pill's height, so it looks the same whether its tab is the one he's on or not; it starts at the label's end and grows outward, never over the label) */
 .live-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--aqua); flex: none; }
 .live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--aqua); opacity: 0; }
 /* The small inbox button on the bar shows once the header has scrolled away. */
