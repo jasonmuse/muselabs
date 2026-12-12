@@ -29,6 +29,18 @@
       .steps .card li { padding: 0; margin: 4px 0; border: 0; border-radius: 0; background: none; counter-increment: none; }
       .steps .card li::before { content: none; }
       .steps .card b { white-space: nowrap; }
+      /* on a phone: it's a computer app, so say so and help them send it over */
+      .phone-note { max-width: 400px; margin: 0 auto 20px; padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+      .phone-note p { margin: 0 0 12px; line-height: 1.5; }
+      .phone-note .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+      .phone-note button { font: inherit; font-weight: 700; padding: 11px 18px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; transition: transform 220ms var(--ease-out), opacity 260ms var(--ease-out); }
+      .phone-note button.main { border-color: transparent; background: linear-gradient(135deg, #c4b8ff, #7d6bff); color: #120f1f; }
+      .phone-note button:active { transform: scale(0.96); }
+      .phone-note button.done { animation: pop 360ms var(--ease-out); }
+      @keyframes pop { from { transform: scale(0.94); opacity: 0.6; } to { transform: none; opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .phone-note button, .phone-note button.done { transition: none; animation: none; } }
+      .on-phone .stores { flex-direction: column; align-items: stretch; max-width: 320px; margin-inline: auto; }
+      .on-phone .stores .store { border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 650; text-align: center; }
     </style>
   </head>
   <body>
@@ -46,6 +58,13 @@
         <p class="lede">
           Download it, open it, and see what happens. It updates itself, so this is the only download you need.
         </p>
+        <div class="phone-note" id="phone" hidden>
+          <p><b>It lives on your computer.</b> Open this page on your Mac or PC to get it.</p>
+          <div class="row">
+            <button type="button" class="main send">Send it to myself</button>
+            <button type="button" class="copy">Copy link</button>
+          </div>
+        </div>
         <div class="stores" id="get">
           <a class="store" data-os="mac-arm" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-mac-arm64.dmg">Mac<small>Apple chip (M1 and later)</small></a>
           <a class="store alt" data-os="mac-intel" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-mac-x64.dmg">Mac<small>Intel</small></a>
@@ -108,9 +127,33 @@
       <a href="mailto:admin@muselabs.app">admin@muselabs.app</a>
     </footer>
     <script>
-      // (the button for the computer you're on goes first)
+      // On a phone or tablet it can't run, so say so and help them send the link to their computer.
+      // (iPhones say "like Mac OS X" and iPads can say "Macintosh", so they're caught here first.)
+      // On a computer, the button for the computer you're on goes first.
       (() => {
-        const ua = navigator.userAgent, win = /Windows/.test(ua), mac = /Macintosh|Mac OS X/.test(ua);
+        const ua = navigator.userAgent;
+        const phone = /iPhone|iPad|iPod|Android|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+        if (phone) {
+          document.body.classList.add("on-phone");
+          const box = document.getElementById("phone"), url = location.href.split("#")[0];
+          box.hidden = false;
+          const flash = (b, text) => {
+            const was = b.dataset.label || (b.dataset.label = b.textContent);
+            b.textContent = text; b.classList.remove("done"); void b.offsetWidth; b.classList.add("done");
+            clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = was; b.classList.remove("done"); }, 1800);
+          };
+          box.querySelector(".send").addEventListener("click", async () => {
+            if (navigator.share) { try { await navigator.share({ title: "Muse Penguin", url }); } catch (e) {} return; }
+            location.href = "mailto:?subject=" + encodeURIComponent("Muse Penguin") + "&body=" + encodeURIComponent(url);
+          });
+          const copy = box.querySelector(".copy");
+          copy.addEventListener("click", async () => {
+            try { await navigator.clipboard.writeText(url); flash(copy, "Copied ✓"); }
+            catch (e) { window.prompt("Copy this link:", url); }
+          });
+          return;
+        }
+        const win = /Windows/.test(ua), mac = /Macintosh|Mac OS X/.test(ua);
         const pick = win ? "win" : mac ? "mac-arm" : null;
         const el = pick && document.querySelector('[data-os="' + pick + '"]');
         if (el) el.classList.add("mine");
