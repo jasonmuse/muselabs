@@ -302,6 +302,15 @@
   // tabs are whatever the bar in index.html holds: a tab's script registers itself in window.MuseTabs[name] with
   // apply(data, replies, instant) (each load) and shown() (each time he opens it).
   const TABS = [...document.querySelectorAll('#tabs .seg-tab')].map((b) => b.id.replace(/^tab-/, ''));
+  const seg = $('#tabs .seg'); // the bar the tabs sit in (placeThumb)
+  let pillSet = false; // has the pill been put under its tab yet (placeThumb)
+  let goingTo = ''; // the tab a switch is heading for (`tab` itself only changes once the page has turned)
+  let barGlide = 0; // the frame the bar's own scroll is waiting for (glideBar)
+  const spring = (() => { // the page's --spring curve as a function, so a scroll can keep pace with a CSS transition
+    const [x1, y1, x2, y2] = [0.2, 0.9, 0.25, 1.08];
+    const at = (a, b, t) => 3 * a * (1 - t) * (1 - t) * t + 3 * b * (1 - t) * t * t + t * t * t;
+    return (p) => { let lo = 0; let hi = 1; for (let i = 0; i < 22; i++) { const t = (lo + hi) / 2; if (at(x1, x2, t) < p) lo = t; else hi = t; } return at(y1, y2, (lo + hi) / 2); };
+  })();
   let tab = TABS.includes(store.get('musefeed.tab')) ? store.get('musefeed.tab') : 'hub';
   // A link can name a tab: muselabs.app/feed/#tab-home opens 🏠 Home (the old Muse Home artifact points here).
   const hashTab = () => { const m = /^#tab-([a-z]+)$/.exec(location.hash); return m && TABS.includes(m[1]) ? m[1] : null; };
@@ -761,7 +770,7 @@
     morphText($('#status'), label);
     const btn = $('#refresh'); const coming = signedIn && refreshing();
     for (const n of [btn, $('#inbox-btn'), $('#prs-btn')]) { if (inApp()) showSoftly(n); else hideSoftly(n); } // they leave with a small exit too
-    if (inApp()) { if ($('#tabs').hidden) { showSoftly($('#tabs')); requestAnimationFrame(placeThumb); } } else hideSoftly($('#tabs'));
+    if (inApp()) { if ($('#tabs').hidden) { showSoftly($('#tabs')); requestAnimationFrame(() => placeThumb()); } } else hideSoftly($('#tabs'));
     btn.classList.toggle('coming', coming);
     btn.disabled = coming;
     btn.setAttribute('aria-label', coming ? 'A fresh feed is on its way' : 'Fresh feed');
@@ -1995,10 +2004,11 @@
   // its newest, at the top (Moo, Nov 30: "I want the newest things in the stream to be at the top").
   let feedY = 0;
   function setTab(next, { instant = false, opening = false } = {}) {
-    if (next === tab && !instant) { // the tab he's on: to its newest
-      toTop();
+    if (next === tab && !instant) { // the tab he's on: to its newest, and back into view in the bar
+      toTop(); placeThumb();
       return;
     }
+    goingTo = next;
     const go = () => {
       if (!opening && tab === 'feed') feedY = scrollY;
       tab = next; store.set('musefeed.tab', tab);
@@ -2034,23 +2044,55 @@
     if (!on) auroraWake();
     toast(on ? 'Work mode: calmer, same feed' : 'Back to the usual look');
   });
-  for (const t of TABS) $(`#tab-${t}`).addEventListener('click', () => setTab(t));
-  // The bar's thumb slides under the tab he's on, measured (tabs differ in width, and the bar scrolls sideways on a
-  // phone when they don't all fit), and the tab he's on is kept in view.
-  function placeThumb() {
-    const b = $(`#tab-${tab}`); const seg = b && b.parentElement; if (!b || !seg) return;
-    seg.style.setProperty('--thumb-x', `${b.offsetLeft - 3}px`);
-    seg.style.setProperty('--thumb-w', `${b.offsetWidth}px`);
-    const room = seg.clientWidth; const want = b.offsetLeft - (room - b.offsetWidth) / 2;
-    if (seg.scrollWidth > room + 2) seg.scrollTo({ left: Math.max(0, want), behavior: reduced ? 'instant' : 'smooth' });
+  // A press must not focus the tab by itself: the browser scrolls a half-hidden tab into view the instant it's focused,
+  // and that jump pops the bar before its glide (placeThumb) starts. The tab takes focus on the tap instead, without
+  // scrolling and without a keyboard ring (so the arrow keys still work from it).
+  for (const t of TABS) {
+    const b = $(`#tab-${t}`);
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', () => { setTab(t); b.focus({ preventScroll: true, focusVisible: false }); });
   }
-  addEventListener('resize', placeThumb);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeThumb, () => {});
-  $('#tabs').addEventListener('keydown', (e) => { // arrow keys move between the two tabs
+  // The bar's pill sits exactly behind the tab he's on and glides to the next one. It's read from the tabs' layout
+  // (their widths to a fraction of a pixel, never where an animation has them painted) and read again whenever the bar
+  // or a tab changes size (a late font, a turn of the phone, a zoom): it was measured once, so a change after that left
+  // the pill where its tab had been (Dec 10, Moo: "Look at how the tab is messed up visually"). Its first placement
+  // jumps there. The tab he's on is kept in view: centered when he picks it, only brought in when something else
+  // moved it (`how`: 'center' or 'near').
+  function placeThumb(how = 'center') {
+    const b = $(`#tab-${tab}`); if (!b || !seg.clientWidth) return; // (a hidden bar has no size yet: the observer calls again when it has)
+    let x = parseFloat(getComputedStyle(seg).paddingLeft) || 0;
+    for (const t of seg.querySelectorAll('.seg-tab')) { if (t === b) break; x += parseFloat(getComputedStyle(t).width); } // the tabs sit side by side
+    const w = parseFloat(getComputedStyle(b).width);
+    const jump = !pillSet; pillSet = true;
+    if (jump) seg.classList.add('still');
+    seg.style.setProperty('--thumb-x', `${x}px`);
+    seg.style.setProperty('--thumb-w', `${w}px`);
+    if (jump) { void seg.offsetWidth; seg.classList.remove('still'); } // (it lands there without a glide)
+    const room = seg.clientWidth;
+    if (seg.scrollWidth <= room + 1) return; // they all fit
+    const inView = x - 12 >= seg.scrollLeft && x + w + 12 <= seg.scrollLeft + room;
+    if (how === 'center' || !inView) glideBar(Math.max(0, Math.min(seg.scrollWidth - room, x - (room - w) / 2)), !jump);
+  }
+  // The bar scrolls on the pill's own curve and time (the page's --spring, .42s), so the two move as one: a browser's
+  // smooth scroll runs on its own curve, and the pill seemed to stall or drift while the labels streamed past it.
+  function glideBar(left, animate) {
+    cancelAnimationFrame(barGlide);
+    const from = seg.scrollLeft; const by = left - from;
+    if (Math.abs(by) < 1) return;
+    if (!animate || reduced) { seg.scrollLeft = left; return; }
+    let t0 = 0; // (the clock starts on the first frame that's painted, as the pill's transition does: a view transition holds frames back)
+    const step = (t) => { if (!t0) t0 = t; const p = Math.min(1, (t - t0) / 420); seg.scrollLeft = from + by * spring(p); if (p < 1) barGlide = requestAnimationFrame(step); };
+    barGlide = requestAnimationFrame(step);
+  }
+  seg.addEventListener('pointerdown', () => cancelAnimationFrame(barGlide), { passive: true }); // (a finger on the bar is in charge)
+  const replaceThumb = () => placeThumb('near');
+  if ('ResizeObserver' in window) { const ro = new ResizeObserver(replaceThumb); ro.observe(seg); for (const t of seg.querySelectorAll('.seg-tab')) ro.observe(t); } else addEventListener('resize', replaceThumb);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(replaceThumb, () => {});
+  $('#tabs').addEventListener('keydown', (e) => { // arrow keys move between the tabs
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    const i = (TABS.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
-    setTab(TABS[i]); $(`#tab-${tab}`).focus();
+    const i = (TABS.indexOf(goingTo || tab) + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+    setTab(TABS[i]); $(`#tab-${TABS[i]}`).focus({ preventScroll: true }); // (the focus goes with the pill, not a step behind it)
   });
   // Once the header has scrolled away, a small 📥 rides on the tab bar so the inbox is always one tap away.
   if ('IntersectionObserver' in window) {
@@ -2406,7 +2448,7 @@
   function paintStreamDot() {
     const d = $('#stream-new');
     const n = tab === 'stream' || !streamOpened ? 0 : [...stream.values()].filter((s) => topicOn(s.topic) && !streamSeen.has(s.id) && (s.got || 0) > streamOpened).length;
-    if (n) { d.textContent = n > 99 ? '99+' : String(n); if (d.hidden) showSoftly(d); } else if (!d.hidden) hideSoftly(d);
+    if (n) { d.textContent = n > 9 ? '9+' : String(n); if (d.hidden) showSoftly(d); } else if (!d.hidden) hideSoftly(d);
   }
   function paintStreamFoot() {
     const sites = new Set([...stream.values()].map((s) => s.src)).size;
