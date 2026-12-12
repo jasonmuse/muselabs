@@ -44,6 +44,7 @@
       /* Dec 12: just the picture and a welcome (Moo: "don't give any info") */
       .sky { position: relative; margin: 0 auto 26px; max-width: 980px; aspect-ratio: 1200 / 630; border-radius: 26px; overflow: hidden; border: 1px solid var(--border); background: #0e0d13; box-shadow: 0 30px 80px -30px rgba(125, 107, 255, 0.45); }
       .sky img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; }
+      .sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       .sky figcaption { position: absolute; left: 0; right: 0; top: 12%; padding: 0 20px; text-align: center; }
       .sky h1 { margin: 0; font-size: clamp(34px, 6.2vw, 66px); line-height: 1.04; text-shadow: 0 2px 24px rgba(14, 13, 19, 0.85); }
       @media (max-width: 640px) { .sky { aspect-ratio: 1 / 0.95; border-radius: 22px; } .sky figcaption { top: 10%; } }
@@ -67,6 +68,7 @@
       <section class="hero welcome">
         <figure class="sky">
           <img src="/assets/penguin/desktop-og.png" alt="A pixel penguin peeking up under the stars" width="1200" height="630" />
+          <canvas aria-hidden="true"></canvas>
           <figcaption><h1>Welcome to <span class="grad">Muse Penguin</span></h1></figcaption>
         </figure>
         <div class="phone-note" id="phone" hidden>
@@ -143,6 +145,74 @@
         const pick = win ? "win" : mac ? "mac-arm" : null;
         const el = pick && document.querySelector('[data-os="' + pick + '"]');
         if (el) el.classList.add("mine");
+      })();
+    </script>
+    <script>
+      // The picture snows forever and Pip blinks now and then (Moo, Dec 12: "make the website loop perfectly gif yk w the snow
+      // and maybe the penguin blinking every so often"). It draws over the picture in the picture's own pixels, so it lines up
+      // at every size; it stops when it's off screen, and Reduce Motion keeps the still picture.
+      (() => {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const sky = document.querySelector(".sky"), cv = sky && sky.querySelector("canvas");
+        if (!cv || !cv.getContext) return;
+        const ctx = cv.getContext("2d");
+        const IW = 1200, IH = 630, FACE = "#86c6ff", EYE = 40, EYES = [[480, 430], [680, 430]];
+        let W = 0, H = 0, dpr = 1, s = 1, x0 = 0, y0 = 0, last = 0, raf = 0, on = false;
+        const flakes = [];
+        const flake = (f, anywhere) => {
+          const big = Math.random() < 0.2; // the big ones are closer, so they fall faster
+          return Object.assign(f || {}, {
+            x: Math.random() * W, y: anywhere ? Math.random() * H : -14 * s,
+            size: (big ? 12 : 6) * s, v: (big ? 55 + Math.random() * 15 : 22 + Math.random() * 22) * s,
+            sway: (5 + Math.random() * 14) * s, f: 0.5 + Math.random() * 0.7, ph: Math.random() * 6.28,
+            a: big ? 0.92 : 0.55 + Math.random() * 0.35,
+          });
+        };
+        const fit = () => {
+          const r = sky.getBoundingClientRect();
+          if (!r.width) return;
+          dpr = Math.min(window.devicePixelRatio || 1, 2); W = r.width; H = r.height;
+          cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+          s = Math.max(W / IW, H / IH); x0 = (W - IW * s) / 2; y0 = H - IH * s; // the same crop as the picture
+          const want = Math.max(28, Math.round((W * H) / 9000));
+          while (flakes.length < want) flakes.push(flake(null, true));
+          flakes.length = want;
+          for (const f of flakes) flake(f, true);
+        };
+        // A blink: half shut, shut (a thin lash line stays), half, open. Every 2.5-6 s, now and then twice in a row.
+        let next = performance.now() + 1800, at = -1, twice = false;
+        const lid = (now) => { const k = now - at; return at < 0 || k > 250 ? 0 : k < 60 ? 0.5 : k < 190 ? 0.75 : 0.5; };
+        const frame = (now) => {
+          raf = requestAnimationFrame(frame);
+          const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+          if (now >= next) {
+            at = now;
+            if (!twice && Math.random() < 0.2) { twice = true; next = now + 330; }
+            else { twice = false; next = now + 2500 + Math.random() * 3500; }
+          }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          const c = lid(now);
+          if (c) {
+            ctx.fillStyle = FACE;
+            for (const [ex, ey] of EYES) ctx.fillRect(x0 + ex * s - 1, y0 + ey * s - 1, EYE * s + 2, EYE * s * c + 1);
+          }
+          ctx.fillStyle = "#f3f6ff";
+          for (const f of flakes) {
+            f.y += f.v * dt; f.ph += f.f * dt * 2;
+            if (f.y > H + f.size) flake(f, false);
+            ctx.globalAlpha = f.a;
+            const x = Math.round((f.x + Math.sin(f.ph) * f.sway) * dpr) / dpr, y = Math.round(f.y * dpr) / dpr;
+            ctx.fillRect(x, y, f.size, f.size);
+          }
+          ctx.globalAlpha = 1;
+        };
+        const start = () => { if (!on) { on = true; last = 0; raf = requestAnimationFrame(frame); } };
+        const stop = () => { on = false; cancelAnimationFrame(raf); };
+        fit();
+        if (window.ResizeObserver) new ResizeObserver(fit).observe(sky);
+        if (window.IntersectionObserver) new IntersectionObserver(([e]) => (e.isIntersecting ? start() : stop())).observe(sky);
+        else start();
       })();
     </script>
   </body>
