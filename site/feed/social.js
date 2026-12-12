@@ -697,10 +697,19 @@
     };
     morph(() => box.replaceChildren(build()));
   }
+  // The count on the Social tab pops in and shrinks away (css: .seg-new, .closing); it hangs off the label, so it
+  // never moves a tab. While it shrinks away it keeps the number it had.
   function paintBadge() {
     const b = $('#social-new'); if (!b) return;
     const n = needsCount();
-    b.hidden = !n; if (b.textContent !== String(n)) b.textContent = String(n);
+    if (n) {
+      clearTimeout(b.hideTimer); b.classList.remove('closing'); b.hidden = false;
+      if (b.textContent !== String(n)) b.textContent = String(n);
+    } else if (!b.hidden && !b.classList.contains('closing')) {
+      if (calm()) { b.hidden = true; return; }
+      b.classList.add('closing');
+      b.hideTimer = setTimeout(() => { b.classList.remove('closing'); b.hidden = true; }, 190);
+    }
   }
   document.addEventListener('focusout', () => { if (queued) { queued = false; setTimeout(() => paint(), 0); } });
   document.addEventListener('pause', () => { if (queued) { queued = false; paint(); } }, true);
