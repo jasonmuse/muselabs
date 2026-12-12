@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Welcome to Muse Penguin</title>
-    <meta name="description" content="Welcome to Muse Penguin, from Muse Labs. Mac and Windows." />
+    <meta name="description" content="A tiny pixel penguin who moves onto your desktop. Free for Mac and Windows." />
     <meta name="robots" content="noindex" />
     <link rel="canonical" href="https://muselabs.app/penguin/desktop/" />
     <meta property="og:type" content="website" />
@@ -20,48 +20,74 @@
     <link rel="stylesheet" href="/assets/style.css" />
     <script src="/assets/motion.js" defer></script>
     <style>
-      .brand img { image-rendering: pixelated; border-radius: 8px; }
-      .stores .store small { display: block; margin-top: 3px; font-weight: 600; font-size: 12px; opacity: 0.72; }
-      .stores .store.alt { border: 1px solid var(--border); background: var(--surface); color: var(--text, #f2f0ff); font-weight: 650; }
-      .stores .store.mine { order: -1; }
-      .steps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-      .steps .card ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.55; }
-      .steps .card li { padding: 0; margin: 4px 0; border: 0; border-radius: 0; background: none; counter-increment: none; }
-      .steps .card li::before { content: none; }
-      .steps .card b { white-space: nowrap; }
-      /* on a phone: it's a computer app, so say so and help them send it over */
-      .phone-note { max-width: 400px; margin: 0 auto 20px; padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
-      .phone-note p { margin: 0 0 12px; line-height: 1.5; }
-      .phone-note .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-      .phone-note button { font: inherit; font-weight: 700; padding: 11px 18px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; transition: transform 220ms var(--ease-out), opacity 260ms var(--ease-out); }
-      .phone-note button.main { border-color: transparent; background: linear-gradient(135deg, #c4b8ff, #7d6bff); color: #120f1f; }
-      .phone-note button:active { transform: scale(0.96); }
-      .phone-note button.done { animation: pop 360ms var(--ease-out); }
-      @keyframes pop { from { transform: scale(0.94); opacity: 0.6; } to { transform: none; opacity: 1; } }
-      @media (prefers-reduced-motion: reduce) { .phone-note button, .phone-note button.done { transition: none; animation: none; } }
-      .on-phone .stores { flex-direction: column; align-items: stretch; max-width: 320px; margin-inline: auto; }
-      .on-phone .stores .store { border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 650; text-align: center; }
-      /* Dec 12: just the picture and a welcome (Moo: "don't give any info") */
-      .sky { position: relative; margin: 0 auto 26px; max-width: 980px; aspect-ratio: 1200 / 630; border-radius: 26px; overflow: hidden; border: 1px solid var(--border); background: #0e0d13; box-shadow: 0 30px 80px -30px rgba(125, 107, 255, 0.45); }
+      /* Dec 12: just the picture, a welcome and a little bio (Moo: "don't give any info", then "at least have a little bio") */
+      .nav { max-width: 1028px; }
+      .brand img { image-rendering: pixelated; }
+      .hero.welcome { padding: 4px 24px 0; }
+      main { padding-bottom: 76px; }
+
+      /* the picture: the game's night sky, with the game's own snow and blink drawn over it (the script at the bottom) */
+      .sky { position: relative; margin: 0 auto; max-width: 980px; aspect-ratio: 1200 / 630; border-radius: 26px; overflow: hidden; border: 1px solid var(--border); background: #0e0d13; box-shadow: 0 30px 80px -30px rgba(125, 107, 255, 0.45); }
       .sky img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; }
       .sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       .sky figcaption { position: absolute; left: 0; right: 0; top: 12%; padding: 0 20px; text-align: center; }
       .sky h1 { margin: 0; font-size: clamp(34px, 6.2vw, 66px); line-height: 1.04; text-shadow: 0 2px 24px rgba(14, 13, 19, 0.85); }
-      @media (max-width: 640px) { .sky { aspect-ratio: 1 / 0.95; border-radius: 22px; } .sky figcaption { top: 10%; } }
-      .help { margin: 24px auto 0; max-width: 760px; text-align: left; }
-      .help summary { width: max-content; margin: 0 auto; cursor: pointer; color: var(--text); opacity: 0.62; font-size: 14px; list-style: none; transition: opacity 220ms var(--ease-out); }
-      .help summary:hover, .help[open] summary { opacity: 0.9; }
-      .help summary::-webkit-details-marker { display: none; }
-      .help summary::after { content: "›"; display: inline-block; margin-left: 6px; transition: rotate 260ms var(--ease-out); }
-      .help[open] summary::after { rotate: 90deg; }
-      .help .why { margin: 14px 0 0; text-align: center; opacity: 0.75; font-size: 14px; }
-      .help .steps { margin-top: 14px; }
-      @media (prefers-reduced-motion: no-preference) { .help[open] .why, .help[open] .steps { animation: rise 360ms var(--ease-out) both; } }
+      .bio { max-width: 30em; margin: 28px auto 0; color: var(--dim); font-size: 18px; line-height: 1.5; text-wrap: balance; }
+
+      /* one button for the computer you're on, the others as small links under it */
+      .get { margin-top: 26px; }
+      .dl { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 250px; padding: 15px 30px; border-radius: 999px; background: linear-gradient(135deg, #c4b8ff, #7d6bff); color: #120f1f; font-size: 17px; font-weight: 750; text-decoration: none; box-shadow: 0 12px 30px -14px rgba(125, 107, 255, 0.75); -webkit-tap-highlight-color: transparent; }
+      .dl svg { width: 18px; height: 18px; flex: none; }
+      .also { margin: 12px 0 0; color: var(--dim); font-size: 14px; }
+      .also a { color: var(--text); text-decoration-color: rgba(244, 242, 250, 0.3); text-underline-offset: 3px; }
+      .also a:hover { text-decoration-color: currentColor; }
+
+      /* "Won't open?": a quiet line with the site's chevron, not a box */
+      .help { max-width: 760px; margin: 16px auto 0; padding: 0; border: 0; background: none; text-align: left; }
+      .help summary { width: max-content; margin: 0 auto; padding: 6px 26px 6px 10px; border-radius: 10px; color: var(--dim); font-size: 14px; font-weight: 600; }
+      .help summary:hover, .help[open] summary { color: var(--text); }
+      .help summary::after { right: 9px; width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; }
+      .help .why { margin: 10px auto 0; max-width: 34em; text-align: center; color: var(--dim); font-size: 14px; }
+      .steps { display: grid; gap: 14px; margin-top: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+      .steps .card { padding: 20px 22px; }
+      .steps .card ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.55; }
+      .steps .card li { padding: 0; margin: 4px 0; border: 0; border-radius: 0; background: none; counter-increment: none; }
+      .steps .card li::before { content: none; }
+      .steps .card b { white-space: nowrap; }
+
+      /* on a phone: it's a computer app, so say so and help them send it over */
+      .phone-note { max-width: 400px; margin: 22px auto 0; padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+      .phone-note p { margin: 0 0 12px; line-height: 1.5; }
+      .phone-note .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+      .phone-note button { font: inherit; font-weight: 700; padding: 11px 18px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
+      .phone-note button.main { border-color: transparent; background: linear-gradient(135deg, #c4b8ff, #7d6bff); color: #120f1f; }
+      .on-phone .get, .on-phone .help { display: none; }
+
+      @media (max-width: 640px) {
+        .hero.welcome { padding: 0 16px; }
+        .sky { aspect-ratio: 1 / 0.95; border-radius: 22px; }
+        .sky figcaption { top: 10%; }
+        .bio { margin-top: 22px; font-size: 16px; }
+        .dl { min-width: 0; width: 100%; max-width: 320px; }
+        main { padding-bottom: 56px; }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .dl { transition: translate 320ms var(--spring), scale 320ms var(--spring), box-shadow 260ms var(--ease-out); }
+        .dl:active { scale: 0.96; transition: scale 100ms var(--ease-out); }
+        .help summary { transition: color 220ms var(--ease-out); }
+        .help[open] .why, .help[open] .steps { animation: rise 360ms var(--ease-out) both; }
+        .phone-note button { transition: transform 220ms var(--ease-out), opacity 260ms var(--ease-out); }
+        .phone-note button:active { transform: scale(0.96); }
+        .phone-note button.done { animation: pop 360ms var(--ease-out); }
+        @keyframes pop { from { transform: scale(0.94); opacity: 0.6; } to { transform: none; opacity: 1; } }
+        @media (hover: hover) { .dl:hover { translate: 0 -2px; box-shadow: 0 16px 34px -12px rgba(125, 107, 255, 0.8); } }
+      }
     </style>
   </head>
   <body>
     <header class="nav">
-      <a class="brand" href="/">Muse Labs</a>
+      <a class="brand" href="/"><img src="/assets/penguin/muse-penguin.png" alt="" width="30" height="30" />Muse Labs</a>
     </header>
 
     <main>
@@ -71,38 +97,44 @@
           <canvas aria-hidden="true"></canvas>
           <figcaption><h1>Welcome to <span class="grad">Muse Penguin</span></h1></figcaption>
         </figure>
+        <p class="bio">A tiny pixel penguin who moves onto your desktop. Carry on with your day, and see what they get up to.</p>
         <div class="phone-note" id="phone" hidden>
-          <p><b>Muse Penguin lives on your computer.</b> Open this page on your Mac or PC to get it.</p>
+          <p><b>It's for your computer.</b> Open this page on your Mac or PC to get it.</p>
           <div class="row">
             <button type="button" class="main send">Send it to myself</button>
             <button type="button" class="copy">Copy link</button>
           </div>
         </div>
-        <div class="stores" id="get">
-          <a class="store" data-os="mac-arm" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-mac-arm64.dmg">Mac<small>Apple chip (M1 and later)</small></a>
-          <a class="store alt" data-os="mac-intel" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-mac-x64.dmg">Mac<small>Intel</small></a>
-          <a class="store" data-os="win" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-windows.zip">Windows<small>10 and 11 · .zip</small></a>
+        <div class="get" id="get">
+          <a class="dl" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-mac-arm64.dmg">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8m0 0L4.5 7M8 10.5 11.5 7M3 13.5h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span class="label">Download for Mac</span>
+          </a>
+          <p class="also">
+            Also for <a data-os="win" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-windows.zip">Windows</a>
+            · <a data-os="mac-intel" href="https://github.com/jasonmuse/muselabs/releases/download/penguin-desktop/Muse-Penguin-mac-x64.dmg">Mac with Intel</a>
+          </p>
         </div>
         <details class="help">
           <summary>Won't open?</summary>
           <p class="why">It isn't signed by Apple or Microsoft yet, so your computer asks once. After that it opens like anything else.</p>
           <div class="steps">
             <div class="card">
-            <h3>Windows</h3>
-            <ol>
-              <li>Unzip it anywhere (right-click › <b>Extract All</b>).</li>
-              <li>Open <b>Muse Penguin.exe</b> inside.</li>
-              <li>If a blue “Windows protected your PC” box shows up: <b>More info</b> › <b>Run anyway</b>.</li>
-            </ol>
-          </div>
+              <h3>Windows</h3>
+              <ol>
+                <li>Unzip it anywhere (right-click › <b>Extract All</b>).</li>
+                <li>Open <b>Muse Penguin.exe</b> inside.</li>
+                <li>If a blue “Windows protected your PC” box shows up: <b>More info</b> › <b>Run anyway</b>.</li>
+              </ol>
+            </div>
             <div class="card">
-            <h3>Mac</h3>
-            <ol>
-              <li>Open the .dmg and drag Muse Penguin into Applications.</li>
-              <li>Right-click it › <b>Open</b> › <b>Open</b>.</li>
-              <li>On macOS 15 and later: open it once, then System Settings › Privacy &amp; Security › <b>Open Anyway</b>.</li>
-            </ol>
-          </div>
+              <h3>Mac</h3>
+              <ol>
+                <li>Open the .dmg and drag Muse Penguin into Applications.</li>
+                <li>Right-click it › <b>Open</b> › <b>Open</b>.</li>
+                <li>On macOS 15 and later: open it once, then System Settings › Privacy &amp; Security › <b>Open Anyway</b>.</li>
+              </ol>
+            </div>
           </div>
         </details>
       </section>
@@ -117,7 +149,7 @@
     <script>
       // On a phone or tablet it can't run, so say so and help them send the link to their computer.
       // (iPhones say "like Mac OS X" and iPads can say "Macintosh", so they're caught here first.)
-      // On a computer, the button for the computer you're on goes first.
+      // On Windows the big button is the Windows one; everywhere else it's the Mac one.
       (() => {
         const ua = navigator.userAgent;
         const phone = /iPhone|iPad|iPod|Android|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -141,70 +173,156 @@
           });
           return;
         }
-        const win = /Windows/.test(ua), mac = /Macintosh|Mac OS X/.test(ua);
-        const pick = win ? "win" : mac ? "mac-arm" : null;
-        const el = pick && document.querySelector('[data-os="' + pick + '"]');
-        if (el) el.classList.add("mine");
+        if (/Windows/.test(ua)) {
+          const main = document.querySelector(".dl"), win = document.querySelector('.also [data-os="win"]');
+          const mac = main.href;
+          main.href = win.href; main.querySelector(".label").textContent = "Download for Windows";
+          win.href = mac; win.textContent = "Mac";
+        }
       })();
     </script>
     <script>
-      // The picture snows forever and Pip blinks now and then (Moo, Dec 12: "make the website loop perfectly gif yk w the snow
-      // and maybe the penguin blinking every so often"). It draws over the picture in the picture's own pixels, so it lines up
-      // at every size; it stops when it's off screen, and Reduce Motion keeps the still picture.
+      // The picture is a piece of the game's night sky (one sky pixel is 6 px of it) with Pip's big 40 px pixels peeking
+      // up from the bottom. Over it, the game's own weather, in the game's own numbers (Moo, Dec 12: "the snow should look
+      // how it does in muse penguin with the varied snowflakes only some of them are falling some of them are in place",
+      // and the blink is "quicker and the whole pixel"):
+      //  - the stars stay where they are and twinkle (backdrop.js: 62-100% of their light, each at its own pace);
+      //  - it snows at the game's usual "snow" (weather.js): far specks that fall behind Pip, then x flakes and + flakes,
+      //    nearer and faster, that land on his head and sit there a moment before they melt;
+      //  - he blinks the way he does in the game (engine.js, sprites.js): the whole eye pixel turns his darkest colour for
+      //    0.11 s, every 2.2-6 s, and one time in five again right after.
+      // It lines up with the picture at every size, stops when it's off screen, and Reduce Motion keeps the still picture.
       (() => {
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const sky = document.querySelector(".sky"), cv = sky && sky.querySelector("canvas");
-        if (!cv || !cv.getContext) return;
+        const sky = document.querySelector(".sky"), img = sky && sky.querySelector("img"), cv = sky && sky.querySelector("canvas");
+        if (!img || !cv || !cv.getContext) return;
         const ctx = cv.getContext("2d");
-        const IW = 1200, IH = 630, FACE = "#86c6ff", EYE = 40, EYES = [[480, 430], [680, 430]];
-        let W = 0, H = 0, dpr = 1, s = 1, x0 = 0, y0 = 0, last = 0, raf = 0, on = false;
-        const flakes = [];
-        const flake = (f, anywhere) => {
-          const big = Math.random() < 0.2; // the big ones are closer, so they fall faster
-          return Object.assign(f || {}, {
-            x: Math.random() * W, y: anywhere ? Math.random() * H : -14 * s,
-            size: (big ? 12 : 6) * s, v: (big ? 55 + Math.random() * 15 : 22 + Math.random() * 22) * s,
-            sway: (5 + Math.random() * 14) * s, f: 0.5 + Math.random() * 0.7, ph: Math.random() * 6.28,
-            a: big ? 0.92 : 0.55 + Math.random() * 0.35,
-          });
+        const IW = 1200, IH = 630, P = 6, K = P / 2; // K: picture px per game css px (the game draws its snow 2 css px a pixel)
+        const rand = (a, b) => a + Math.random() * (b - a);
+        // Pip, in picture px: where each 40 px column of him starts (left edge, top row), his eyes, and the colour a shut
+        // eye turns (his darkest colour that isn't black)
+        const PIP = [[360, 590], [400, 550], [440, 390], [480, 350], [720, 390], [760, 550], [800, 590], [840, IH]];
+        const topAt = (x) => { let t = IH; for (const [bx, by] of PIP) if (x >= bx) t = by; return t; };
+        const EYES = [[480, 430], [680, 430]], EYE = 40, SHUT = "#649bcc";
+
+        let W = 0, H = 0, dpr = 1, s = 1, x0 = 0, y0 = 0, vx0 = 0, vx1 = IW, vy0 = 0, behind = null;
+        // a box in picture px, in device px with its edges on whole pixels (so it sits right on the picture's own pixels)
+        const box = (x, y, w, h) => {
+          const X = Math.round((x0 + x * s) * dpr), Y = Math.round((y0 + y * s) * dpr);
+          return [X, Y, Math.round((x0 + (x + w) * s) * dpr) - X, Math.round((y0 + (y + h) * s) * dpr) - Y];
         };
         const fit = () => {
           const r = sky.getBoundingClientRect();
           if (!r.width) return;
-          dpr = Math.min(window.devicePixelRatio || 1, 2); W = r.width; H = r.height;
+          dpr = Math.min(window.devicePixelRatio || 1, 3); W = r.width; H = r.height;
           cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-          s = Math.max(W / IW, H / IH); x0 = (W - IW * s) / 2; y0 = H - IH * s; // the same crop as the picture
-          const want = Math.max(28, Math.round((W * H) / 9000));
-          while (flakes.length < want) flakes.push(flake(null, true));
-          flakes.length = want;
-          for (const f of flakes) flake(f, true);
+          s = Math.max(W / IW, H / IH); x0 = (W - IW * s) / 2; y0 = H - IH * s; // the picture's own crop (cover, from the bottom)
+          vx0 = -x0 / s; vx1 = (W - x0) / s; vy0 = -y0 / s; // the part of it you can see
+          behind = new Path2D(); // everywhere but Pip (the far specks go behind him)
+          behind.rect(0, 0, cv.width, cv.height);
+          for (let i = 0; i < PIP.length - 1; i++) behind.rect(...box(PIP[i][0], PIP[i][1], PIP[i + 1][0] - PIP[i][0], IH - PIP[i][1]));
         };
-        // A blink: half shut, shut (a thin lash line stays), half, open. Every 2.5-6 s, now and then twice in a row.
-        let next = performance.now() + 1800, at = -1, twice = false;
-        const lid = (now) => { const k = now - at; return at < 0 || k > 250 ? 0 : k < 60 ? 0.5 : k < 190 ? 0.75 : 0.5; };
-        const frame = (now) => {
+
+        // the stars: every sky pixel brighter than the sky around it (a + star is five of them, and they twinkle as one)
+        const stars = [];
+        const findStars = () => {
+          const c = document.createElement("canvas"); c.width = IW; c.height = IH;
+          const g = c.getContext("2d", { willReadFrequently: true });
+          let d;
+          try { g.drawImage(img, 0, 0, IW, IH); d = g.getImageData(0, 0, IW, IH).data; } catch (e) { return; }
+          const cols = IW / P, rows = Math.floor(IH / P), lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+          const at = (i, j) => { const k = ((j * P + 3) * IW + i * P + 3) * 4; return [d[k], d[k + 1], d[k + 2]]; };
+          const open = (i, j) => i >= 0 && i < cols && j >= 0 && j < rows && (j + 1) * P <= Math.min(topAt(i * P), topAt(i * P + P - 1));
+          const found = new Map();
+          for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+            if (!open(i, j)) continue;
+            const near = [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, -2], [2, -2], [-2, 2]].filter(([a, b]) => open(i + a, j + b))
+              .map(([a, b]) => at(i + a, j + b)).sort((p, q) => lum(p) - lum(q));
+            if (near.length < 3) continue;
+            const bg = near[near.length >> 1], here = at(i, j);
+            if (lum(here) - lum(bg) > 20) found.set(i + "," + j, { i, j, c: here, bg, edge: "rgb(" + bg.join(",") + ")" });
+          }
+          const seen = new Set();
+          for (const [key, first] of found) {
+            if (seen.has(key)) continue;
+            const cells = [], todo = [first]; seen.add(key);
+            while (todo.length) {
+              const q = todo.pop(); cells.push(q);
+              for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                const k2 = q.i + a + "," + (q.j + b);
+                if (found.has(k2) && !seen.has(k2)) { seen.add(k2); todo.push(found.get(k2)); }
+              }
+            }
+            stars.push({ cells, r: rand(0.4, 1.6), ph: rand(0, 6.28) });
+          }
+        };
+        if (img.complete && img.naturalWidth) findStars(); else img.addEventListener("load", findStars, { once: true });
+
+        // the snow: a speck, an x and a + (art.js: flake3, flake2, flake)
+        const B = "#7fb2dc", F = "#ffffff";
+        const GLYPH = [[[0, 0, F]],
+          [[-1, -1, B], [1, -1, B], [0, 0, F], [-1, 1, B], [1, 1, B]],
+          [[0, -1, B], [-1, 0, B], [0, 0, F], [1, 0, B], [0, 1, B]]];
+        const flakes = [];
+        let t0 = -1;
+        const spawn = (t) => {
+          const layer = Math.random() < 0.45 ? 0 : Math.random() < 0.65 ? 1 : 2;
+          const vy = [rand(24, 34), rand(36, 50), rand(52, 72)][layer] * K;
+          // while it's just starting, flakes also fade in all over the sky, so it doesn't arrive as one front
+          const x = rand(vx0 - 12 * K, vx1 + 12 * K), fall = (IH - vy0) / vy, since = t - t0;
+          let y = vy0 - rand(4, 12) * K, fadeIn = 0;
+          if (since < fall && Math.random() < 1 - since / fall) {
+            const low = layer ? Math.min(IH, topAt(x)) - 2 * P : IH; // (the near ones never start inside Pip)
+            if (low > vy0) { y = rand(vy0, vy0 + (low - vy0) * 0.92); fadeIn = 0.9; }
+          }
+          flakes.push({ layer, vy, x, y, f: rand(0.8, 2), ph: rand(0, 6.28), sw: [6, 10, 16][layer] * K, age: 0, fadeIn, rest: -1 });
+        };
+        const dot = (f, c) => {
+          ctx.globalAlpha = f.rest >= 0 ? (f.age - f.rest > 0.5 ? 0.5 : 1) : f.fadeIn && f.age < f.fadeIn ? f.age / f.fadeIn : 1;
+          const X = Math.round((x0 + f.x * s) * dpr - c / 2), Y = Math.round((y0 + f.y * s) * dpr - c / 2);
+          for (const [gx, gy, col] of GLYPH[f.layer]) { ctx.fillStyle = col; ctx.fillRect(X + gx * c, Y + gy * c, c, c); }
+        };
+
+        let blinkAt = -1, shutTill = -1, last = 0, raf = 0, on = false;
+        const frame = (ms) => {
           raf = requestAnimationFrame(frame);
-          const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
-          if (now >= next) {
-            at = now;
-            if (!twice && Math.random() < 0.2) { twice = true; next = now + 330; }
-            else { twice = false; next = now + 2500 + Math.random() * 3500; }
+          const t = ms / 1000, dt = Math.min(0.05, last ? t - last : 0); last = t;
+          if (t0 < 0) { t0 = t; blinkAt = t + rand(1, 4); }
+          // snow: spawn at the rate it falls out (the game's rate for a screen this wide)
+          let n = 8.5 * Math.max(0.5, (vx1 - vx0) / K / 1280) * dt;
+          while (n > 0) { if (n < 1 && Math.random() > n) break; n -= 1; spawn(t); }
+          for (let k = flakes.length - 1; k >= 0; k--) {
+            const f = flakes[k];
+            f.age += dt;
+            if (f.rest >= 0) { if (f.age - f.rest > 0.8) flakes.splice(k, 1); continue; } // on his head: a moment, then it melts
+            f.y += f.vy * dt;
+            f.x += Math.sin(f.age * f.f + f.ph) * f.sw * dt;
+            if (f.x < vx0 - 16 * K || f.x > vx1 + 16 * K || f.y > IH + 2 * P) { flakes.splice(k, 1); continue; }
+            if (f.layer) { const top = topAt(f.x); if (top < IH && f.y >= top - 0.5 * K) { f.y = top - 0.5 * K; f.rest = f.age; } }
           }
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, W, H);
-          const c = lid(now);
-          if (c) {
-            ctx.fillStyle = FACE;
-            for (const [ex, ey] of EYES) ctx.fillRect(x0 + ex * s - 1, y0 + ey * s - 1, EYE * s + 2, EYE * s * c + 1);
+          if (t >= blinkAt) { shutTill = Math.max(shutTill, t + 0.11); blinkAt = t + (Math.random() < 0.2 ? 0.28 : rand(2.2, 6)); }
+
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, cv.width, cv.height);
+          for (const st of stars) {
+            const tw = 0.62 + 0.38 * Math.sin(t * st.r + st.ph);
+            for (const q of st.cells) { const b = box(q.i * P, q.j * P, P, P); ctx.fillStyle = q.edge; ctx.fillRect(b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2); }
+            for (const q of st.cells) {
+              const b = box(q.i * P, q.j * P, P, P);
+              ctx.fillStyle = "rgb(" + q.bg.map((v, k) => Math.round(v + (q.c[k] - v) * tw)).join(",") + ")";
+              ctx.fillRect(b[0], b[1], b[2], b[3]);
+            }
           }
-          ctx.fillStyle = "#f3f6ff";
-          for (const f of flakes) {
-            f.y += f.v * dt; f.ph += f.f * dt * 2;
-            if (f.y > H + f.size) flake(f, false);
-            ctx.globalAlpha = f.a;
-            const x = Math.round((f.x + Math.sin(f.ph) * f.sway) * dpr) / dpr, y = Math.round(f.y * dpr) / dpr;
-            ctx.fillRect(x, y, f.size, f.size);
+          const c = Math.max(1, Math.round(P * s * dpr)); // one sky pixel, in whole device px
+          ctx.save(); ctx.clip(behind, "evenodd");
+          for (const f of flakes) if (!f.layer) dot(f, c);
+          ctx.restore();
+          ctx.globalAlpha = 1;
+          if (t < shutTill) {
+            ctx.fillStyle = SHUT;
+            for (const [ex, ey] of EYES) { const b = box(ex, ey, EYE, EYE); ctx.fillRect(b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2); }
           }
+          for (const f of flakes) if (f.layer) dot(f, c);
           ctx.globalAlpha = 1;
         };
         const start = () => { if (!on) { on = true; last = 0; raf = requestAnimationFrame(frame); } };
