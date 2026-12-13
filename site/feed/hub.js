@@ -55,13 +55,14 @@
   // ---------- a few words of markdown: **bold**, [label](https://…), plain https links, "- " lines ----------
   function inline(text) {
     const out = []; const s = str(text); let last = 0; let m;
-    const re = /\*\*([^*]+)\*\*|\[([^\]]{1,80})\]\((https:\/\/[^\s)]+)\)|(https:\/\/[^\s<>"')]+)|`([^`]+)`/g;
+    const re = /\*\*([^*]+)\*\*|\[([^\]]{1,80})\]\((https:\/\/[^\s)]+)\)|(https:\/\/[^\s<>"')]+)|`([^`]+)`|\[\[([^\]|#\n]{1,120})(?:#([^\]|\n]{1,120}))?(?:\|([^\]\n]{1,80}))?\]\]/g;
     while ((m = re.exec(s))) {
       if (m.index > last) out.push(s.slice(last, m.index));
       if (m[1]) out.push(el('b', { text: m[1] }));
       else if (m[2]) out.push(el('a', { href: m[3], target: '_blank', rel: 'noopener noreferrer', text: m[2] }));
       else if (m[4]) { const u = m[4].replace(/[.,;:!?]+$/, ''); out.push(el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', text: linkName(u) })); re.lastIndex = m.index + u.length; }
       else if (m[5]) out.push(copyable(m[5]));
+      else if (m[6]) out.push(noteLink(m[6], m[7], m[8]));
       last = re.lastIndex;
     }
     if (last < s.length) out.push(s.slice(last));
@@ -77,6 +78,21 @@
       setTimeout(() => { if (btn.isConnected) { btn.textContent = 'Copy'; btn.classList.remove('ok'); } }, 1600);
     });
     return el('span', { class: 'hub-code' }, el('code', { text }), btn);
+  }
+  // A vault link, [[Notes/Drafts#Day off|draft]], opens that note on GitHub right at its heading (Moo, Dec 9: "draft
+  // links should link to the header for the draft that it is too"), never at the top. GitHub names a heading's spot
+  // the way it always does: lower case, punctuation and emoji out, spaces as dashes. A bare name it can't place (no
+  // folder, not a root note) stays its label, plain.
+  const VAULT = 'https://github.com/jasonmuse/muse-os/blob/main/';
+  const ROOT_NOTES = new Set(['2day', 'Pool', 'Deferred', 'History', 'Inbox', 'Requests', 'KCC-workday', 'Agent Log', 'Projects board', 'For any AI', 'How to live here', 'Life hub', 'AGENTS']);
+  const headingSpot = (h) => str(h).trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+  function noteLink(path, heading, label) {
+    const p = str(path).trim().replace(/\.md$/i, '');
+    const words = str(label).trim() || (heading ? str(heading).trim() : p.split('/').pop());
+    const known = p.includes('/') ? !/(^|\/)\.\.?(\/|$)/.test(p) : ROOT_NOTES.has(p);
+    if (!known) return words;
+    const href = `${VAULT}${p.split('/').map(encodeURIComponent).join('/')}.md${heading && headingSpot(heading) ? `#${headingSpot(heading)}` : ''}`;
+    return el('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'hub-note-link', title: heading ? `${p} › ${heading.trim()}` : p, text: `${words} ↗` });
   }
   function linkName(u) {
     const pr = /github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/.exec(u); if (pr) return `${pr[1]} #${pr[2]} ↗`;
