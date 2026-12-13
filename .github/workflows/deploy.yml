@@ -87,6 +87,14 @@ jobs:
         if: steps.keys.outputs.ready == 'true'
         run: echo "$GITHUB_SHA" > site/version.txt
 
+      # Muse Feed's page asks for its scripts and style by plain address, and muselabs.app lets a browser keep
+      # those for 4 hours (Cloudflare's own setting, which a rule in site/_headers can't change). So the page that
+      # goes up names each of them with a hash of the file's contents (scripts/stamp-feed.mjs): a file that changed
+      # has a new address, and every device gets it on its next load. Nothing is committed; the copy in git stays
+      # plain. It runs on every build, so a page it can't version fails here, before anything is uploaded.
+      - name: Version Muse Feed's scripts and style
+        run: node scripts/stamp-feed.mjs site
+
       # Only for a push to main: a pull request's run never sees these keys (the script checks that again itself).
       - name: Give Muse Feed its keys (production only)
         if: steps.keys.outputs.ready == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'

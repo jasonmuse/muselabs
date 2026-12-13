@@ -5,5 +5,9 @@
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+# (On muselabs.app, Cloudflare's own settings give every .js, .css and .png a 4-hour browser cache and replace any
+# Cache-Control asked for here, this one too: muselabs.pages.dev sends no-cache, muselabs.app max-age=14400. So a
+# header can't make the feed's files fresh. sw.js is registered with updateViaCache 'none', so it is fetched fresh
+# anyway, and the page's scripts and style carry a version made at deploy time: scripts/stamp-feed.mjs.)
 /feed/sw.js
   Cache-Control: no-cache
