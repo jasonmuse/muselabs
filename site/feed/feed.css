@@ -648,6 +648,12 @@ html { overscroll-behavior-y: none; }
 .s-item.pic-open .s-title::before { display: none; }
 .s-item.big .s-title { font-family: var(--font-display); font-size: 19px; line-height: 1.22; letter-spacing: -.01em; }
 .s-item.open .s-sum { display: block; -webkit-line-clamp: unset; overflow: visible; }
+/* The little box under the gist (Dec 9): the game it's about, or when it comes out in Eastern. Only on an open story. */
+.s-box { display: none; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.s-item.open .s-box { display: flex; }
+.s-fact { display: inline-flex; align-items: baseline; gap: 2px; padding: 5px 10px; border-radius: 10px; font-size: 13px; line-height: 1.3; color: var(--fg);
+  background: color-mix(in srgb, var(--tc, var(--violet)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tc, var(--violet)) 30%, transparent); }
+.s-fact b { font-weight: 700; }
 .s-item.open .s-bub { border-color: color-mix(in srgb, var(--tc, var(--violet)) 50%, transparent); background: var(--card-hi); }
 /* Skinny windows and phones: the topic's little picture rides in the top line instead of beside the bubble, and
    the bubble's edge takes the topic's colour, softly (Moo, Dec 1: "the lil pfp for its category should be liek
@@ -768,6 +774,7 @@ html.pulling .wrap { transition: none; }
   @keyframes pillIn { from { opacity: 0; transform: translate(-50%, -14px) scale(.94); } to { transform: translate(-50%, 0); } }
   @keyframes pillOut { to { opacity: 0; transform: translate(-50%, -10px); } }
   .s-item.open .s-acts { animation: land .3s var(--ease) backwards; animation-delay: 60ms; }
+  .s-item.open .s-box, .s-item.open .s-sum.arrived { animation: land .3s var(--ease) backwards; animation-delay: 40ms; }
   .pr.land { animation: land .34s var(--ease) backwards; }
   .s-pic.wait::after, .pr-m.wait::after { animation: sheenBig 1.4s var(--ease) infinite; }
   .tick-ch.roll { animation: rollIn .32s var(--ease) backwards; } /* a time's digits roll up as they change */

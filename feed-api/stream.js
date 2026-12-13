@@ -12,6 +12,8 @@
 // kept for about a minute (Cloudflare's own cache, where there is one), so opening the feed often costs the sites
 // nothing, and Muse OS (Claude) is never involved: no usage at all.
 
+import { gamesOf, gistOf, releaseOf } from './gist.js';
+
 // The topics, named like the World tags Muse OS already uses (a 👍 on "world-games" means more games here too).
 export const TOPICS = {
   games: { label: 'Games', emoji: '🎮' },
@@ -209,6 +211,17 @@ function imageOf(chunk) {
   return u && !/(?:pixel|tracking|feedburner|\/1x1|spacer|\.gif(?:$|\?))/i.test(u) ? u : '';
 }
 
+// A story's own tags: RSS <category>text</category>, Atom <category term="…"/>.
+function tagsOf(chunk) {
+  const out = [];
+  for (const m of chunk.matchAll(/<category\b([^>]*?)(?:\/>|>([\s\S]*?)<\/category\s*>)/gi)) {
+    const t = plainText(m[2] || attr(m[1], 'label') || attr(m[1], 'term'));
+    if (t && !out.includes(t)) out.push(t);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 // The newest items of one feed (RSS 2.0, RSS 1.0 or Atom), as plain text and https links. Anything it can't read
 // is left out; a feed that isn't a feed gives nothing.
 export function parseFeed(xml, feed, { now = Date.now(), max = LIMITS.perFeed } = {}) {
@@ -235,12 +248,21 @@ export function parseFeed(xml, feed, { now = Date.now(), max = LIMITS.perFeed } 
     if (!title || !url || !time) continue;
     if (time > now + 3600e3 || time < oldest) continue; // from the future, or too old
     if (time > now) time = now;
-    const raw = inner(chunk, 'description') || inner(chunk, 'summary') || (atom ? inner(chunk, 'content') : '') || inner(chunk, 'media:description');
-    let summary = cut(plainText(raw), 220);
-    if (summary && (summary === title || title.startsWith(summary.replace(/…$/, '')) || /^(comments|article url|read more)\b/i.test(summary))) summary = '';
+    // The gist: the story's own words, its first sentence or two (Dec 9: "tell me the gist rq… no usage"). A feed that
+    // only teases ("Comments", a repeat of the title) falls through to its full text, and then to nothing.
+    let summary = '';
+    for (const raw of [inner(chunk, 'description'), inner(chunk, 'summary'), atom ? inner(chunk, 'content') : '', inner(chunk, 'content:encoded'), inner(chunk, 'media:description')]) {
+      const words = gistOf(plainText(raw));
+      if (words && !(words === title || title.startsWith(words.replace(/…$/, '')) || /^(comments|article url|read more)\b/i.test(words))) { summary = words; break; }
+    }
     const guid = plainText(inner(chunk, atom ? 'id' : 'guid'));
     const image = imageOf(chunk);
-    out.push({ id: itemId(feed.id, guid || url), src: feed.id, name: feed.name, topic: feed.topic, title, summary, url, time, ...(image ? { image } : {}) });
+    // The little box under it: the game it's about (from its own tags, when the title doesn't say), and for a release,
+    // when it comes out (Dec 9: "the release date in my timezone in the box").
+    const games = feed.topic === 'games' ? gamesOf(tagsOf(chunk), title) : [];
+    const when = releaseOf({ title, summary, time });
+    out.push({ id: itemId(feed.id, guid || url), src: feed.id, name: feed.name, topic: feed.topic, title, summary, url, time,
+      ...(image ? { image } : {}), ...(games.length ? { games } : {}), ...(when ? { when } : {}) });
   }
   return out;
 }
@@ -280,7 +302,7 @@ async function readFeed(feed, signal) {
   return dec.decode(bytes);
 }
 
-const CACHE_KEY = (topic) => `https://muselabs.app/feed/api/_stream/${topic}?v=2`;
+const CACHE_KEY = (topic) => `https://muselabs.app/feed/api/_stream/${topic}?v=3`;
 const cacheBox = () => {
   try {
     return typeof caches !== 'undefined' && caches.default ? caches.default : null;
