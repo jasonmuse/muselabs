@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Policy · Muse Poster by Muse Labs</title>
+    <meta name="description" content="What the Muse Poster, Muse Labs' own video scheduling tool, reads, keeps and sends. It posts only its owner's approved videos to his own accounts, and stores no viewer data." />
+    <link rel="canonical" href="https://muselabs.app/poster/privacy" />
+    <meta name="theme-color" content="#0E0D13" />
+    <link rel="icon" href="/assets/favicon.png" />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/feed/"><img src="/assets/logo.png" alt="" width="32" height="32" />Muse Poster</a>
+    </header>
+
+    <main class="doc">
+      <h1>Privacy Policy</h1>
+      <p class="fine">Last updated December 13, 2026</p>
+
+      <p>
+        The Muse Poster is made by Jason Muse (Muse Labs). It is a scheduling tool that publishes short videos to
+        social media accounts through those platforms' official APIs. This page explains what it handles, what it
+        keeps, and what it never touches.
+      </p>
+
+      <h2>The short version</h2>
+      <ul>
+        <li>The Poster posts only videos the account owner has approved, one by one, to the owner's own accounts.</li>
+        <li>It stores no viewer data: nothing about anyone who watches, likes, comments on or follows the accounts.</li>
+        <li>There are no ads, no analytics and no tracking in the Poster.</li>
+        <li>It never sells or shares personal information, because the only personal information it holds is the
+          account owner's own sign-in tokens.</li>
+      </ul>
+
+      <h2>Whose accounts it posts to</h2>
+      <p>
+        The Poster is operated by Jason Muse for Muse Labs' own channels. It is not offered to the public and has no
+        sign-ups and no other users. Each connected account was authorised by its owner through the platform's own
+        OAuth sign-in (YouTube, TikTok, Instagram and Facebook).
+      </p>
+
+      <h2>What it handles</h2>
+      <ul>
+        <li>
+          <strong>Sign-in tokens.</strong> When an account is connected, the platform gives the Poster a refresh token
+          so it can post without asking for a password each time. Tokens are stored as encrypted secrets in the
+          Poster's automation account (GitHub Actions secrets) and are never written into code, logs or web pages.
+        </li>
+        <li>
+          <strong>The videos and words being posted.</strong> The video files, titles, captions, descriptions, tags
+          and posting times that the owner queued for his own channels. These are the owner's own content, prepared
+          by him.
+        </li>
+        <li>
+          <strong>What came back.</strong> The post ID and URL of each video it publishes, and lifetime public
+          performance totals (such as view and like counts) for its own posts, read back from the platforms at set
+          times so the owner can see how his channels are doing.
+        </li>
+      </ul>
+
+      <h2>What it never does</h2>
+      <ul>
+        <li>It does not collect or store data about viewers, followers or commenters.</li>
+        <li>It does not read direct messages or private account content.</li>
+        <li>It does not post anything that has not been individually approved by the account owner.</li>
+        <li>It does not add watermarks, logos or promotional text to videos.</li>
+      </ul>
+
+      <h2>YouTube API Services</h2>
+      <p>
+        The Poster uses YouTube API Services to upload videos to the owner's own YouTube channels. By using the
+        Poster, the account owner agrees to be bound by the
+        <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. The only data the Poster receives
+        from YouTube API Services is the ID and URL of each video it uploads and public totals for its own uploads;
+        it does not access, collect or store information about any other YouTube user. Google's own handling of data
+        is covered by the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. Access can be
+        revoked at any time through
+        <a href="https://security.google.com/settings/security/permissions">Google's security settings page</a>, and
+        revoking it stops the Poster from posting to that channel.
+      </p>
+
+      <h2>TikTok</h2>
+      <p>
+        The Poster uses TikTok's Content Posting API to publish videos to the owner's own TikTok accounts, with the
+        <code>video.publish</code> scope, and TikTok Login Kit (<code>user.info.basic</code>) so the owner can connect
+        an account and see which account a post will go to. It does not read follower lists, other people's videos or
+        any viewer data. Access can be revoked at any time in TikTok's Settings under Manage app permissions.
+      </p>
+
+      <h2>How long things are kept</h2>
+      <p>
+        Posting records (which video went where, and when) are kept in the owner's private posting log so he can see
+        what has been published. Sign-in tokens are kept until the owner revokes them or disconnects the account.
+        Nothing is kept about anyone else.
+      </p>
+
+      <h2>Children</h2>
+      <p>The Poster is a tool for its operator only and is not directed at children.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, this page and the date above will be updated.</p>
+
+      <h2>Contact</h2>
+      <p><a href="mailto:admin@muselabs.app">admin@muselabs.app</a></p>
+    </main>
+  </body>
+</html>
