@@ -154,19 +154,56 @@ export function socialOf(v) {
   };
 }
 
+const NETWORKS = ['instagram', 'facebook', 'youtube', 'tiktok'];
+const lights = ['live', 'waiting', 'running', 'error', 'later'];
+const lightOf = (v) => lights.includes(v) ? v : 'later';
+
+function accountsOf(v) {
+  if (!Array.isArray(v?.pages)) return null;
+  const named = (p) => p && clean(p.id, 120) && clean(p.name, 100) ? {
+    id: clean(p.id, 120), emoji: clean(p.emoji, 16), name: clean(p.name, 100), line: clean(p.line, 400),
+  } : null;
+  const pages = list(v.pages, (p) => {
+    const page = named(p);
+    if (!page) return null;
+    // One slot per network, even for duplicate entries. Never forward refresh metadata.
+    const slots = Array.isArray(p.platforms) ? p.platforms : [];
+    const platforms = NETWORKS.flatMap((platform) => {
+      const a = slots.find((x) => x?.platform === platform);
+      if (!a) return [];
+      let url = https(a.url);
+      if (url) {
+        try { new URL(url); } catch { url = ''; }
+      }
+      return [{
+        platform, light: lightOf(a.light), line: clean(a.line, 400), next: clean(a.next, 240),
+        who: ['moo', 'agent'].includes(a.who) ? a.who : '', step: clean(a.step, 120),
+        handle: clean(a.handle, 100), url,
+        last: clean(a.last, 40), alert: clean(a.alert, 400),
+      }];
+    });
+    return { ...page, group: clean(p.group, 80), rank: Number.isSafeInteger(p.rank) && p.rank > 0 ? p.rank : Number.MAX_SAFE_INTEGER, platforms };
+  }, 150);
+  const running = list(v.running, (r) => {
+    const job = named(r);
+    return job && { ...job, light: lightOf(r.light) };
+  });
+  return { at: clean(v.at, 40), by: clean(v.by, 120), pages, running };
+}
+
 export function makeSocialRoutes(h) {
   const { HttpError, needUser, apiBase, ghHeaders, contentsPath, vaultTrouble, branch } = h;
 
   // social.json can pass 1 MB, past which GitHub's contents API stops sending JSON, so it's read raw.
-  async function getSocial(ctx) {
+  async function getMirror(ctx, name, sanitize) {
     await needUser(ctx);
-    const r = await fetch(`${apiBase(ctx.env)}${contentsPath(ctx.env, 'social.json')}?ref=${branch}`, { headers: ghHeaders(ctx.env.FEED_GITHUB_TOKEN, { accept: 'application/vnd.github.raw' }) });
-    let social = null;
+    const r = await fetch(`${apiBase(ctx.env)}${contentsPath(ctx.env, `${name}.json`)}?ref=${branch}`, { headers: ghHeaders(ctx.env.FEED_GITHUB_TOKEN, { accept: 'application/vnd.github.raw' }) });
+    let value = null;
     if (r.status !== 404) {
-      if (!r.ok) throw vaultTrouble(r.status, 'social');
-      social = socialOf(parseJSON(await r.text()));
+      if (!r.ok) throw vaultTrouble(r.status, name);
+      value = sanitize(parseJSON(await r.text()));
     }
-    const out = { social };
+    const out = { [name]: value };
     const etag = `W/"${await digest(JSON.stringify(out))}"`;
     if (ctx.request.headers.get('if-none-match') === etag) return json(null, 304, { etag });
     return json(out, 200, { etag });
@@ -213,7 +250,11 @@ export function makeSocialRoutes(h) {
     return new Response(bytes.slice(start, end + 1), { status: 206, headers });
   }
 
-  return { 'GET social': getSocial, 'GET media': getMedia };
+  return {
+    'GET social': (ctx) => getMirror(ctx, 'social', socialOf),
+    'GET accounts': (ctx) => getMirror(ctx, 'accounts', accountsOf),
+    'GET media': getMedia,
+  };
 }
 
 // The ⚡ ping for a Social tap: which reply to open and which kind of tap, in words written here (never his).

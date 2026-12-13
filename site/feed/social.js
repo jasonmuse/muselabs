@@ -606,6 +606,140 @@
   // ---------- the tab ----------
   const vt = (id) => { let h = 5381; for (const ch of str(id)) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
   const VIEWS = [['needs', 'To OK'], ['replies', 'Replies'], ['week', 'Week'], ['all', 'All'], ['posted', 'Posted']];
+  // ---------- Accounts (separate mirror, so a failed refresh never hides posts) ----------
+  const networks = ['instagram', 'facebook', 'youtube', 'tiktok'];
+  const priorities = [
+    ['error', 'Needs a look'], ['waiting', 'Waiting on a step'], ['running', 'Being worked on'],
+    ['live', 'All set'], ['later', 'Later'],
+  ];
+  const labels = { error: 'Error', waiting: 'Waiting', running: 'Running', live: 'Live', later: 'Later' };
+  const owner = (a) => a.who === 'moo' ? 'You' : a.who === 'agent' ? 'Agent' : '';
+  const expanded = new Set(['board']);
+  let accounts, accountsTag = '', accountsProblem = '', fetchingAccounts = false;
+
+  function signal(a, title) {
+    const text = [title, labels[a.light], a.light === 'waiting' && owner(a)].filter(Boolean).join(' · ');
+    return el('span', { class: 'ac-light ac-' + a.light, role: 'img', 'aria-label': text, title: text },
+      { error: '!', live: '✓', running: '•••', waiting: owner(a) || '…', later: '–' }[a.light]);
+  }
+
+  // Closed content stays in the grid for the height transition, but out of focus and the accessibility tree.
+  function disclosure(key, cls, heading, body) {
+    const open = expanded.has(key);
+    const fold = el('div', { class: 'ac-fold', inert: !open }, el('div', {}, body));
+    const btn = el('button', { type: 'button', class: cls, 'aria-expanded': String(open), onclick: () => {
+      if (expanded.has(key)) expanded.delete(key); else expanded.add(key);
+      btn.setAttribute('aria-expanded', String(expanded.has(key)));
+      fold.inert = !expanded.has(key);
+    } }, heading, el('span', { class: 'ac-chev', 'aria-hidden': 'true' }, '›'));
+    return [btn, fold];
+  }
+
+  function accountDetail(a) {
+    const network = pf(a).name;
+    const url = safeUrl(a.url);
+    return el('div', { class: 'ac-detail' },
+      el('div', { class: 'ac-label' }, signal(a, network), el('b', {}, network),
+        url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, a.handle || 'Profile ↗') : a.handle),
+      a.alert && el('strong', { class: 'ac-alert' }, a.alert),
+      a.line, a.next && el('div', {}, el('b', {}, owner(a) || 'Next'), ' · ', a.next),
+      a.step && el('small', {}, 'Muse Hub · ', a.step));
+  }
+
+  function accountRow(page, status) {
+    const slots = networks.map((platform) => page.platforms.find((a) => a.platform === platform) || { platform, light: 'later' });
+    const heading = [
+      el('span', { class: 'ac-page' }, el('b', {}, page.emoji, ' ', page.name), el('small', {}, page.group)),
+      slots.map((a) => signal(a, pf(a).name)),
+    ];
+    return el('div', { class: 'ac-row' + (status === 'error' ? ' ac-glow' : ''), style: `view-transition-name: ac-${vt(page.id)}` },
+      disclosure('page:' + page.id, 'ac-grid', heading,
+        el('div', { class: 'ac-info' }, page.line, slots.map(accountDetail))));
+  }
+
+  function accountBoard() {
+    const section = el('section', { class: 'ac-board', 'aria-label': 'Accounts' });
+    const content = el('div', { class: 'ac-content' });
+    const [toggle, fold] = disclosure('board', 'ac-toggle',
+      [el('span', {}, '📡 Accounts'), ms(accounts?.at) > 0 && el('small', {}, 'Updated ', whenShort(accounts.at))], content);
+    section.append(el('h2', { class: 'hub-h2' }, toggle));
+    if (accountsProblem) section.append(el('div', { class: 'ac-alert', role: 'status' }, accountsProblem));
+    if (!accounts) {
+      if (!accountsProblem) content.append(skeleton());
+      section.append(fold);
+      return section;
+    }
+
+    const { pages, running } = accounts;
+    if (!pages.length && !running.length) {
+      content.append(el('small', {}, 'No accounts yet.'));
+      section.append(fold);
+      return section;
+    }
+    const groups = new Map(priorities.map(([key]) => [key, []]));
+    const steps = new Map();
+    const totals = { live: 0, running: 0, error: 0, waiting: 0, later: 0 };
+    let yours = 0, agents = 0;
+    for (const page of [...pages].sort((a, b) => a.rank - b.rank)) {
+      const priority = priorities.find(([key]) => page.platforms.some((a) => a.light === key));
+      groups.get(priority ? priority[0] : 'later').push(page);
+      for (const a of page.platforms) {
+        totals[a.light]++;
+        if (a.light !== 'waiting') continue;
+        if (a.who === 'agent') agents++;
+        if (a.who !== 'moo') continue;
+        yours++;
+        const next = a.next || [page.name, pf(a).name, a.line].filter(Boolean).join(' · ');
+        steps.set(next, (steps.get(next) || 0) + 1);
+      }
+    }
+    const errors = totals.error + running.filter((job) => job.light === 'error').length;
+    const unassigned = totals.waiting - yours - agents;
+    section.append(el('div', { class: 'ac-summary', role: 'status' },
+      el('b', { class: errors ? 'ac-alert' : '' }, errors ? errors + (errors === 1 ? ' error. ' : ' errors. ') : 'Nothing is broken. '),
+      [totals.live + ' posting', yours + ' waiting on you', agents && agents + ' waiting on an agent',
+        unassigned && unassigned + ' waiting', totals.running + ' in progress'].filter(Boolean).join(' · ')));
+
+    section.append(fold);
+    if (steps.size) content.append(el('div', { class: 'ac-steps' },
+      el('h3', {}, 'Your steps, in order'),
+      el('ol', {}, [...steps].sort((a, b) => b[1] - a[1]).map(([next, count]) =>
+        el('li', {}, el('span', {}, next), el('small', {}, count, count === 1 ? ' account' : ' accounts'))))));
+    for (const [key, title] of priorities) {
+      const rows = groups.get(key);
+      if (!rows.length) continue;
+      content.append(el('div', { class: 'ac-group' },
+        el('div', { class: 'ac-grid ac-columns' }, el('h3', {}, title),
+          ['IG', 'FB', 'YT', 'TT'].map((abbr, i) => el('abbr', { title: PF[networks[i]].name }, abbr))),
+        rows.map((p) => accountRow(p, key))));
+    }
+    if (running.length) content.append(el('div', { class: 'ac-jobs' }, el('h3', {}, 'Running now'),
+      el('div', { class: 'ac-strip' }, running.map((job) =>
+        el('div', { class: 'ac-job' + (job.light === 'error' ? ' ac-glow' : '') },
+          disclosure('job:' + job.id, 'ac-label', [signal(job, job.name), job.emoji, ' ', job.name], el('small', {}, job.line)))))));
+    return section;
+  }
+
+  async function loadAccounts() {
+    const h = host();
+    if (!h || fetchingAccounts) return;
+    fetchingAccounts = true;
+    const r = await h.api('accounts', { headers: accountsTag ? { 'if-none-match': accountsTag } : {} });
+    fetchingAccounts = false;
+    if (r.status === 304 && !accountsProblem) return;
+    const before = accountsProblem;
+    accountsProblem = '';
+    if (r.status === 200 && r.data?.accounts) {
+      accounts = r.data.accounts;
+      accountsTag = r.etag || '';
+    } else if (r.status !== 304) {
+      if (r.status === 401) { accounts = null; accountsTag = ''; }
+      accountsProblem = accounts ? 'Refresh failed. Showing the last update.' : 'Accounts unavailable. Retrying in a minute.';
+      if (before === accountsProblem) return;
+    }
+    if ($('.ac-board')) morph(() => $('.ac-board')?.replaceWith(accountBoard()));
+  }
+
   function listView() {
     const live = P.filter(inProject);
     const needs = collapse(live.filter(needsYou).sort(byDate));
@@ -644,6 +778,7 @@
       body = [...group('Coming up', open), ...(skipped.length ? group('Skipped', skipped) : [])];
     }
     return el('div', { class: 'so-in' },
+      accountBoard(),
       el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2', text: counts.needs ? `To OK · ${counts.needs}` : '📣 Social' }), el('span', { class: 'faint small', text: data && data.at ? `mirrored ${whenShort(data.at)}` : '' })),
       lv, tellBox(), el('div', { class: 'so-nav' }, seg, chips), el('div', { class: 'so-view' }, body),
       el('p', { class: 'foot', text: 'The same posts as the Social Hub on claude.ai, so it works from your work PC too. Nothing posts without your OK; your taps go to Muse OS through your vault.' }));
@@ -676,7 +811,10 @@
   let painted = ''; let queued = false;
   function morph(fn) {
     const view = $('#view-social');
-    if (!calm() && view && !view.hidden && document.startViewTransition) { try { document.startViewTransition(fn); return; } catch { /* plain */ } }
+    if (!calm() && view && !view.hidden && document.startViewTransition) {
+      // The other mirror can arrive mid-transition. Its update supersedes the first animation.
+      try { document.startViewTransition(fn).ready?.catch(() => {}); return; } catch { /* plain */ }
+    }
     fn();
   }
   function paint(force = false) {
@@ -690,7 +828,7 @@
     if (!force && (busy || playing)) { queued = true; return; }
     painted = sig;
     const build = () => {
-      if (!data) return loadProblem ? el('div', { class: 'so-in' }, empty('Can’t load the posts right now', loadProblem)) : skeleton();
+      if (!data) return el('div', { class: 'so-in' }, !openId && accountBoard(), loadProblem ? empty('Can’t load the posts right now', loadProblem) : skeleton());
       const p = openId && byId(openId);
       if (openId && !p) openId = null;
       return p ? page(p) : listView();
@@ -744,11 +882,11 @@
       if (!shownOnce && !data) load(); // the badge on the tab, even before he opens it
       requestAnimationFrame(() => paint());
     },
-    shown() { shownOnce = true; load(); paint(); },
+    shown() { shownOnce = true; loadAccounts(); load(); paint(); },
   };
   // While it's open: check the mirror every minute (an ETag, so usually nothing comes back), and while a tap of his
   // waits for its answer, the replies every 6 seconds. Neither wakes Muse OS.
   const waiting = () => sentHere.size > 0 || replies.some((r) => str(r.item).startsWith('social:') && r.state !== 'done' && Date.now() - ms(r.at) < 30 * 60e3);
-  setInterval(() => { const v = $('#view-social'); if (v && !v.hidden && !document.hidden) load(); }, 60e3);
+  setInterval(() => { const v = $('#view-social'); if (v && !v.hidden && !document.hidden) { loadAccounts(); load(); } }, 60e3);
   setInterval(() => { const h = host(); const v = $('#view-social'); if (h && h.check && v && !v.hidden && !document.hidden && waiting()) h.check(); }, 6e3);
 })();

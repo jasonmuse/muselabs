@@ -256,6 +256,35 @@ setInterval(() => {
 
 // 📣 Social: made-up posts for made-up pages (never real posts), with the sample pictures and the sample video.
 const dayOff = (n) => { const d = new Date(Date.now() + n * 864e5); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d); };
+// Fictional accounts only, including a shared setup step and a stopped job.
+const accounts = () => {
+  const page = (id, emoji, name, group, rank, states) => ({
+    id, emoji, name, group, rank,
+    platforms: ['instagram', 'facebook', 'youtube', 'tiktok'].map((platform, i) => ({
+      platform, light: states[i], ...{
+        error: { alert: 'Upload timed out', line: 'The clip is saved.', next: 'Retry the upload', who: 'agent', step: 'sample~retry' },
+        waiting: platform === 'youtube' ? { who: 'agent', line: 'Trailer queued', next: 'Add subtitles' }
+          : { who: 'moo', line: 'Ready to connect', next: platform === 'tiktok' ? 'Choose a username' : 'Link the new pages', step: 'sample~setup' },
+        running: { line: 'Preparing the next clip' }, live: { line: 'Posting every Friday' }, later: { line: 'No plans yet' },
+      }[states[i]],
+    })),
+  });
+  return {
+    at: min(3),
+    pages: [
+      page('moss', '🌿', 'Moss Club', 'Nature', 2, ['waiting', 'waiting', 'running', 'later']),
+      page('trail', '🥾', 'Trail Notes', 'Nature', 1, ['live', 'waiting', 'waiting', 'waiting']),
+      page('dawn', '🌅', 'Dawn Patrol', 'Outdoors', 3, ['error', 'live', 'running', 'later']),
+      page('wave', '🌊', 'Wave Watch', 'Outdoors', 4, ['running', 'live', 'live', 'later']),
+      page('moon', '🌙', 'Lunar Loop', 'Studio', 5, ['live', 'live', 'later', 'live']),
+      page('paint', '🎨', 'Ink Garden', 'Studio', 6, ['later', 'later', 'later', 'later']),
+    ],
+    running: [
+      { id: 'daily', emoji: '📮', name: 'Daily posts', light: 'live', line: 'Checked an hour ago' },
+      { id: 'night', emoji: '🌙', name: 'Overnight clips', light: 'running', line: 'Two clips left' },
+    ],
+  };
+};
 const social = () => ({
   at: min(6), by: 'social_sync', source: 'https://example.com/social-hub',
   posts: [
@@ -349,6 +378,12 @@ async function api(req, res, path, url) {
     if (!name) return json(res, 404, { error: 'not_found' });
     await new Promise((done) => { setTimeout(done, 150 + Math.random() * 500); });
     try { const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url))); res.writeHead(200, { 'content-type': { mp4: 'video/mp4', mp3: 'audio/mpeg' }[name[2]] || 'image/jpeg', 'cache-control': 'no-cache' }); return res.end(data); } catch { return json(res, 404, { error: 'not_found' }); }
+  }
+  if (req.method === 'GET' && path === 'accounts') {
+    await new Promise((done) => { setTimeout(done, 400); });
+    const etag = tag(['accounts', empty]);
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag }); return res.end(); }
+    return json(res, 200, { accounts: empty ? null : accounts() }, { etag });
   }
   if (req.method === 'GET' && path === 'social') {
     await new Promise((done) => { setTimeout(done, 400); });
