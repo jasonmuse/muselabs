@@ -110,6 +110,17 @@ test('the page and its files come from the saved copy at once, without waiting f
   w.hold = null; release(); await page.settled();
 });
 
+test('a script or style asked for with a version on its address (the deploy adds ?v=…) is the saved copy of that file', async () => {
+  const w = browser(); await w.install();
+  assert.equal(await (await w.get('/feed/app.js?v=0123456789').response).text(), 'the first /feed/app.js');
+  assert.equal(await (await w.get('/feed/feed.css?v=abcdef0123').response).text(), 'the first /feed/feed.css');
+  // after a deploy: the saved copy is swapped by its path, and the new address finds it
+  w.server.set('/feed/app.js', 'the SECOND app.js');
+  await w.open().settled();
+  assert.equal(await (await w.get('/feed/app.js?v=9876543210').response).text(), 'the SECOND app.js');
+  assert.deepEqual(w.writes.map((x) => x.path), ['/feed/app.js'], 'saved under its path, not under its versioned address');
+});
+
 test('the worker leaves the private API, other pages, other sites and its own file alone', async () => {
   const w = browser(); await w.install();
   for (const path of ['/feed/api/feed', '/feed/api/picture?path=pictures/a.png', '/', '/poof/privacy', '/feed/sw.js', '/assets/home.css']) assert.equal(w.get(path).response, null, path);
