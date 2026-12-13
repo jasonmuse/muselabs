@@ -1043,6 +1043,46 @@ test('a story’s picture: only of a story the API read, only an image, signed i
 });
 
 // ---------- 📣 Social (social.js) ----------
+test('Accounts: private mirror, bounded fields, one light per network and conditional reads', async () => {
+  assert.equal((await call('GET', 'accounts')).status, 401);
+  const cookies = { mf_s: await signIn() };
+  const get = (etag) => call('GET', 'accounts', { cookies, headers: etag ? { 'if-none-match': etag } : {} });
+  assert.equal((await get()).json.accounts, null);
+  const source = {
+    extra: true,
+    pages: [null, {}, { id: 'a', name: 'Sample', rank: 2, group: 'Studio', extra: true, platforms: [
+      null, { platform: 'other' }, { platform: 'instagram', light: 'error', alert: 'Timeout', line: 'a'.repeat(501), url: 'javascript:bad', _auto: {} },
+      { platform: 'instagram', light: 'live' }, { platform: 'facebook', light: 'waiting', next: 'Link page', who: 'moo', step: 'sample~link', url: 'https://example.org/' },
+      { platform: 'youtube', light: 'unknown', who: 'someone', url: 'http://example.org' }, { platform: 'tiktok', light: 'running' },
+    ] }],
+    running: [null, { id: 'job', name: 'Job', light: 'live', extra: true }],
+  };
+  const put = () => world.files.set('accounts.json', { text: JSON.stringify(source), sha: 'a1' });
+  put();
+  const r = await get();
+  assert.equal(r.status, 200);
+  const board = r.json.accounts;
+  assert.equal(board.pages.length, 1);
+  const [page] = board.pages;
+  assert.equal(page.rank, 2);
+  assert.equal(page.group, 'Studio');
+  assert.deepEqual(page.platforms.map((a) => a.light), ['error', 'waiting', 'later', 'running']);
+  const [ig, fb, yt] = page.platforms;
+  assert.equal(ig.alert, 'Timeout');
+  assert.equal(ig.line.length, 400);
+  assert.equal(ig.url + yt.url + yt.who, '');
+  assert.equal(fb.url, 'https://example.org/');
+  assert.equal(fb.step, 'sample~link');
+  assert.equal(board.running[0].light, 'live');
+  assert.doesNotMatch(JSON.stringify(board), /extra|_auto/);
+  const tag = r.headers.get('etag');
+  assert.ok(tag);
+  assert.equal((await get(tag)).status, 304);
+  source.running[1].light = 'error';
+  put();
+  assert.equal((await get(tag)).status, 200);
+});
+
 const SOCIAL = {
   at: '2026-12-09T14:00:00Z', by: 'social_sync', source: 'https://claude.ai/artifact/x',
   posts: [

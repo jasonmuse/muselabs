@@ -1007,6 +1007,68 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .proj-none { text-align: center; padding: 24px 0; }
 
 /* ---------- 📣 Social (social.js): the Social Hub on this site (Dec 9). To OK, Replies, This week, All, Posted. ---------- */
+/* Accounts. Keep the four columns aligned even when names wrap on small phones. */
+.ac-board { --alarm: #ff667d; display: grid; min-width: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.ac-board > .ac-fold > div { overflow: clip; overflow-clip-margin: 10px; }
+.ac-content { display: grid; gap: 15px; padding: 14px 0 12px; }
+.ac-board .ac-toggle { display: flex; align-items: center; gap: 10px; padding: 0; min-height: 44px; }
+.ac-toggle small { margin-left: auto; font-weight: 500; letter-spacing: normal; white-space: normal; text-align: right; }
+.ac-toggle span:first-child { margin-right: auto; }
+.ac-board h3 { font-size: 14px; font-weight: 750; margin: 0; color: var(--fg); }
+.ac-board small, .ac-columns abbr { color: var(--muted); font-size: 12px; }
+.ac-summary { color: var(--muted); text-wrap: balance; }
+.ac-summary b { color: var(--aqua); }
+.ac-board .ac-alert { color: var(--alarm); }
+.ac-steps { padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); background: linear-gradient(120deg, color-mix(in srgb, var(--amber) 7%, transparent), transparent 80%), var(--card); }
+.ac-steps h3 { color: var(--amber); }
+.ac-steps ol { list-style: none; margin: 4px 0 0; padding: 0; counter-reset: step; }
+.ac-steps li { counter-increment: step; display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; padding: 8px 0; font-weight: 550; }
+.ac-steps li:last-child { padding-bottom: 0; }
+.ac-steps li + li { border-top: 1px solid var(--line); }
+.ac-steps li::before { content: counter(step); border-radius: 50%; background: color-mix(in srgb, var(--amber) 16%, transparent); text-align: center; font: 750 12px/22px var(--font-body); color: var(--amber); }
+.ac-steps small { font-variant-numeric: tabular-nums; }
+.ac-group, .ac-jobs { display: grid; min-width: 0; gap: 6px; margin: 0 2px; }
+.ac-row, .ac-job { min-width: 0; border: 1px solid var(--line); background: var(--card); border-radius: 15px; }
+.ac-glow { border-color: color-mix(in srgb, var(--alarm) 55%, transparent); box-shadow: 0 0 16px color-mix(in srgb, var(--alarm) 18%, transparent), inset 0 0 24px color-mix(in srgb, var(--alarm) 9%, transparent); }
+.ac-board button { appearance: none; background: none; border: 0; border-radius: inherit; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.ac-board button:focus-visible { outline: 2px solid var(--aqua); }
+@media (prefers-reduced-motion: no-preference) { .ac-board button:active { transform: scale(.98); } }
+.ac-grid { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, clamp(34px, 10vw, 72px)) 14px; align-items: center; padding: 8px 10px; min-height: 58px; }
+.ac-columns { min-height: 0; padding: 0 11px; }
+.ac-columns abbr { text-decoration: none; text-align: center; font-weight: 700; }
+.ac-page { display: grid; padding-right: 4px; }
+.ac-page b { font-size: 15px; line-height: 1.25; }
+.ac-light { display: inline-grid; place-items: center; justify-self: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lamp) 12%, transparent); color: #101424; font: 850 15px/1 var(--font-body); }
+.ac-live { --lamp: #59dc98; }
+.ac-waiting { --lamp: #ffce56; font-size: 10px; width: 31px; height: 28px; border-radius: 14px; letter-spacing: -.04em; }
+.ac-running { --lamp: #78baff; font-size: 10px; }
+.ac-error { --lamp: var(--alarm); color: #380610; font-size: 18px; }
+.ac-later { --lamp: #e2e1ea; color: #545469; }
+.ac-chev { width: 14px; height: 14px; text-align: center; font-size: 22px; line-height: 12px; color: var(--muted); justify-self: end; }
+.ac-fold { display: grid; grid-template-rows: 0fr; opacity: 0; }
+.ac-fold > div { min-height: 0; overflow: hidden; }
+.ac-fold:not([inert]) { grid-template-rows: 1fr; opacity: 1; }
+.ac-board [aria-expanded="true"] .ac-chev { transform: rotate(90deg); }
+.ac-info { padding: 0 12px 12px; color: var(--muted); }
+.ac-detail { display: grid; gap: 3px; padding-top: 10px; margin-top: 9px; border-top: 1px solid var(--line); }
+.ac-label { display: flex; align-items: center; gap: 8px; color: var(--fg); }
+.ac-label a { color: var(--link); }
+.ac-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+.ac-job { flex: auto; font-size: 13px; font-weight: 650; }
+.ac-job button { min-height: 44px; padding: 6px 10px; }
+.ac-job .ac-chev { margin-left: auto; }
+.ac-job small { display: block; padding: 0 12px 10px; font-weight: 500; }
+@media (prefers-color-scheme: light) {
+  .ac-board { --alarm: #bd2440; }
+  .ac-error { color: #fff; }
+  .ac-light { outline: 1px solid var(--line-hi); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-board { animation: breatheIn .3s var(--ease) backwards; }
+  .ac-fold { transition: grid-template-rows .38s var(--ease), opacity .26s var(--ease); }
+  .ac-board button, .ac-chev { transition: transform .24s var(--ease); }
+}
+
 .so-in { display: grid; gap: 14px; padding-top: 14px; min-width: 0; }
 .so-live { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--aqua); font-weight: 650; font-size: 14px; }
 .so-live .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
