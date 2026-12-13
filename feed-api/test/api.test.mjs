@@ -1043,6 +1043,30 @@ test('a story’s picture: only of a story the API read, only an image, signed i
 });
 
 // ---------- 📣 Social (social.js) ----------
+test('Sessions requires sign-in and only returns bounded session metrics', async () => {
+  assert.equal((await call('GET', 'sessions')).status, 401);
+  const cookies = { mf_s: await signIn() };
+  const get = (etag) => call('GET', 'sessions', { cookies, headers: etag ? { 'if-none-match': etag } : {} });
+  assert.equal((await get()).json.sessions, null);
+  const row = { id: 'codex-1234567890ab', project: 'demo', state: 'working', last: '2026-01-05T13:00:00Z',
+    title: 'private', folder: 'private', today: { read: 100, written: -4, trackingRead: 101, text: 'private' } };
+  const source = { day: '2026-01-05', weekStart: '2026-01-05', items: [row, row, { ...row, id: 'private' },
+    { ...row, id: 'claude-1234567890ab', project: '<private>' }] };
+  const put = () => world.files.set('sessions.json', { text: JSON.stringify(source), sha: 's1' });
+  put();
+  const r = await get();
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.sessions.items.map((x) => x.project), ['demo', 'unknown']);
+  assert.deepEqual(r.json.sessions.items[0].today, { read: 100, written: 0, trackingRead: 100, trackingWritten: 0 });
+  assert.doesNotMatch(JSON.stringify(r.json), /private/);
+  const tag = r.headers.get('etag');
+  assert.ok(tag);
+  assert.equal((await get(tag)).status, 304);
+  row.today.read++;
+  put();
+  assert.equal((await get(tag)).status, 200);
+});
+
 test('Accounts: private mirror, bounded fields, one light per network and conditional reads', async () => {
   assert.equal((await call('GET', 'accounts')).status, 401);
   const cookies = { mf_s: await signIn() };
