@@ -938,6 +938,13 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hub-note-box { display: flex; gap: 8px; align-items: flex-end; }
 .hub-note-box textarea { flex: 1; min-width: 0; resize: none; font: inherit; font-size: 16px; color: var(--fg); background: var(--soft); border: 1px solid var(--soft-line); border-radius: 14px; padding: 10px 12px; min-height: 22px; transition: height .2s var(--ease); }
 .hub-note-box textarea:focus { outline: 2px solid var(--aqua); outline-offset: 0; }
+.hub-note-field { display: grid; min-width: 0; }
+.hub-note-box.drop textarea { outline: 2px dashed var(--aqua); outline-offset: 0; }
+/* Pictures pasted or dropped into a box: the row opens under it (liquid) and folds shut when the last one goes */
+.hub-att { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--ease); }
+.hub-att.on { grid-template-rows: 1fr; }
+.hub-att-in { overflow: hidden; min-height: 0; opacity: 0; transition: opacity .25s var(--ease), padding .3s var(--ease); }
+.hub-att.on .hub-att-in { opacity: 1; padding-top: 8px; }
 .hub-fold { border-radius: 20px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
 .hub-fold-head { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; transition: transform .2s var(--ease); }
 .hub-fold-head .hub-h { font-weight: 750; }
@@ -969,7 +976,7 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
   @keyframes hubPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--aqua) 60%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hub-card, .hub-fold-body, .hub-fold-in, .hub-fold-head .chev, .hub-opts .opt, .hub-note-box textarea { transition: none; }
+  .hub-card, .hub-fold-body, .hub-fold-in, .hub-fold-head .chev, .hub-opts .opt, .hub-note-box textarea, .hub-att, .hub-att-in { transition: none; }
 }
 
 /* ---------- 🗂️ Projects (Dec 9): every project on the board at a glance ---------- */
