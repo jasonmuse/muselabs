@@ -466,6 +466,7 @@
 
   // ---------- 💬 one box; his notes fold under it (in flight first); answered ones leave after 3 days ----------
   const NOTE_KEEP_MS = 3 * 864e5;
+  const NOTE_STATE = { sent: ['Sent', 'wait'], working: ['Working on it', 'wait'], done: ['Answered', 'ok'], declined: ['Not doing', 'bad'] };
   function notes() {
     const here = replies.filter((r) => r.item === 'hub:note').map((r) => ({ id: r.id, at: r.at, text: r.text, state: r.state, answer: r.note, answeredAt: r.answeredAt, chat: '' }));
     for (const r of sentHere.values()) if (r.item === 'hub:note' && !here.some((x) => x.id === r.id)) here.push({ id: r.id, at: r.at, text: r.text, state: 'sent', answer: '' });
@@ -474,11 +475,22 @@
     const closed = (n) => n.state === 'done' || n.state === 'declined';
     const open = all.filter((n) => !closed(n) && Date.now() - ms(n.at) < 7 * 864e5).slice(0, 4);
     const answered = all.filter((n) => closed(n) && Date.now() - ms(n.answeredAt || n.at) < NOTE_KEEP_MS).slice(0, 8);
-    const one = (n) => el('li', { class: `hub-note ${closed(n) ? 'done' : ''}` },
-      el('p', { class: 'hub-you' }, str(n.text), el('span', { class: 'faint', text: ` · ${ago(n.at)}` })),
-      progress(n),
-      n.answer ? md(n.answer, 'hub-md hub-reply') : null,
-      safeUrl(n.chat) ? el('a', { class: 'hub-chat', href: n.chat, target: '_blank', rel: 'noopener noreferrer', text: 'Open the chat ↗' }) : null);
+    // One card each (Moo, Dec 9: "very hard to read all just blends together"): where it stands up top, his words in
+    // bold, then Muse OS's answer in its own bubble under them (with when it answered, so a late answer reads as fresh).
+    // A card that's still on its way shows Sent → Working.
+    const one = (n) => {
+      const [label, tone] = NOTE_STATE[n.state] || NOTE_STATE.sent;
+      return el('li', { class: `hub-note${closed(n) ? ' done' : ''}`, style: `view-transition-name: nt-${vt(n.id)}` },
+        el('div', { class: 'hub-note-top' }, el('span', { class: `chip ${tone}`, text: label }), el('span', { class: 'faint', text: ago(n.at) })),
+        el('p', { class: 'hub-note-words', text: str(n.text) }),
+        n.answer ? el('div', { class: 'hub-note-ans' },
+          el('p', { class: 'hub-note-who', text: `Muse OS${n.answeredAt ? ` · ${ago(n.answeredAt)}` : ''}` }),
+          md(n.answer, 'hub-md hub-reply'))
+          // (closed with no words: still say what happened and when, so a "Not doing" card isn't just a chip)
+          : closed(n) ? el('p', { class: 'hub-note-who', text: `Muse OS · ${n.state === 'declined' ? 'closed it without doing it' : 'did it'}${n.answeredAt ? ` · ${ago(n.answeredAt)}` : ''}` })
+            : progress(n),
+        safeUrl(n.chat) ? el('a', { class: 'hub-chat', href: n.chat, target: '_blank', rel: 'noopener noreferrer', text: 'Open the chat ↗' }) : null);
+    };
     const bits = [open.length && `${open.length} in flight`, answered.length && `${answered.length} answered`].filter(Boolean);
     return el('section', { class: 'hub-notes', 'aria-label': 'Tell Muse OS' },
       noteBox('hub:note', 'Tell Muse OS anything (Muse Hub at muselabs.app)', 'Tell Muse OS anything…'),

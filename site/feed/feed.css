@@ -1395,14 +1395,16 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 @media (prefers-reduced-motion: reduce) {
   .hub-rowhead, .hub-rowhead .chev, .hub-more, .hub-more-in, .hub-more-btn .chev, .perk, .perk-used, .money-lines li, .done-mini li { transition: none; }
 }
-/* His notes: one clear block each (Dec 9: "very hard to read all just blends together") */
-.hub-notes .hub-note-list { gap: 0; }
-.hub-notes .hub-note { padding: 14px 0; gap: 8px; }
-.hub-notes .hub-note:first-child { padding-top: 4px; }
-.hub-notes .hub-note + .hub-note { border-top: 1px solid var(--line); }
-.hub-notes .hub-note .hub-you { font-weight: 600; }
-.hub-notes .hub-note .hub-you .faint { font-weight: 400; }
-.hub-notes .hub-note.done { opacity: .82; }
+/* His notes: one card each (Dec 9: "very hard to read all just blends together"): where it stands, his words in bold,
+   Muse OS's answer under them in its own bubble, and room between cards */
+.hub-notes .hub-note-list { gap: 10px; }
+.hub-notes .hub-note { padding: 12px 14px 14px; gap: 8px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
+.hub-note-top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.hub-note-top .chip { padding: 2px 9px; font-size: 12px; }
+.hub-note-words { margin: 0; font-size: 15px; line-height: 1.45; font-weight: 650; color: var(--fg); overflow-wrap: anywhere; white-space: pre-wrap; }
+.hub-note-ans { display: grid; gap: 4px; }
+.hub-note-who { margin: 2px 0 0; font-size: 11.5px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--aqua); }
+.hub-notes .hub-note .hub-steps { margin-top: -2px; }
 
 /* ---------- 🏠 Home (Dec 11): Muse Home, moved here from its artifact. The Hub's calm panels, plus little lit screens. ---------- */
 .home-sec { scroll-margin-top: calc(64px + env(safe-area-inset-top, 0px)); }
