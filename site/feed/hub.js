@@ -455,13 +455,17 @@
   const MACHINE = { mac: ['🖥️', 'Mac'], 'muse-pro': ['💻', 'muse-pro'], any: ['✨', 'Whichever is free'] };
   const machineOf = (j) => str(j.machine).toLowerCase().trim() || 'any';
   const notBefore = (v) => { const t = ms(v); return t && t > Date.now() ? `not before ${new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''; };
-  function jobRow(j, kind) {
+  // A row's transition name is its job's id alone, so a job moving from in line to running glides as one row. If
+  // the same id shows twice at once (finished, and queued again), those two keep their kind in the name instead.
+  function jobRow(j, kind, twice) {
     const done = kind === 'done';
     const sub = kind === 'running' ? [j.started ? `running for ${long(j.started)}` : 'running', str(j.by)]
       : kind === 'waiting' ? [notBefore(j.notBefore) || 'next in line', str(j.by)]
         : kind === 'parked' ? [j.byRunner ? 'parked by the runner' : 'parked', str(j.by)]
-          : [ago(j.finished), str(j.result)];
-    return el('li', { class: `hub-job ${kind}${done && j.ok === false ? ' bad' : ''}`, style: `view-transition-name: jb-${vt(`${kind}${j.id}`)}` },
+          : [ago(j.finished), str(j.result).split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '']; // (the result's first line)
+    const id = str(j.id) || `${str(j.machine)}${str(j.title)}`;
+    const name = twice && twice.has(id) ? `${kind}${id}` : id;
+    return el('li', { class: `hub-job ${kind}${done && j.ok === false ? ' bad' : ''}`, style: `view-transition-name: jb-${vt(name)}` },
       kind === 'running' ? el('span', { class: 'hub-pulse', 'aria-hidden': 'true' })
         : el('span', { class: 'hub-job-e', 'aria-hidden': 'true', text: done ? (j.ok === false ? '❌' : '✅') : kind === 'parked' ? '💤' : '⏳' }),
       el('div', { class: 'hub-now-main' },
@@ -472,6 +476,9 @@
     const j = (hub && hub.jobs) || {};
     const running = nowItems().jobs; const waiting = arr(j.waiting); const parked = arr(j.parked); const done = arr(j.done).slice(0, 5);
     if (!running.length && !waiting.length && !parked.length && !done.length) return null;
+    const seen = new Set(); const twice = new Set();
+    for (const x of [...running, ...waiting, ...parked, ...done]) { const id = str(x.id) || `${str(x.machine)}${str(x.title)}`; if (seen.has(id)) twice.add(id); seen.add(id); }
+    const row = (x, kind) => jobRow(x, kind, twice);
     const order = [...new Set(['mac', 'muse-pro', ...running.map(machineOf), ...waiting.map(machineOf), 'any'])];
     const machines = order.map((m) => {
       const run = running.filter((x) => machineOf(x) === m); const wait = waiting.filter((x) => machineOf(x) === m);
@@ -479,12 +486,12 @@
       const [icon, name] = MACHINE[m] || ['🖥️', m];
       return el('div', { class: 'hub-group' },
         el('h4', {}, `${icon} ${name}`, el('span', { class: 'faint', text: ` · ${[run.length && `${run.length} running`, wait.length && `${wait.length} in line`].filter(Boolean).join(' · ')}` })),
-        el('ul', { class: 'hub-now-list flat hub-jobs' }, run.map((x) => jobRow(x, 'running')), wait.map((x) => jobRow(x, 'waiting'))));
+        el('ul', { class: 'hub-now-list flat hub-jobs' }, run.map((x) => row(x, 'running')), wait.map((x) => row(x, 'waiting'))));
     }).filter(Boolean);
     const parts = [...machines];
     if (!machines.length) parts.push(el('p', { class: 'faint hub-jobs-quiet', text: 'Nothing running or in line. A job shows here the moment it’s queued.' }));
-    if (parked.length) parts.push(fold('jobs-parked', [el('span', { class: 'hub-h', text: `💤 Parked · ${parked.length}` }), el('span', { class: 'faint', text: 'waiting for a day or a go' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, parked.map((x) => jobRow(x, 'parked')))));
-    if (done.length) parts.push(fold('jobs-done', [el('span', { class: 'hub-h', text: 'Finished lately' }), el('span', { class: 'faint', text: done[0].finished ? `last ${ago(done[0].finished)}` : '' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, done.map((x) => jobRow(x, 'done')))));
+    if (parked.length) parts.push(fold('jobs-parked', [el('span', { class: 'hub-h', text: `💤 Parked · ${parked.length}` }), el('span', { class: 'faint', text: 'waiting for a day or a go' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, parked.map((x) => row(x, 'parked')))));
+    if (done.length) parts.push(fold('jobs-done', [el('span', { class: 'hub-h', text: 'Finished lately' }), el('span', { class: 'faint', text: done[0].finished ? `last ${ago(done[0].finished)}` : '' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, done.map((x) => row(x, 'done')))));
     const bits = [running.length ? `${running.length} running` : 'none running', waiting.length && `${waiting.length} in line`, parked.length && `${parked.length} parked`].filter(Boolean);
     return fold('jobs', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🖥️' }), 'Jobs'), el('span', { class: 'faint', text: bits.join(' · ') })], parts);
   }
