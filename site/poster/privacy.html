@@ -83,10 +83,13 @@
 
       <h2>TikTok</h2>
       <p>
-        The Poster uses TikTok's Content Posting API to publish videos to the owner's own TikTok accounts, with the
-        <code>video.publish</code> scope, and TikTok Login Kit (<code>user.info.basic</code>) so the owner can connect
-        an account and see which account a post will go to. It does not read follower lists, other people's videos or
-        any viewer data. Access can be revoked at any time in TikTok's Settings under Manage app permissions.
+        The Poster uses TikTok's Content Posting API to send videos to the owner's own TikTok accounts. With the
+        <code>video.upload</code> scope each video arrives in the account's TikTok inbox as a draft that the owner
+        reviews and publishes himself in the TikTok app; if the owner later turns on direct posting, the
+        <code>video.publish</code> scope publishes to that account directly. It also uses TikTok Login Kit
+        (<code>user.info.basic</code>) so the owner can connect an account and see which account a video will go to.
+        It does not read follower lists, other people's videos or any viewer data. Access can be revoked at any time
+        in TikTok's Settings under Manage app permissions.
       </p>
 
       <h2>How long things are kept</h2>
