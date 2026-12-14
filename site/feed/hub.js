@@ -489,8 +489,7 @@
 
   // ---------- 🎮 Projects: one fold. What waits, by project; what else is moving; what's gone quiet ----------
   function projects(rest, quiet) {
-    const j = hub.jobs || {}; const st = hub.stuck || {};
-    const waiting = arr(j.waiting); const done = arr(j.done).slice(0, 3);
+    const st = hub.stuck || {};
     const live = host() && host().livePrs(); // straight from GitHub (the PRs panel's list), so never stale
     const cardPrs = new Set(arr(hub.prs).filter((p) => p.needsYou).map((p) => `${repoOf(p)}#${p.n}`)); // already a card: never twice
     const openPrs = (live ? live.map((p) => ({ repo: p.repo, n: p.number, title: p.title, draft: p.draft, url: p.url })) : arr(hub.open)).filter((p) => !cardPrs.has(`${repoOf(p)}#${p.n}`));
@@ -498,18 +497,63 @@
     for (const a of rest) { const k = a.pr ? repoOf(a.x) : projectOf(a.x); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(a); }
     const parts = [...groups].map(([k, list]) => el('div', { class: 'hub-group' }, el('h4', {}, projName(k), el('span', { class: 'faint', text: ` · ${list.length}` })), el('div', { class: 'hub-cards rows' }, list.map((a) => a.card(a.x, true)))));
     const moving = [];
-    if (waiting.length || done.length) moving.push(el('ul', { class: 'hub-list' },
-      waiting.map((r) => el('li', {}, el('span', { class: 'dot' }), linkOr(r.url, r.title), el('span', { class: 'faint', text: ' · job waiting' }))),
-      done.map((r) => el('li', {}, el('span', { text: r.ok === false ? '❌ ' : '✅ ' }), linkOr(r.url, r.title), el('span', { class: 'faint', text: ` · ${ago(r.finished)}` })))));
     if (openPrs.length) moving.push(el('ul', { class: 'hub-list' }, openPrs.slice(0, 12).map((p) => el('li', {}, el('span', { 'aria-hidden': 'true', text: '🔀 ' }), linkOr(p.url, `${repoOf(p)} #${p.n} · ${str(p.title)}`), p.draft ? el('span', { class: 'faint', text: ' · draft' }) : null))));
     if (st.count) moving.push(el('ul', { class: 'hub-list' }, arr(st.items).slice(0, 8).map((s) => el('li', {}, el('span', { class: 'faint', text: `${s.days}d · ` }), linkOr(s.url, s.title)))));
-    const movingBits = [waiting.length && plural(waiting.length, 'job'), openPrs.length && plural(openPrs.length, 'open PR'), st.count && plural(st.count, 'open ask')].filter(Boolean);
+    const movingBits = [openPrs.length && plural(openPrs.length, 'open PR'), st.count && plural(st.count, 'open ask')].filter(Boolean);
     if (moving.length) parts.push(fold('motion', [el('span', { class: 'hub-h', text: 'Also moving' }), el('span', { class: 'faint', text: movingBits.join(' · ') })], moving));
     if (quiet.length) parts.push(fold('quiet', [el('span', { class: 'hub-h', text: `💤 Gone quiet · ${quiet.length}` }), el('span', { class: 'faint', text: 'their date went by' })], el('div', { class: 'hub-cards rows' }, quiet.map((a) => a.card(a.x, true)))));
     if (!parts.length) return null;
     parts.push(el('button', { type: 'button', class: 'btn small hub-door', text: 'Open the Projects board ›', onclick: () => goTab('projects') }));
-    const bits = [rest.length ? `${rest.length} waiting` : 'nothing waiting', ...movingBits.slice(1, 2)];
+    const bits = [rest.length ? `${rest.length} waiting` : 'nothing waiting', ...movingBits.slice(0, 1)];
     return fold('projects', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🎮' }), 'Projects'), el('span', { class: 'faint', text: bits.join(' · ') })], parts);
+  }
+
+  // ---------- 🖥️ Jobs: what Muse Runner is doing on the Mac and muse-pro (Moo, Dec 9: "a Jobs panel") ----------
+  // One fold, one row per job, grouped by computer: what's running now (live from Jobs/running, with how long), what's
+  // next in line (Jobs/*.md, with a "not before" time when it has one), then what's parked and the last few finished
+  // (✅ or ❌ with its first result line). Every row opens its job file. Nothing here needs a tap, so it stays folded.
+  const MACHINE = { mac: ['🖥️', 'Mac'], 'muse-pro': ['💻', 'muse-pro'], any: ['✨', 'Whichever is free'] };
+  const machineOf = (j) => str(j.machine).toLowerCase().trim() || 'any';
+  const notBefore = (v) => { const t = ms(v); return t && t > Date.now() ? `not before ${new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''; };
+  // A row's transition name is its job's id alone, so a job moving from in line to running glides as one row. If
+  // the same id shows twice at once (finished, and queued again), those two keep their kind in the name instead.
+  function jobRow(j, kind, twice) {
+    const done = kind === 'done';
+    const sub = kind === 'running' ? [j.started ? `running for ${long(j.started)}` : 'running', str(j.by)]
+      : kind === 'waiting' ? [notBefore(j.notBefore) || 'next in line', str(j.by)]
+        : kind === 'parked' ? [j.byRunner ? 'parked by the runner' : 'parked', str(j.by)]
+          : [ago(j.finished), str(j.result).split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '']; // (the result's first line)
+    const id = str(j.id) || `${str(j.machine)}${str(j.title)}`;
+    const name = twice && twice.has(id) ? `${kind}${id}` : id;
+    return el('li', { class: `hub-job ${kind}${done && j.ok === false ? ' bad' : ''}`, style: `view-transition-name: jb-${vt(name)}` },
+      kind === 'running' ? el('span', { class: 'hub-pulse', 'aria-hidden': 'true' })
+        : el('span', { class: 'hub-job-e', 'aria-hidden': 'true', text: done ? (j.ok === false ? '❌' : '✅') : kind === 'parked' ? '💤' : '⏳' }),
+      el('div', { class: 'hub-now-main' },
+        el('p', { class: 'hub-now-title' }, linkOr(j.url, str(j.title) || str(j.id))),
+        el('p', { class: 'hub-now-sub', text: sub.filter(Boolean).join(' · ') })));
+  }
+  function jobsPanel() {
+    const j = (hub && hub.jobs) || {};
+    const running = nowItems().jobs; const waiting = arr(j.waiting); const parked = arr(j.parked); const done = arr(j.done).slice(0, 5);
+    if (!running.length && !waiting.length && !parked.length && !done.length) return null;
+    const seen = new Set(); const twice = new Set();
+    for (const x of [...running, ...waiting, ...parked, ...done]) { const id = str(x.id) || `${str(x.machine)}${str(x.title)}`; if (seen.has(id)) twice.add(id); seen.add(id); }
+    const row = (x, kind) => jobRow(x, kind, twice);
+    const order = [...new Set(['mac', 'muse-pro', ...running.map(machineOf), ...waiting.map(machineOf), 'any'])];
+    const machines = order.map((m) => {
+      const run = running.filter((x) => machineOf(x) === m); const wait = waiting.filter((x) => machineOf(x) === m);
+      if (!run.length && !wait.length) return null;
+      const [icon, name] = MACHINE[m] || ['🖥️', m];
+      return el('div', { class: 'hub-group' },
+        el('h4', {}, `${icon} ${name}`, el('span', { class: 'faint', text: ` · ${[run.length && `${run.length} running`, wait.length && `${wait.length} in line`].filter(Boolean).join(' · ')}` })),
+        el('ul', { class: 'hub-now-list flat hub-jobs' }, run.map((x) => row(x, 'running')), wait.map((x) => row(x, 'waiting'))));
+    }).filter(Boolean);
+    const parts = [...machines];
+    if (!machines.length) parts.push(el('p', { class: 'faint hub-jobs-quiet', text: 'Nothing running or in line. A job shows here the moment it’s queued.' }));
+    if (parked.length) parts.push(fold('jobs-parked', [el('span', { class: 'hub-h', text: `💤 Parked · ${parked.length}` }), el('span', { class: 'faint', text: 'waiting for a day or a go' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, parked.map((x) => row(x, 'parked')))));
+    if (done.length) parts.push(fold('jobs-done', [el('span', { class: 'hub-h', text: 'Finished lately' }), el('span', { class: 'faint', text: done[0].finished ? `last ${ago(done[0].finished)}` : '' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, done.map((x) => row(x, 'done')))));
+    const bits = [running.length ? `${running.length} running` : 'none running', waiting.length && `${waiting.length} in line`, parked.length && `${parked.length} parked`].filter(Boolean);
+    return fold('jobs', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🖥️' }), 'Jobs'), el('span', { class: 'faint', text: bits.join(' · ') })], parts);
   }
 
   // ---------- ✅ Done: the last three, and a door to the rest ----------
@@ -577,6 +621,7 @@
       workingNow()));
     const m = money(moneyTodo); if (m) box.append(m);
     const p = projects(rest, quiet); if (p) box.append(p);
+    const jb = jobsPanel(); if (jb) box.append(jb);
     const d = doneSec(); if (d) box.append(d);
     box.append(notes());
     box.append(el('p', { class: 'foot', text: 'Today holds at most 3. Everything else waits folded, each thing in one place, and old things tuck themselves away. Taps go to Muse OS through your vault; Merge happens right here with your passkey.' }));

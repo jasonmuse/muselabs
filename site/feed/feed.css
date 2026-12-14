@@ -1378,6 +1378,13 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hub-group h4 { font-size: 13px; letter-spacing: .02em; color: var(--muted); margin: 0 0 8px; }
 .hub-fold-in > .hub-list + .hub-list { margin-top: 8px; }
 .hub-door { justify-self: start; margin-top: 12px; color: var(--muted); }
+/* 🖥️ Jobs: one row per job, grouped by computer */
+.hub-jobs .hub-now-row, .hub-job { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; min-width: 0; }
+.hub-job + .hub-job { border-top: 1px solid var(--line); }
+.hub-job-e { flex: none; width: 18px; font-size: 13px; line-height: 20px; text-align: center; }
+.hub-job.parked .hub-now-title, .hub-job.done .hub-now-title { font-weight: 600; color: var(--muted); }
+.hub-job.bad .hub-now-sub { color: var(--coral); }
+.hub-jobs-quiet { margin: 4px 0 0; font-size: 14px; }
 .hub-sec > .hub-door { margin-top: 0; }
 .hub-notes { margin-top: 4px; }
 .hub-notes > .hub-fold { background: none; border: 0; }

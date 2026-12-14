@@ -89,10 +89,15 @@ const HUB = () => {
           { id: 'lab', emoji: '🧪', title: 'Money Lab', line: '12 pretend strategies on paper · +$41 this week (fake money)', url: 'https://example.com/' },
         ],
       },
-      jobs: { running: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'laptop', started: min(4) }], waiting: [{ id: 'demo-wait', title: 'Back up sample files' }], parked: [], done: [{ id: 'demo-done', title: 'Resize sample pictures', ok: true, finished: min(50) }] },
+      jobs: {
+        running: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'muse-pro', by: 'a sample chat', started: min(4) }],
+        waiting: [{ id: 'demo-wait', title: 'Back up sample files', machine: 'mac', by: 'a sample chat' }, { id: 'demo-later', title: 'Post the pretend reel', machine: 'any', by: 'a sample chat', notBefore: iso(Date.now() + 5 * 3600e3) }],
+        parked: [{ id: 'demo-parked', title: 'A made-up job waiting for its day', machine: 'muse-pro', by: 'a sample chat', byRunner: true }],
+        done: [{ id: 'demo-done', title: 'Resize sample pictures', ok: true, finished: min(50), result: 'Resized 12 pictures.' }, { id: 'demo-fail', title: 'Upload a pretend clip', ok: false, finished: min(130), result: 'The sample site said no.' }],
+      },
       sessions: null, stuck: { count: 1, items: [{ days: 4, title: 'A made-up ask from last week' }] },
     },
-    working: { sessions, jobs: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'laptop' }] },
+    working: { sessions, jobs: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'muse-pro' }] },
   };
 };
 const BUILDS = [{ repo: 'sample-app', title: 'Deploy: new icons', what: 'Deploy', started: min(2), url: 'https://github.com/' }];
