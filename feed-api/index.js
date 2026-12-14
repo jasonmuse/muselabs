@@ -854,7 +854,7 @@ async function storyGist(ctx) {
     try { const hit = await box.match(key); if (hit) page = await hit.json(); } catch { page = null; }
   }
   if (!page) {
-    page = { description: '', tags: [] };
+    page = { description: '', tags: [] }; let read = false;
     try {
       const r = await fetch(src, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; MuseFeed/1.0; +https://muselabs.app/feed)', accept: 'text/html,application/xhtml+xml' }, redirect: 'follow', signal: giveUpAfter(PAGE.seconds) });
       if (r.ok && r.body && /^https:/i.test(r.url || src) && /html/i.test(r.headers.get('content-type') || '')) {
@@ -865,9 +865,12 @@ async function storyGist(ctx) {
         for (const p of parts) { const take = Math.min(p.byteLength, size - at); bytes.set(p.subarray(0, take), at); at += take; }
         const f = pageFacts(new TextDecoder('utf-8').decode(bytes), plainText);
         page = { description: gistOf(f.description), tags: f.tags.map((t) => plainText(t).slice(0, 60)).filter(Boolean).slice(0, 20) };
+        read = true;
       }
     } catch { /* the site didn't answer: the story keeps what its feed said */ }
-    if (box) await behindTheAnswer(ctx, box.put(key, new Response(JSON.stringify(page), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=86400' } })));
+    // A page that was read is kept a day; one that didn't answer (slow, down, not a page) only ten minutes, so one bad
+    // moment doesn't cost the story its gist for the rest of the day.
+    if (box) await behindTheAnswer(ctx, box.put(key, new Response(JSON.stringify(page), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${read ? 86400 : 600}` } })));
   }
   const title = story.title;
   const summary = story.summary || (page.description && page.description !== title && !title.startsWith(page.description.replace(/…$/, '')) ? page.description : '');

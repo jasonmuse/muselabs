@@ -28,6 +28,10 @@ test('the game box: tags that name a game, not a section, and not one the title 
   assert.deepEqual(gamesOf(['Reviews', 'Metroid Prime 4: Beyond', 'PlayStation 5'], 'This one is great'), ['Metroid Prime 4: Beyond']);
   assert.deepEqual(gamesOf(['news', 'games', 'Deals', 'PC'], 'x'), [], 'nothing but sections: no box');
   assert.equal(gamesOf(['Alpha One', 'Beta Two', 'Gamma Three'], 'x').length, 2, 'two at most');
+  // On purpose: a tag that starts lowercase is a site's section or slug ("hollow-knight", "pc gaming"), not a name as
+  // the game writes it, so it never makes a box. A feed that writes every tag lowercase gets no game chips.
+  assert.deepEqual(gamesOf(['hollow knight silksong', 'pc gaming', 'nintendo'], 'x'), [], 'lowercase tags: no box');
+  assert.deepEqual(gamesOf(['hollow knight silksong', 'Hollow Knight: Silksong'], 'x'), ['Hollow Knight: Silksong'], 'the named one still counts');
   const xml = `<rss><channel><item><title>Big patch is out</title><link>https://kotaku.com/b</link><pubDate>${new Date(Date.UTC(2026, 11, 9, 15)).toUTCString()}</pubDate>
     <category><![CDATA[News]]></category><category>Elden Ring Nightreign</category><description>Patch notes.</description></item></channel></rss>`;
   const [it] = parseFeed(xml, { id: 'kotaku', name: 'Kotaku', topic: 'games' }, { now: Date.UTC(2026, 11, 9, 16) });
