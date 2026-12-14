@@ -617,6 +617,92 @@
       open.length || answered.length ? fold('notes', [el('span', { class: 'hub-h', text: 'Your notes' }), el('span', { class: 'faint', text: bits.join(' · ') })], el('ol', { class: 'hub-note-list' }, [...open, ...answered].map(one))) : null);
   }
 
+  // Private session snapshot. Keep it in memory only. No transcript requests.
+  let snapshot = null, snapshotTag = '', sessionWarning = '', checkingSessions = false;
+  let checkedSessions = 0;
+  const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+  const pct = (part, total) => total ? (100 * part / total).toFixed(1).replace(/\.0$/, '') + '%' : '0%';
+  const volume = (u) => u.read + u.written;
+  const tracked = (u) => u.trackingRead + u.trackingWritten;
+  const projectName = (slug) => slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bOs\b/g, 'OS');
+
+  function usageBar(rows, label) {
+    const group = new Map();
+    let total = 0, tracking = 0;
+    for (const { project, week } of rows) {
+      const g = group.get(project) || { project, tokens: 0, tracking: 0 };
+      g.tokens += volume(week); g.tracking += tracked(week);
+      total += volume(week); tracking += tracked(week);
+      if (g.tokens) group.set(project, g);
+    }
+    const projects = [...group.values()].sort((a, b) => b.tokens - a.tokens);
+    const bar = el('div', { class: 'usage-bar', 'aria-hidden': 'true' });
+    const key = el('ul', { class: 'usage-key' });
+    const colors = ['aqua', 'violet', 'amber', 'sky', 'pink', 'orchid', 'coral'];
+    projects.forEach((g, i) => {
+      const color = '--project:var(--' + colors[i % colors.length] + ')';
+      const name = projectName(g.project), share = pct(g.tracking, g.tokens);
+      bar.append(el('span', { style: color + ';flex:' + g.tokens, title: name + ' · ' + share + ' tracking' },
+        el('i', { style: 'width:' + share })));
+      key.append(el('li', { style: color }, el('b', { text: name }),
+        el('span', { text: compact.format(g.tokens) }), el('span', { text: share + ' tracking' })));
+    });
+    return el('div', { class: 'usage' },
+      el('div', { class: 'usage-line' }, el('b', { text: label }), compact.format(total) + ' tokens'),
+      total ? [bar, el('div', { class: 'usage-share' }, el('i'), pct(tracking, total) + ' touched tracking'), key,
+        el('small', { text: 'Stripes count the full call when a tool touches tracking. Tokens include cached reads.' })] : null);
+  }
+
+  function sessionsPanel() {
+    const rows = snapshot?.items || [];
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const current = snapshot?.day === today;
+    const state = (r) => {
+      const minutes = (Date.now() - Date.parse(r.last)) / 60000;
+      return minutes >= 1440 ? 'quiet' : minutes > 10 && r.state === 'working' ? 'idle' : r.state;
+    };
+    const active = rows.filter((r) => state(r) === 'working').length;
+    const summary = snapshot ? active + ' working · ' + rows.length + ' total' : 'Last 7 days';
+    const body = el('div', { class: 'sessions' });
+    if (sessionWarning) body.append(el('p', { role: 'status', text: sessionWarning }));
+    if (!snapshot && !sessionWarning) body.append(skeleton());
+    if (snapshot && !rows.length) body.append(el('p', { text: 'No sessions in the last seven days.' }));
+    if (rows.length) {
+      const list = el('ul', { class: 'session-list', tabindex: '0', 'aria-label': 'Sessions by latest activity' });
+      for (const r of rows) {
+        const light = state(r);
+        const agent = r.id.startsWith('claude-') ? 'Claude' : 'Codex';
+        const detail = r.today.read.toLocaleString() + ' read · ' + r.today.written.toLocaleString() + ' written';
+        list.append(el('li', { class: 'session-row' },
+          el('div', { class: 'session-name' }, el('b', { text: projectName(r.project) }),
+            el('small', {}, el('i', { class: light }), light + ' · ' + agent + ' ' + r.id.slice(-4))),
+          el('time', { datetime: r.last, title: new Date(r.last).toLocaleString(), text: ago(r.last) }),
+          el('strong', { title: detail, 'aria-label': detail, text: compact.format(volume(r.today)) })));
+      }
+      body.append(el('div', { class: 'session-row session-labels' }, el('span', {}, 'Project'), el('span', {}, 'Last active'), el('span', {}, current ? 'Today' : snapshot.day.slice(5))),
+        list, usageBar(rows, current ? 'This week' : 'Week of ' + snapshot.weekStart.slice(5)),
+        el('small', { class: 'session-stamp', text: 'Last 7 days · ' + snapshot.day + ' ET · Project names are estimates.' }));
+    }
+    return fold('sessions', [el('span', { class: 'hub-h', text: '🧭 Sessions' }),
+      el('span', { class: 'faint', text: summary })], body, { startOpen: true });
+  }
+
+  async function refreshSessions() {
+    const h = host(), view = $('#view-hub');
+    if (!h || !hub || !view || view.hidden || document.hidden || checkingSessions || Date.now() - checkedSessions < 60000) return;
+    checkingSessions = true;
+    const r = await h.api('sessions', { headers: snapshotTag ? { 'if-none-match': snapshotTag } : {} });
+    checkingSessions = false; checkedSessions = Date.now();
+    const before = sessionWarning;
+    if (r.status === 200 || r.status === 401) {
+      snapshot = r.data?.sessions || null;
+      snapshotTag = snapshot ? r.etag : '';
+      sessionWarning = snapshot ? '' : 'Session data is unavailable.';
+    } else if (r.status === 304) sessionWarning = '';
+    else sessionWarning = snapshot ? 'Refresh failed. Showing the last snapshot.' : 'Could not load sessions. Retrying in a minute.';
+    if (r.status !== 304 || before !== sessionWarning) { painted = ''; paint(); }
+  }
+
   function skeleton() {
     return el('div', { class: 'hub-skel', 'aria-hidden': 'true' }, [0, 1, 2].map(() => el('div', { class: 'hub-card shimmer' }, el('i'), el('i'), el('i'))));
   }
@@ -635,6 +721,7 @@
       el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '⭐' }), 'Today'), el('span', { class: 'faint small', text: today.length > 1 ? 'top to bottom' : '' })),
       today.length ? el('div', { class: 'hub-cards' }, today.map((a) => a.card(a.x))) : null,
       workingNow()));
+    box.append(sessionsPanel());
     const m = money(moneyTodo); if (m) box.append(m);
     const p = projects(rest, quiet); if (p) box.append(p);
     const jb = jobsPanel(); if (jb) box.append(jb);
@@ -653,7 +740,11 @@
     if (typing && !force) return; // never pull a half-written note (or a picture waiting to go) out from under him
     painted = sig;
     const swap = () => {
+      const scroll = $('.session-list', view)?.scrollTop || 0;
       view.replaceChildren(build());
+      const list = $('.session-list', view);
+      if (list) list.scrollTop = scroll;
+      refreshSessions();
       if (location.hash === '#home' && !homed && hub) { // opened from the 🏠 heads-up text: glide to Unblock once
         homed = true; const h = view.querySelector('#home') || view.querySelector('.hub-calm');
         if (h) requestAnimationFrame(() => h.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
@@ -676,7 +767,7 @@
       queued = true;
       requestAnimationFrame(() => { queued = false; paint(); }); // after the page that called this has finished setting up
     },
-    shown() { paint(); const h = host(); if (h && h.refreshPrs) h.refreshPrs(); },
+    shown() { paint(); refreshSessions(); const h = host(); if (h && h.refreshPrs) h.refreshPrs(); },
     buildsChanged() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } },
   };
   // Working now stays live while the Hub is on screen: every 30 s one cheap "anything new?" call (304 when nothing
@@ -685,6 +776,7 @@
     const h = host(); const v = $('#view-hub');
     if (!h || document.hidden || !v || v.hidden) return;
     if (h.check) h.check();
+    refreshSessions();
     if (h.refreshPrs) h.refreshPrs();
   }, 30e3);
   // While a tap of his waits for its answer (the last half hour), check every 6 seconds: one small call that usually

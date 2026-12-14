@@ -272,6 +272,22 @@ setInterval(() => {
 
 // 📣 Social: made-up posts for made-up pages (never real posts), with the sample pictures and the sample video.
 const dayOff = (n) => { const d = new Date(Date.now() + n * 864e5); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d); };
+// Fictional session totals for phone previews.
+function sampleSessions() {
+  const day = new Date(START).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const monday = new Date(day + 'T12:00:00Z');
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+  const usage = (n, share) => ({ read: n * 9, written: n, trackingRead: Math.round(n * 9 * share), trackingWritten: Math.round(n * share) });
+  const items = ['tiny-game', 'sample-studio', 'garden', 'tiny-game', 'garden', 'sample-studio'].map((project, i) => {
+    const age = [2, 8, 42, 93, 1650, 2910][i];
+    const share = [.2, .08, .04, .25, .12, .1][i];
+    return { id: (i % 2 ? 'codex-' : 'claude-') + (100000000000 + i * 7183123), project, last: min(age),
+      state: i < 2 ? 'working' : i < 4 ? 'idle' : 'quiet',
+      today: usage(i < 4 ? [8430, 2910, 1280, 430][i] : 0, share), week: usage([84000, 42000, 20000, 11000, 9000, 4000][i], share) };
+  });
+  return { day, weekStart: monday.toISOString().slice(0, 10), items };
+}
+
 // Fictional accounts only, including a shared setup step and a stopped job.
 const accounts = () => {
   const page = (id, emoji, name, group, rank, states) => ({
@@ -402,6 +418,11 @@ async function api(req, res, path, url) {
     if (!name) return json(res, 404, { error: 'not_found' });
     await new Promise((done) => { setTimeout(done, 150 + Math.random() * 500); });
     try { const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url))); res.writeHead(200, { 'content-type': { mp4: 'video/mp4', mp3: 'audio/mpeg' }[name[2]] || 'image/jpeg', 'cache-control': 'no-cache' }); return res.end(data); } catch { return json(res, 404, { error: 'not_found' }); }
+  }
+  if (req.method === 'GET' && path === 'sessions') {
+    const etag = tag(['sessions', START, empty]);
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag }); return res.end(); }
+    return json(res, 200, { sessions: empty ? null : sampleSessions() }, { etag });
   }
   if (req.method === 'GET' && path === 'accounts') {
     await new Promise((done) => { setTimeout(done, 400); });

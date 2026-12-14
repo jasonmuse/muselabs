@@ -191,6 +191,29 @@ function accountsOf(v) {
   return { at: clean(v.at, 40), by: clean(v.by, 120), pages, running };
 }
 
+// Session summaries share the signed-in mirror reader. Never pass through folders,
+// transcript fields, raw IDs or arbitrary properties from the vault.
+function sessionsOf(v) {
+  const day = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? s : '';
+  if (!day(v?.day) || !day(v?.weekStart) || !Array.isArray(v.items)) return null;
+  const count = (n) => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  const usage = (u) => {
+    const read = count(u?.read), written = count(u?.written);
+    return { read, written, trackingRead: Math.min(read, count(u?.trackingRead)), trackingWritten: Math.min(written, count(u?.trackingWritten)) };
+  };
+  const items = [];
+  const seen = new Set();
+  for (const r of v.items) {
+    if (typeof r?.id !== 'string' || !/^(claude|codex)-[a-f0-9]{12}$/.test(r.id) || seen.has(r.id)) continue;
+    if (typeof r.last !== 'string' || !Number.isFinite(Date.parse(r.last))) continue;
+    if (!['working', 'idle', 'quiet'].includes(r.state)) continue;
+    const project = typeof r.project === 'string' && /^[a-z0-9-]{1,50}$/.test(r.project) ? r.project : 'unknown';
+    seen.add(r.id);
+    items.push({ id: r.id, project, state: r.state, last: new Date(r.last).toISOString(), today: usage(r.today), week: usage(r.week) });
+  }
+  return { day: v.day, weekStart: v.weekStart, items };
+}
+
 export function makeSocialRoutes(h) {
   const { HttpError, needUser, apiBase, ghHeaders, contentsPath, vaultTrouble, branch } = h;
 
@@ -253,6 +276,7 @@ export function makeSocialRoutes(h) {
   return {
     'GET social': (ctx) => getMirror(ctx, 'social', socialOf),
     'GET accounts': (ctx) => getMirror(ctx, 'accounts', accountsOf),
+    'GET sessions': (ctx) => getMirror(ctx, 'sessions', sessionsOf),
     'GET media': getMedia,
   };
 }
