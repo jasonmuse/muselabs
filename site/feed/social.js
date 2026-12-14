@@ -170,7 +170,8 @@
   async function send(item, about, text, { btn, okText, pictures } = {}) {
     const h = host(); if (!h) return null;
     let was = '';
-    if (btn) { btn.disabled = true; was = btn.textContent; btn.textContent = 'Sending…'; }
+    const n = pictures ? pictures.length : 0;
+    if (btn) { btn.disabled = true; was = btn.textContent; btn.textContent = n ? `Sending ${n > 1 ? `${n} pictures` : 'the picture'}…` : 'Sending…'; }
     const r = await h.api('send', { method: 'POST', body: { item, about: about.slice(0, 400), text: text.slice(0, 4000), ...(pictures && pictures.length ? { pictures } : {}) } });
     if (r.status === 200 && r.data && r.data.reply) {
       sentHere.set(item, { ...r.data.reply, item, text });

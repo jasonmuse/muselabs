@@ -190,7 +190,7 @@
   }
   // A box's pictures: `row` goes under the box; `take()` is what to send; `clear()` empties it after a send.
   function pictureField(ta, zone, onChange) {
-    const items = [];
+    const items = []; let coming = 0; let warned = 0; // (pictures still being shrunk: they hold their place under the cap)
     const list = el('div', { class: 'att' });
     const row = el('div', { class: 'hub-att' }, el('div', { class: 'hub-att-in' }, list));
     const show = () => { row.classList.toggle('on', items.length > 0); if (onChange) onChange(items.length); };
@@ -204,13 +204,14 @@
     const add = async (files) => {
       const imgs = [...(files || [])].filter((f) => f && /^image\//.test(f.type));
       for (const f of imgs) {
-        if (items.length >= PIC_MAX) { toast(`Up to ${PIC_MAX} pictures at a time`); break; }
+        if (items.length + coming >= PIC_MAX) { if (Date.now() - warned > 2000) { warned = Date.now(); toast(`Up to ${PIC_MAX} pictures at a time`); } break; }
+        coming += 1;
         try {
           const a = await shrinkPic(f); items.push(a);
           a.node = el('div', { class: 'att-item' }, el('img', { src: a.preview, alt: '' }),
             el('button', { type: 'button', 'aria-label': 'Remove this picture', text: '✕', onclick: () => remove(a, true) }));
           list.append(a.node); show();
-        } catch { toast('That picture couldn’t be read'); }
+        } catch { toast('That picture couldn’t be read'); } finally { coming -= 1; }
       }
     };
     ta.addEventListener('paste', (e) => {
@@ -218,7 +219,7 @@
       if (files.some((f) => /^image\//.test(f.type))) { e.preventDefault(); add(files); }
     });
     zone.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.items].some((i) => i.kind === 'file')) { e.preventDefault(); zone.classList.add('drop'); } });
-    zone.addEventListener('dragleave', () => zone.classList.remove('drop'));
+    zone.addEventListener('dragleave', (e) => { if (!e.relatedTarget || !zone.contains(e.relatedTarget)) zone.classList.remove('drop'); }); // (not when it only moves onto Send)
     zone.addEventListener('drop', (e) => { zone.classList.remove('drop'); if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); add(e.dataTransfer.files); } });
     return {
       row,
