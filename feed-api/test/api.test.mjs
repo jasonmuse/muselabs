@@ -112,7 +112,7 @@ function fakeWorld() {
     if (Object.hasOwn(state.feeds, url.href)) {
       const page = state.feeds[url.href];
       if (typeof page === 'number') return new Response('nope', { status: page });
-      const r = new Response(page, { status: 200, headers: { 'content-type': 'application/rss+xml' } });
+      const r = typeof page === 'object' ? new Response(page.body, { status: 200, headers: { 'content-type': page.type } }) : new Response(page, { status: 200, headers: { 'content-type': 'application/rss+xml' } });
       Object.defineProperty(r, 'url', { value: url.href });
       return r;
     }
@@ -1040,6 +1040,26 @@ test('a story’s picture: only of a story the API read, only an image, signed i
   assert.equal((await call('GET', `thumb?t=anime&id=${story.id}`, { now: SNOW })).status, 401);
   assert.equal((await call('GET', 'thumb?t=anime&id=snotthere', { cookies: { mf_s: s }, now: SNOW })).status, 404);
   assert.equal((await call('GET', `thumb?t=anime&id=${story.id}`, { cookies: { mf_s: s }, now: SNOW })).status, 502, 'text that says it is a picture is not one');
+});
+
+test('a story’s gist when its feed gave none: its page read once for its description, only of a story the API read', async () => {
+  const f = anime[0];
+  world.state.feeds[f.url] = `<?xml version="1.0"?><rss version="2.0"><channel><item><title>Quiet story</title><link>https://example.com/q/1</link><pubDate>${new Date(SNOW - 60e3).toUTCString()}</pubDate></item></channel></rss>`;
+  anime.slice(1).forEach((g) => { world.state.feeds[g.url] = 404; });
+  world.state.feeds['https://example.com/q/1'] = { type: 'text/html; charset=utf-8', body: '<html><head><meta property="og:description" content="The whole point, in a line. And another &amp; one."><script>x</script></head><body>not read</body></html>' };
+  const s = await signIn();
+  const list = await call('GET', 'stream?t=anime', { cookies: { mf_s: s }, now: SNOW });
+  const story = list.json.items.find((it) => it.title === 'Quiet story');
+  assert.ok(story && !story.summary);
+  assert.equal((await call('GET', `story?t=anime&id=${story.id}`, { now: SNOW })).status, 401);
+  assert.equal((await call('GET', 'story?t=anime&id=snotthere', { cookies: { mf_s: s }, now: SNOW })).status, 404);
+  assert.equal((await call('GET', 'story?t=nope&id=s1', { cookies: { mf_s: s }, now: SNOW })).status, 400);
+  const got = await call('GET', `story?t=anime&id=${story.id}`, { cookies: { mf_s: s }, now: SNOW });
+  assert.equal(got.status, 200);
+  assert.deepEqual(got.json, { id: story.id, summary: 'The whole point, in a line. And another & one.' });
+  world.state.feeds['https://example.com/q/1'] = 'just xml, not a page';
+  const plain = await call('GET', `story?t=anime&id=${story.id}`, { cookies: { mf_s: s }, now: SNOW });
+  assert.deepEqual(plain.json, { id: story.id }, 'something that isn’t a web page gives nothing');
 });
 
 // ---------- 📣 Social (social.js) ----------

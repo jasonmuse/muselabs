@@ -2117,7 +2117,55 @@
     const title = str(s.title).slice(0, 240); const summary = str(s.summary).slice(0, 260);
     return { id: s.id, src: str(s.src).slice(0, 30), name: str(s.name).slice(0, 60) || 'A site', topic: s.topic, title, summary, url: s.url,
       time: Number(s.time) || now(), at: Date.parse(s.at) || 0, got: Number(s.got) || 0, forYou: !!interestRe && interestRe.test(`${title} ${summary}`),
-      img: !!(s.image || s.img) };
+      img: !!(s.image || s.img), ...boxOf(s) };
+  }
+  // The little box under a story's gist (Dec 9): the game it's about, and for a release, when it comes out. Both come
+  // from the API, worked out from the story's own words and tags (no AI); the page only checks their shape.
+  function boxOf(s) {
+    const games = arr(s.games).map(str).map((g) => g.slice(0, 48)).filter(Boolean).slice(0, 2);
+    const at = s.when && Number(s.when.at);
+    return { ...(games.length ? { games } : {}), ...(at > 0 ? { when: { at, time: !!s.when.time } } : {}) };
+  }
+  // In Eastern, whatever the device says (Dec 9: "the release date in my timezone"): Thu Dec 11, 1:00pm ET · in 2 days.
+  const ET = 'America/New_York';
+  const etKeys = new Intl.DateTimeFormat('en-CA', { timeZone: ET, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const etDay = (t) => Date.parse(`${etKeys.format(new Date(t))}T00:00:00Z`); // that day in Eastern, as a whole number of days
+  function releaseWords(w) {
+    const day = told('et-date', { timeZone: ET, weekday: 'short', month: 'short', day: 'numeric' }, w.at).replace(',', '');
+    const time = w.time ? `, ${told('et-clock', { timeZone: ET, hour: 'numeric', minute: '2-digit' }, w.at).replace(/\s/g, '').toLowerCase()} ET` : '';
+    const days = Math.round((etDay(w.at) - etDay(now())) / 864e5);
+    const soon = w.at <= now() ? (w.time ? 'out now' : days < 0 ? 'out now' : 'today') : days <= 0 ? 'today' : days === 1 ? 'tomorrow' : days < 60 ? `in ${days} days` : '';
+    return `${day}${time}${soon ? ` · ${soon}` : ''}`;
+  }
+  function storyBox(s) {
+    const bits = [];
+    if (s.when) bits.push(el('span', { class: 's-fact when' }, el('span', { 'aria-hidden': 'true', text: '🕐 ' }), s.games ? el('b', { text: `${s.games[0]} · ` }) : null, releaseWords(s.when)));
+    else if (s.games) bits.push(...s.games.map((g) => el('span', { class: 's-fact game' }, el('span', { 'aria-hidden': 'true', text: '🎮 ' }), g)));
+    return bits.length ? el('span', { class: 's-box' }, bits) : null;
+  }
+  // A story whose feed gave no words (or, for a game, no box) asks the API once, the first time it's opened: the API
+  // reads the article's own preview line and tags (no AI, kept a day). What comes back eases in.
+  const gistAsked = new Set();
+  async function moreGist(s) {
+    if (gistAsked.has(s.id) || (s.summary && (s.topic !== 'games' || s.games || s.when))) return;
+    gistAsked.add(s.id);
+    const r = await api(`story?t=${encodeURIComponent(s.topic)}&id=${encodeURIComponent(s.id)}`);
+    if (r.status !== 200 || !r.data) return;
+    const more = { ...(!s.summary && str(r.data.summary) ? { summary: str(r.data.summary).slice(0, 260) } : {}), ...boxOf({ games: s.games || r.data.games, when: s.when || r.data.when }) };
+    const had = stream.get(s.id) || s;
+    const next = { ...had, ...more };
+    if (JSON.stringify([next.summary, next.games, next.when]) === JSON.stringify([had.summary, had.games, had.when])) return;
+    Object.assign(had, more); if (had !== s) Object.assign(s, more);
+    keepStream();
+    const cur = streamNodes.get(s.id);
+    if (!cur || !cur.node.isConnected) return;
+    const link = cur.node.querySelector('.s-link');
+    easeHeight(cur.node.querySelector('.s-bub'), () => {
+      if (more.summary && !link.querySelector('.s-sum')) link.append(el('span', { class: 's-sum arrived', text: had.summary }));
+      const old = link.querySelector('.s-box'); const box = storyBox(had);
+      if (box) { box.classList.add('arrived'); if (old) old.replaceWith(box); else link.append(box); }
+    });
+    cur.sig = storySig(had);
   }
   // The words Muse OS marks as his (stream.json in the vault): a story that names one gets "✦ for you".
   function setInterests(list) {
@@ -2228,9 +2276,10 @@
   const brokenPics = new Set(); // stories whose picture didn't load: drawn without one from then on
   // Its own shape once it has arrived, kept between a tall 4:5 and a wide 2:1, for when it grows.
   const shapeOf = (pic, im) => { const r = im.naturalWidth / im.naturalHeight; if (r > 0) pic.style.setProperty('--ar', String(Math.min(2, Math.max(0.8, r)).toFixed(3))); };
+  const storySig = (s) => JSON.stringify([s.title, s.summary, s.url, s.name, s.forYou, s.time, s.img, s.games, s.when]);
   function storyNode(s) {
     const t = TOPICS[s.topic];
-    const sig = JSON.stringify([s.title, s.summary, s.url, s.name, s.forYou, s.time, s.img]);
+    const sig = storySig(s);
     const had = streamNodes.get(s.id);
     if (had && had.sig === sig) { syncSave(had.node, s.id); return had.node; }
     const save = el('button', { type: 'button', class: 's-save', onclick: (e) => toggleSave(s, e.currentTarget) }, el('span', { class: 'star', 'aria-hidden': 'true' }));
@@ -2258,7 +2307,8 @@
           el('span', { class: 's-meta' }, el('span', { class: 's-emo', 'aria-hidden': 'true', text: t.emoji }), el('b', { text: s.name }), el('span', { class: 's-when', 'data-live': String(s.time), text: agoLive(s.time) }), s.forYou ? el('span', { class: 's-you', text: '✦ for you' }) : null),
           pic,
           el('span', { class: 's-title', text: s.title }),
-          s.summary ? el('span', { class: 's-sum', text: s.summary }) : null),
+          s.summary ? el('span', { class: 's-sum', text: s.summary }) : null,
+          storyBox(s)),
         el('div', { class: 's-acts' },
           el('a', { class: 's-read', href: s.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => tapped(s) }, `Read on ${s.name} `, el('span', { 'aria-hidden': 'true', text: '↗' })),
           el('button', { type: 'button', class: 's-ask', onclick: () => askStory(s) }, el('span', { 'aria-hidden': 'true', text: '💬' }), ' Ask about it')),
@@ -2542,6 +2592,7 @@
     const big = !!pic && pic.isConnected && !node.classList.contains('broken');
     if (big) { if (open) picOpen.add(s.id); else picOpen.delete(s.id); }
     tapped(s);
+    if (open) moreGist(s);
     streamMorph(() => {
       node.classList.toggle('open', open);
       if (big) node.classList.toggle('pic-open', open);

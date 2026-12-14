@@ -251,6 +251,12 @@ const story = (topic, n, ageMin) => {
   return { id: `s${topic.slice(0, 3)}${n.toString(36)}`, src, name, topic, title, summary: n % 5 === 3 ? '' : `A made-up summary for "${title}", for trying the page.`, url: `https://example.com/${topic}/${n}`, time: Date.now() - ageMin * 60e3, ...(n % 3 !== 2 ? { image: `sample-story-${(n % 6) + 1}.jpg` } : {}) };
 };
 const stories = Object.fromEntries(Object.keys(TOPICS).map((t, ti) => [t, HEADLINES[t].map((_, i) => story(t, i, 20 + i * 47 + ti * 13))]));
+// The gist's little box (made up): a release time (in Eastern on the page), a game name, and one story whose feed
+// gave no words, so opening it asks the story route below for its page's line.
+stories.games[0].when = { at: Date.now() + 2 * 864e5 + 3 * 3600e3, time: true };
+stories.games[0].games = ['A Pretend Sequel'];
+stories.games[1].games = ['Made-Up Quest'];
+stories.games[3].summary = '';
 // A new story every 15 seconds, round the topics, so the Stream visibly flows.
 let born = 0;
 setInterval(() => {
@@ -336,6 +342,12 @@ async function api(req, res, path, url) {
     if (req.headers['if-none-match'] === etag) return json(res, 304, null, { etag });
     await new Promise((done) => { setTimeout(done, 150 + Math.random() * 500); }); // sites answer at their own pace
     return json(res, 200, { topic: t, label: TOPICS[t], at: Date.now(), items }, { etag });
+  }
+  if (req.method === 'GET' && path === 'story') {
+    const st = Object.values(stories).flat().find((x) => x.id === url.searchParams.get('id'));
+    if (!st) return json(res, 404, { error: 'not_in_stream' });
+    await new Promise((done) => { setTimeout(done, 400); }); // the article's page takes a moment
+    return json(res, 200, { id: st.id, ...(st.summary ? {} : { summary: 'A made-up line from the article’s own page. It eases in under the title.' }), ...(st.topic === 'games' && !st.games ? { games: ['Pretend Island'] } : {}) });
   }
   if (req.method === 'POST' && path === 'saved') {
     const b = await bodyOf(req);

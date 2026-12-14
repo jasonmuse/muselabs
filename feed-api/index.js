@@ -26,6 +26,7 @@
 
 import { clean, cookie, deriveKey, digest, json, parseJSON, readCookies, seal, toB64, unseal, utf8 } from './lib.js';
 import { FEEDS, TOPICS, httpsUrl, plainText, readTopic } from './stream.js';
+import { gamesOf, gistOf, pageFacts, releaseOf } from './gist.js';
 import { makePrRoutes } from './prs.js';
 import { makeGlanceRoutes } from './glance.js';
 import { parseBoard } from './projects.js';
@@ -101,6 +102,7 @@ const ROUTES = {
   'GET stream': stream,
   'POST saved': saveStory,
   'GET thumb': thumb,
+  'GET story': storyGist,
 };
 // The PRs panel (prs.js) gets the few helpers it needs from here.
 Object.assign(ROUTES, makePrRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, cookie, readCapped, behindTheAnswer, giveUpAfter, digest }));
@@ -826,6 +828,55 @@ async function thumb(ctx) {
   // (Cloudflare's cache won't keep a "private" answer, so its copy says public; only this code ever reads it.)
   if (box) await behindTheAnswer(ctx, box.put(key, new Response(bytes.slice(), { headers: { 'content-type': IMAGE_TYPES[ext], 'cache-control': 'public, max-age=86400' } })));
   return imageResponse(bytes, ext);
+}
+
+// ---------- a story's gist, when its feed gave none (Dec 9: "tell me the gist rq… be smart, no usage") ----------
+// Opening a story whose feed gave no words (or, for a game story, no game) reads the article's own page once, for
+// the description and tags it gives link previews, and Cloudflare keeps what came of it a day. Only a story the API
+// itself just read (the page names a topic and a story, never an address), only over https, only HTML, at most
+// 600 KB and 6 seconds. No AI: the same plain patterns as the feed's own words.
+const PAGE = { bytes: 600_000, seconds: 6 };
+async function storyGist(ctx) {
+  await needUser(ctx);
+  const topic = ctx.url.searchParams.get('t') || '';
+  const id = ctx.url.searchParams.get('id') || '';
+  if (!Object.hasOwn(TOPICS, topic) || !STORY_ID.test(id)) throw new HttpError(400, 'bad_story');
+  const got = await readTopic(topic, { now: ctx.now, later: ctx.later });
+  const story = got && Array.isArray(got.items) ? got.items.find((it) => it.id === id) : null;
+  if (!story) throw new HttpError(404, 'not_in_stream');
+  const answer = (facts) => json({ id, ...facts }, 200, { 'cache-control': 'private, max-age=3600' });
+  const src = httpsUrl(story.url);
+  if (!src) return answer({});
+  const box = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  const key = `https://muselabs.app/feed/api/_story/${await digest(src)}?v=1`;
+  let page = null;
+  if (box) {
+    try { const hit = await box.match(key); if (hit) page = await hit.json(); } catch { page = null; }
+  }
+  if (!page) {
+    page = { description: '', tags: [] }; let read = false;
+    try {
+      const r = await fetch(src, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; MuseFeed/1.0; +https://muselabs.app/feed)', accept: 'text/html,application/xhtml+xml' }, redirect: 'follow', signal: giveUpAfter(PAGE.seconds) });
+      if (r.ok && r.body && /^https:/i.test(r.url || src) && /html/i.test(r.headers.get('content-type') || '')) {
+        // (only the top of the page matters: the meta tags are in its head)
+        const reader = r.body.getReader(); const parts = []; let size = 0;
+        for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); size += value.byteLength; if (size >= PAGE.bytes) { reader.cancel().catch(() => {}); break; } }
+        const bytes = new Uint8Array(size); let at = 0;
+        for (const p of parts) { const take = Math.min(p.byteLength, size - at); bytes.set(p.subarray(0, take), at); at += take; }
+        const f = pageFacts(new TextDecoder('utf-8').decode(bytes), plainText);
+        page = { description: gistOf(f.description), tags: f.tags.map((t) => plainText(t).slice(0, 60)).filter(Boolean).slice(0, 20) };
+        read = true;
+      }
+    } catch { /* the site didn't answer: the story keeps what its feed said */ }
+    // A page that was read is kept a day; one that didn't answer (slow, down, not a page) only ten minutes, so one bad
+    // moment doesn't cost the story its gist for the rest of the day.
+    if (box) await behindTheAnswer(ctx, box.put(key, new Response(JSON.stringify(page), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${read ? 86400 : 600}` } })));
+  }
+  const title = story.title;
+  const summary = story.summary || (page.description && page.description !== title && !title.startsWith(page.description.replace(/…$/, '')) ? page.description : '');
+  const games = story.games || (topic === 'games' ? gamesOf(page.tags, title) : []);
+  const when = story.when || releaseOf({ title, summary, time: story.time });
+  return answer({ ...(summary ? { summary } : {}), ...(games.length ? { games } : {}), ...(when ? { when } : {}) });
 }
 
 // ---------- saved from the Stream ("I can snag one that looks interesting") ----------

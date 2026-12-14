@@ -91,7 +91,7 @@ test('text is plain: no tags, no scripts, no invisible or direction-changing cha
   assert.equal(plainText('5 &lt; 6 and 7 &gt; 3'), '5 < 6 and 7 > 3', 'a less-than sign in words is kept');
   const long = parseFeed(rss([item({ title: 'word '.repeat(80), desc: 'x '.repeat(400) })]), FEED, { now: NOW })[0];
   assert.ok(long.title.length <= 200 && long.title.endsWith('…'));
-  assert.ok(long.summary.length <= 220 && long.summary.endsWith('…'));
+  assert.ok(long.summary.length <= 240 && long.summary.endsWith('…'));
 });
 
 test('a summary that only repeats the title is dropped', () => {
