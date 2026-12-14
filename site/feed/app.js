@@ -1486,6 +1486,37 @@
   let builds = []; let prs = null; let prMeta = { passkeys: [], unlocked: 0, canAddPasskey: false }; let prState = ''; let prTimer = null; let prBusy = false; let prsAt = 0;
   try { const c = JSON.parse(store.get(PR_KEEP, 'null')); if (c && Array.isArray(c.prs) && now() - c.at < 864e5) { prs = c.prs; prsAt = c.at; } } catch { /* fine */ }
   const prKey = (p) => `${p.repo}#${p.number}`;
+  // Merges, smooth (Moo, Dec 10: "Merging them is weird they like disappear and it rechecks and it jumps around and I
+  // feel like sometimes it doesn't show… fix it smooth it"). A card being merged keeps its place and its node while
+  // the list refreshes around it; once merged it says so, then folds away so the cards below glide up; GitHub can
+  // list a merged PR as open for a little while, so for two minutes a merged one stays out of every refresh; and a
+  // merge that didn't land stays on its card with the reason, until the next try.
+  const merging = new Set(); const mergedAt = new Map(); const prWhy = new Map();
+  const justMerged = (p) => (mergedAt.get(prKey(p)) || 0) > now() - 120e3;
+  function cardOf(p) { const had = prNodes.get(prKey(p)); return had && had.node.isConnected ? had.node : null; }
+  function mergeStarted(p) { merging.add(prKey(p)); setWhy(p, ''); }
+  function mergeLanded(p, btn) {
+    merging.delete(prKey(p)); mergedAt.set(prKey(p), now());
+    const card = cardOf(p);
+    if (card) { card.classList.add('merged'); const b = card.querySelector('.actbtn'); if (b && b !== btn) press(b, 'Merged ✓'); }
+    // A moment to read "Merged ✓", then it folds away; the fresh list comes after the fold, never under it.
+    setTimeout(() => { prs = (prs || []).filter((x) => prKey(x) !== prKey(p)); paintPrs(); paintPrsBadge(); setTimeout(() => loadPrs(true), 500); }, card && !reduced ? 700 : 0);
+  }
+  function mergeMissed(p, why) { merging.delete(prKey(p)); setWhy(p, why); }
+  function mergeLetGo(p) { merging.delete(prKey(p)); } // (the passkey was cancelled: nothing was tried, the card is free again)
+  // The reason a merge didn't land, as a line on the card (it eases open, and closes on the next try).
+  function setWhy(p, text) {
+    if (text) prWhy.set(prKey(p), text); else prWhy.delete(prKey(p));
+    const card = cardOf(p); if (!card) return;
+    let line = card.querySelector('.pr-why');
+    if (!text) { if (line) foldLine(line); return; }
+    if (line) { line.querySelector('span').textContent = text; line.classList.remove('opening'); return; }
+    line = whyLine(text); line.classList.add('opening');
+    card.insertBefore(line, card.querySelector('.pr-acts'));
+    requestAnimationFrame(() => requestAnimationFrame(() => line.classList.remove('opening')));
+  }
+  const whyLine = (text) => el('div', { class: 'pr-why', role: 'status' }, el('div', {}, el('span', { text })));
+  function foldLine(line) { if (reduced) { line.remove(); return; } line.classList.add('opening'); setTimeout(() => line.remove(), 380); }
   const METHOD = { squash: 'squash and merge', merge: 'a merge commit', rebase: 'rebase and merge' };
   const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64u = (s) => Uint8Array.from(atob(str(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str(s).length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -1497,7 +1528,7 @@
     if (r.status === 200 && r.data && Array.isArray(r.data.prs)) {
       csrf = str(r.data.csrf);
       prMeta = { passkeys: arr(r.data.passkeys).map(str), unlocked: Number(r.data.unlocked) || 0, canAddPasskey: !!r.data.canAddPasskey };
-      prs = r.data.prs; builds = arr(r.data.builds); prsAt = now(); prState = '';
+      prs = r.data.prs.filter((p) => !justMerged(p)); builds = arr(r.data.builds); prsAt = now(); prState = '';
       if (window.MuseHub && window.MuseHub.buildsChanged) window.MuseHub.buildsChanged();
       store.set(PR_KEEP, JSON.stringify({ at: prsAt, prs }));
       freshQuick();
@@ -1550,9 +1581,9 @@
   }
   const prNodes = new Map();
   function prNode(p) {
-    const sig = JSON.stringify(p);
+    const sig = JSON.stringify([p, prWhy.get(prKey(p)) || '']);
     const had = prNodes.get(prKey(p));
-    if (had && had.sig === sig) return had.node;
+    if (had && (had.sig === sig || merging.has(prKey(p)) || justMerged(p))) return had.node; // (mid-merge: the card stays as it is)
     const ci = { passing: ['ok', 'CI passing'], failing: ['bad', 'CI failing'], running: ['wait', 'CI running'], none: ['', 'No CI'] }[p.ci] || ['', 'No CI'];
     const mg = { yes: ['ok', 'Can merge'], conflicts: ['bad', 'Conflicts'], checking: ['wait', 'Checking…'] }[p.mergeable] || ['wait', 'Checking…'];
     const node = el('li', { class: 'pr', 'data-key': prKey(p) },
@@ -1565,6 +1596,7 @@
         el('span', { class: `chip ${p.draft ? 'wait' : 'ok'}`, text: p.draft ? 'Draft' : 'Ready' }),
         el('span', { class: `chip ${ci[0]}`, text: ci[1] }),
         el('span', { class: `chip ${mg[0]}`, text: mg[1] })),
+      prWhy.has(prKey(p)) ? whyLine(prWhy.get(prKey(p))) : null,
       el('div', { class: 'pr-acts' },
         p.draft ? el('button', { type: 'button', class: 'chipbtn', onclick: (e) => quickReady(p, e.currentTarget) }, el('span', { class: 'morph' }, el('span', { class: 'mt', text: 'Ready for review' }))) : null,
         !p.draft ? el('button', { type: 'button', class: 'actbtn', disabled: p.mergeable === 'conflicts', onclick: (e) => (oneTap(p) ? quickMerge(p, e.currentTarget) : openConfirm(p, 'merge')) }, el('span', { class: 'morph' }, el('span', { class: 'mt', text: '✅ Merge' }))) : null));
@@ -1583,19 +1615,43 @@
       return;
     }
     const want = prs.map(prNode); const keep = new Set(want);
+    const before = reduced ? null : new Map([...list.querySelectorAll('.pr[data-key]:not(.leaving)')].map((n) => [n, n.getBoundingClientRect().top]));
     for (const n of [...list.children]) {
       if (keep.has(n)) continue;
       if (!n.dataset.key || reduced) { n.remove(); continue; }
       if (n.classList.contains('leaving')) continue;
-      n.classList.add('leaving'); setTimeout(() => n.remove(), 260);
+      foldAway(n, list);
     }
     let at = null;
     for (const n of [...want].reverse()) {
       if (!n.isConnected) { if (!reduced && list.querySelector('.pr[data-key]')) n.classList.add('land'); list.insertBefore(n, at); } else if (n.nextSibling !== at && at) list.insertBefore(n, at);
       at = n;
     }
+    // A card that moved (the list changed order) glides from where it was instead of jumping.
+    if (before) {
+      for (const [n, top] of before) {
+        if (!n.isConnected || !n.animate) continue;
+        const dy = top - n.getBoundingClientRect().top;
+        if (Math.abs(dy) > 1) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      }
+    }
     if (!prs.length && !list.querySelector('.inbox-empty')) list.append(el('li', { class: 'inbox-empty' }, el('b', { text: 'No open PRs' }), 'When an agent opens one in your repos, it shows up here by itself.'));
     else if (prs.length) for (const n of list.querySelectorAll('.inbox-empty')) n.remove();
+  }
+  // A card leaving the list folds shut (its height and the gap under it), fading as it goes, so the cards below glide
+  // up into its place; only then is it taken out.
+  function foldAway(n, list) {
+    n.classList.add('leaving');
+    if (!n.animate) { n.remove(); return; }
+    const h = n.offsetHeight; const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+    n.style.overflow = 'hidden';
+    const a = n.animate([
+      { height: `${h}px`, opacity: 1, marginBottom: '0px', paddingTop: '', paddingBottom: '' },
+      { opacity: 0, offset: 0.45 },
+      { height: '0px', opacity: 0, marginBottom: `${-gap}px`, paddingTop: '0px', paddingBottom: '0px', borderWidth: '0px' },
+    ], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    const gone = () => n.remove();
+    a.finished.then(gone, gone);
   }
   function openPrs() {
     if (!$('#prs').hidden) return;
@@ -1646,12 +1702,12 @@
     const ch = quickCh;
     if (!ch || now() - ch.at > 150e3) { freshQuick(true); openConfirm(p, 'merge'); return; } // (no question ready: the sheet's way)
     quickCh = null; prBusy = true; btn.disabled = true;
-    press(btn, '🔑 Face ID…');
+    press(btn, '🔑 Face ID…'); mergeStarted(p); // (held from Face ID on, so a refresh under the prompt can't swap the card)
     try {
       let cred;
       try {
         cred = await navigator.credentials.get({ publicKey: { challenge: unb64u(ch.challenge), rpId: ch.rpId, allowCredentials: arr(ch.allow).map((id) => ({ type: 'public-key', id: unb64u(id) })), userVerification: 'required', timeout: 60000 } });
-      } catch { press(btn, '✅ Merge'); toast('Not merged: the passkey was cancelled.'); return; }
+      } catch { press(btn, '✅ Merge'); mergeLetGo(p); toast('Not merged: the passkey was cancelled.'); return; }
       const a = cred.response;
       press(btn, 'Merging…');
       const r = await api('pr/merge', { method: 'POST', body: { repo: p.repo, number: p.number, sha: p.sha, passkey: { id: cred.id, clientDataJSON: b64u(a.clientDataJSON), authenticatorData: b64u(a.authenticatorData), signature: b64u(a.signature) } } });
@@ -1659,14 +1715,15 @@
         press(btn, 'Merged ✓');
         prMeta.unlocked = now() + 5 * 60e3 - 10e3;
         toast(`Merged ${p.repo} #${p.number} ✓`);
-        setTimeout(() => { prs = (prs || []).filter((x) => prKey(x) !== prKey(p)); paintPrs(); paintPrsBadge(); loadPrs(true); }, 600);
+        mergeLanded(p, btn);
         return;
       }
       press(btn, '✅ Merge');
+      mergeMissed(p, prError(r, 'Merge'));
       if (r.data && r.data.error === 'moved') loadPrs(true);
-      toast(prError(r, 'Merge'));
+      if (!cardOf(p)) toast(prError(r, 'Merge')); // (from the Hub, with the sheet shut: the reason still shows)
     } finally {
-      prBusy = false; btn.disabled = false; freshQuick(true);
+      prBusy = false; btn.disabled = false; freshQuick(true); mergeLetGo(p); // (whatever happened, nothing stays held)
     }
   }
   async function quickReady(p, btn) {
@@ -1773,12 +1830,12 @@
       if (!unlocked()) {
         const ch = c.challenge;
         if (!ch || ch.purpose !== 'merge' || now() - ch.at > 150e3) { confirmError('One moment: getting the passkey ready. Tap again.'); prefetchChallenge('merge'); return; }
-        morphText($('#confirm-go-t'), 'Checking your passkey…');
+        morphText($('#confirm-go-t'), 'Checking your passkey…'); mergeStarted(p);
         let cred;
         try {
           cred = await navigator.credentials.get({ publicKey: { challenge: unb64u(ch.challenge), rpId: ch.rpId, allowCredentials: arr(ch.allow).map((id) => ({ type: 'public-key', id: unb64u(id) })), userVerification: 'required', timeout: 60000 } });
         } catch {
-          c.challenge = null; prefetchChallenge('merge');
+          mergeLetGo(p); c.challenge = null; prefetchChallenge('merge');
           if (prMeta.canAddPasskey) { c.step = 'add'; refreshConfirm(); prefetchChallenge('register'); confirmError('No passkey here for merges yet (or you cancelled). Make one on this device?'); return; }
           c.step = 'signin'; refreshConfirm();
           confirmError('Nothing was merged: the passkey was cancelled, or this device has no passkey for merges yet. Sign in again to make one here, or Cancel and tap Merge to retry.');
@@ -1788,21 +1845,25 @@
         passkey = { id: cred.id, clientDataJSON: b64u(a.clientDataJSON), authenticatorData: b64u(a.authenticatorData), signature: b64u(a.signature) };
         store.set('musefeed.passkey', cred.id);
       }
-      morphText($('#confirm-go-t'), 'Merging…');
+      morphText($('#confirm-go-t'), 'Merging…'); mergeStarted(p);
+      const card = cardOf(p); if (card) press(card.querySelector('.actbtn'), 'Merging…');
       const r = await api('pr/merge', { method: 'POST', body: { repo: p.repo, number: p.number, sha: p.sha, ...(passkey ? { passkey } : {}) } });
       c.challenge = null;
       if (r.status === 200) {
         prMeta.unlocked = now() + 5 * 60e3 - 10e3;
         closeConfirm(); toast(`Merged ${p.repo} #${p.number} ✓`);
-        prs = prs.filter((x) => prKey(x) !== prKey(p)); paintPrs(); paintPrsBadge(); loadPrs(true);
+        if (card) press(card.querySelector('.actbtn'), 'Merged ✓');
+        mergeLanded(p);
         return;
       }
+      if (card) press(card.querySelector('.actbtn'), '✅ Merge');
+      mergeMissed(p, prError(r, 'Merge'));
       if (r.data && r.data.error === 'moved') loadPrs(true);
       if (r.status === 403 && (!r.data || r.data.error !== 'csrf')) { prMeta.unlocked = 0; prefetchChallenge('merge'); }
       if (r.data && r.data.error === 'csrf') loadPrs();
       confirmError(prError(r, 'Merge'));
     } finally {
-      prBusy = false; btn.disabled = false;
+      prBusy = false; btn.disabled = false; mergeLetGo(p);
       if (confirming === c) morphText($('#confirm-go-t'), goWord(kind, c.step));
     }
   });

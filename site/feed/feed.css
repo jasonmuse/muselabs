@@ -778,9 +778,7 @@ html.pulling .wrap { transition: none; }
   .pr.land { animation: land .34s var(--ease) backwards; }
   .s-pic.wait::after, .pr-m.wait::after { animation: sheenBig 1.4s var(--ease) infinite; }
   .tick-ch.roll { animation: rollIn .32s var(--ease) backwards; } /* a time's digits roll up as they change */
-  .pr.leaving { animation: prOut .25s ease-in both; }
   .chip { transition: background-color .3s var(--ease), color .3s var(--ease); }
-  @keyframes prOut { to { opacity: 0; transform: translateX(16px) scale(.98); } }
   @keyframes slosh { 50% { transform: translateY(18%); } }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -842,6 +840,17 @@ html.vt-tab::view-transition-new(tabs) { animation: none; }
 .chip.bad { color: var(--fg); } .chip.bad::before { background: var(--coral); }
 .chip.wait::before { background: var(--amber); }
 .pr-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+/* A merge: the card says Merged ✓ in green for a moment, then folds away (app.js › foldAway). One that didn't land
+   keeps a line saying why, which eases open and shut. */
+.pr { transition: border-color .3s var(--ease), background-color .3s var(--ease); }
+.pr.merged { border-color: color-mix(in srgb, var(--aqua) 55%, transparent); background: color-mix(in srgb, var(--aqua) 7%, var(--card)); }
+.pr.leaving { pointer-events: none; }
+.pr-why { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .36s var(--ease), opacity .3s var(--ease), margin-top .36s var(--ease); }
+.pr-why > div { overflow: hidden; min-height: 0; }
+.pr-why span { display: block; padding: 7px 10px; border-radius: 10px; font-size: 13px; line-height: 1.35; color: var(--fg);
+  background: color-mix(in srgb, var(--coral) 12%, transparent); border: 1px solid color-mix(in srgb, var(--coral) 35%, transparent); }
+.pr-why.opening { grid-template-rows: 0fr; opacity: 0; margin-top: -7px; }
+@media (prefers-reduced-motion: reduce) { .pr, .pr-why { transition: none; } }
 .pr-acts:empty { display: none; }
 .pr-acts .chipbtn { padding: 7px 14px; font-size: 13.5px; }
 .confirm-lines { margin: 0; padding: 0 0 0 18px; display: grid; gap: 6px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
