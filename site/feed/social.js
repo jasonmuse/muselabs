@@ -170,7 +170,8 @@
   async function send(item, about, text, { btn, okText, pictures } = {}) {
     const h = host(); if (!h) return null;
     let was = '';
-    if (btn) { btn.disabled = true; was = btn.textContent; btn.textContent = 'Sending…'; }
+    const n = pictures ? pictures.length : 0;
+    if (btn) { btn.disabled = true; was = btn.textContent; btn.textContent = n ? `Sending ${n > 1 ? `${n} pictures` : 'the picture'}…` : 'Sending…'; }
     const r = await h.api('send', { method: 'POST', body: { item, about: about.slice(0, 400), text: text.slice(0, 4000), ...(pictures && pictures.length ? { pictures } : {}) } });
     if (r.status === 200 && r.data && r.data.reply) {
       sentHere.set(item, { ...r.data.reply, item, text });
@@ -788,9 +789,10 @@
     const ta = el('textarea', { rows: '1', maxlength: '3000', placeholder: '💭 Tell Muse OS about the posts…', 'aria-label': 'Tell Muse OS anything about the posts' });
     const go = el('button', { type: 'button', class: 'btn primary small', text: 'Send' });
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight, 180)}px`; });
-    go.addEventListener('click', async () => { const w = ta.value.trim(); if (!w) { ta.focus(); return; } ta.readOnly = true; const ok = await send('social:note', '💭 Social Hub (the Social tab at muselabs.app)', w, { btn: go, okText: 'Sent. Muse OS answers in your inbox.' }); ta.readOnly = false; if (ok) { ta.value = ''; go.disabled = false; go.textContent = 'Send'; } });
+    const pics = window.MuseUI && window.MuseUI.pictureField ? window.MuseUI.pictureField(ta, wrap) : null; // Ctrl+V or drop a picture in
+    go.addEventListener('click', async () => { const w = ta.value.trim(); const n = pics ? pics.count() : 0; if (!w && !n) { ta.focus(); return; } ta.readOnly = true; const ok = await send('social:note', '💭 Social Hub (the Social tab at muselabs.app)', w, { btn: go, okText: n ? 'Sent, pictures too. Muse OS answers in your inbox.' : 'Sent. Muse OS answers in your inbox.', pictures: n ? pics.take() : [] }); ta.readOnly = false; if (ok) { ta.value = ''; if (pics) pics.clear(); go.disabled = false; go.textContent = 'Send'; } });
     wrap.append(ta, go);
-    return wrap;
+    return pics ? el('div', { class: 'hub-note-field' }, wrap, pics.row) : wrap;
   }
   function skeleton() { return el('div', { class: 'hub-skel so-in', 'aria-hidden': 'true' }, [0, 1, 2, 3].map(() => el('div', { class: 'hub-card shimmer' }, el('i'), el('i'), el('i')))); }
 
@@ -823,7 +825,7 @@
     paintBadge();
     const sig = JSON.stringify([data && data.at, P.length, view, project, openId, TAPS.map((r) => [r.id, r.state, r.note]), [...skipHere], [...editHere.keys()], [...replyHere], todayKey(), loadProblem, etag]);
     if (!force && sig === painted && box.firstElementChild) return;
-    const busy = box.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName) && document.activeElement.value.trim();
+    const busy = (box.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName) && document.activeElement.value.trim()) || box.querySelector('.hub-att.on');
     const playing = [...box.querySelectorAll('video')].some((v) => !v.paused);
     if (!force && (busy || playing)) { queued = true; return; }
     painted = sig;

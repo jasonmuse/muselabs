@@ -136,10 +136,10 @@
   }
 
   // ---------- sending ----------
-  async function send(item, about, text, btn, okText) {
+  async function send(item, about, text, btn, okText, pictures = []) {
     const h = host(); if (!h) return null;
-    if (btn) { btn.disabled = true; btn.dataset.was = btn.textContent; btn.textContent = 'Sending…'; }
-    const r = await h.api('send', { method: 'POST', body: { item, about: about.slice(0, 400), text } });
+    if (btn) { btn.disabled = true; btn.dataset.was = btn.textContent; btn.textContent = pictures.length ? `Sending ${pictures.length > 1 ? `${pictures.length} pictures` : 'the picture'}…` : 'Sending…'; }
+    const r = await h.api('send', { method: 'POST', body: { item, about: about.slice(0, 400), text, ...(pictures.length ? { pictures } : {}) } });
     if (r.status === 200 && r.data && r.data.reply) {
       sentHere.set(item, { ...r.data.reply, item, text });
       h.remember(r.data.reply);
@@ -169,19 +169,79 @@
     box.append(btn, inner);
     return box;
   }
+  // ---------- pictures in any box: Ctrl+V / ⌘V (or Paste on a phone), or drop one on it ----------
+  // Moo, Dec 9: "Ctrl+V a picture into any box (Tell Muse OS, step notes, replies)". Like the Say box: shrunk to
+  // 1600 px as a JPEG before it goes, up to 4, each one rises in under the box and folds away when it's taken out.
+  const PIC_MAX = 4;
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  async function shrinkPic(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round(img.naturalWidth * scale)); const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.85));
+      if (!blob) throw new Error('no picture');
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+      return { data, preview: URL.createObjectURL(blob) };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  // A box's pictures: `row` goes under the box; `take()` is what to send; `clear()` empties it after a send.
+  function pictureField(ta, zone, onChange) {
+    const items = []; let coming = 0; let warned = 0; // (pictures still being shrunk: they hold their place under the cap)
+    const list = el('div', { class: 'att' });
+    const row = el('div', { class: 'hub-att' }, el('div', { class: 'hub-att-in' }, list));
+    const show = () => { row.classList.toggle('on', items.length > 0); if (onChange) onChange(items.length); };
+    const remove = (a, softly) => {
+      const i = items.indexOf(a); if (i >= 0) items.splice(i, 1);
+      const node = a.node; a.node = null;
+      const gone = () => { if (node) node.remove(); URL.revokeObjectURL(a.preview); };
+      if (node && softly && !calm()) { node.classList.add('leaving'); node.inert = true; setTimeout(gone, 210); } else gone();
+      show();
+    };
+    const add = async (files) => {
+      const imgs = [...(files || [])].filter((f) => f && /^image\//.test(f.type));
+      for (const f of imgs) {
+        if (items.length + coming >= PIC_MAX) { if (Date.now() - warned > 2000) { warned = Date.now(); toast(`Up to ${PIC_MAX} pictures at a time`); } break; }
+        coming += 1;
+        try {
+          const a = await shrinkPic(f); items.push(a);
+          a.node = el('div', { class: 'att-item' }, el('img', { src: a.preview, alt: '' }),
+            el('button', { type: 'button', 'aria-label': 'Remove this picture', text: '✕', onclick: () => remove(a, true) }));
+          list.append(a.node); show();
+        } catch { toast('That picture couldn’t be read'); } finally { coming -= 1; }
+      }
+    };
+    ta.addEventListener('paste', (e) => {
+      const files = e.clipboardData ? [...e.clipboardData.files] : [];
+      if (files.some((f) => /^image\//.test(f.type))) { e.preventDefault(); add(files); }
+    });
+    zone.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.items].some((i) => i.kind === 'file')) { e.preventDefault(); zone.classList.add('drop'); } });
+    zone.addEventListener('dragleave', (e) => { if (!e.relatedTarget || !zone.contains(e.relatedTarget)) zone.classList.remove('drop'); }); // (not when it only moves onto Send)
+    zone.addEventListener('drop', (e) => { zone.classList.remove('drop'); if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); add(e.dataTransfer.files); } });
+    return {
+      row,
+      count: () => items.length,
+      take: () => items.map((a) => ({ type: 'image/jpeg', data: a.data })),
+      clear: () => { for (const a of [...items]) remove(a, true); },
+    };
+  }
   function noteBox(item, about, placeholder) {
     const wrap = el('div', { class: 'hub-note-box' });
     const ta = el('textarea', { rows: '1', maxlength: '4000', placeholder, 'aria-label': placeholder });
     const go = el('button', { type: 'button', class: 'btn primary small', text: 'Send' });
+    const pics = pictureField(ta, wrap);
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight, 180)}px`; });
     go.addEventListener('click', async () => {
-      const words = ta.value.trim(); if (!words) { ta.focus(); return; }
+      const words = ta.value.trim(); if (!words && !pics.count()) { ta.focus(); return; }
       ta.readOnly = true;
-      const ok = await send(item, about, words, go, 'Sent. Muse OS answers right here.');
-      ta.readOnly = false; if (ok) ta.value = '';
+      const ok = await send(item, about, words, go, pics.count() ? 'Sent, pictures too. Muse OS answers right here.' : 'Sent. Muse OS answers right here.', pics.take());
+      ta.readOnly = false; if (ok) { ta.value = ''; pics.clear(); }
     });
     wrap.append(ta, go);
-    return wrap;
+    return el('div', { class: 'hub-note-field' }, wrap, pics.row);
   }
   // Where a tap or note is, with times, so he knows he's been heard: Sent 8:21 → Working → Done 8:24.
   const clock = (v) => { const t = ms(v); return t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''; };
@@ -528,8 +588,8 @@
     const view = $('#view-hub'); if (!view) return;
     const sig = JSON.stringify([hub, host() && host().liveBuilds ? host().liveBuilds() : [], replies.filter((r) => str(r.item).startsWith('hub:')).map((r) => [r.id, r.state, r.note]), [...sentHere.keys()]]);
     if (!force && sig === painted && view.firstElementChild) return;
-    const typing = view.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.value.trim();
-    if (typing && !force) return; // never pull a half-written note out from under him
+    const typing = (view.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.value.trim()) || view.querySelector('.hub-att.on');
+    if (typing && !force) return; // never pull a half-written note (or a picture waiting to go) out from under him
     painted = sig;
     const swap = () => {
       view.replaceChildren(build());
@@ -544,7 +604,7 @@
   }
 
   // The pieces other tabs share (Projects, Done, Social), so every tab looks and moves the same.
-  window.MuseUI = { el, str, arr, safeUrl, inline, md, ago, fold, vt, skeleton };
+  window.MuseUI = { el, str, arr, safeUrl, inline, md, ago, fold, vt, skeleton, pictureField };
 
   window.MuseHub = {
     apply(data, allReplies) {
