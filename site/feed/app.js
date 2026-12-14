@@ -1503,6 +1503,7 @@
     setTimeout(() => { prs = (prs || []).filter((x) => prKey(x) !== prKey(p)); paintPrs(); paintPrsBadge(); setTimeout(() => loadPrs(true), 500); }, card && !reduced ? 700 : 0);
   }
   function mergeMissed(p, why) { merging.delete(prKey(p)); setWhy(p, why); }
+  function mergeLetGo(p) { merging.delete(prKey(p)); } // (the passkey was cancelled: nothing was tried, the card is free again)
   // The reason a merge didn't land, as a line on the card (it eases open, and closes on the next try).
   function setWhy(p, text) {
     if (text) prWhy.set(prKey(p), text); else prWhy.delete(prKey(p));
@@ -1701,14 +1702,14 @@
     const ch = quickCh;
     if (!ch || now() - ch.at > 150e3) { freshQuick(true); openConfirm(p, 'merge'); return; } // (no question ready: the sheet's way)
     quickCh = null; prBusy = true; btn.disabled = true;
-    press(btn, '🔑 Face ID…');
+    press(btn, '🔑 Face ID…'); mergeStarted(p); // (held from Face ID on, so a refresh under the prompt can't swap the card)
     try {
       let cred;
       try {
         cred = await navigator.credentials.get({ publicKey: { challenge: unb64u(ch.challenge), rpId: ch.rpId, allowCredentials: arr(ch.allow).map((id) => ({ type: 'public-key', id: unb64u(id) })), userVerification: 'required', timeout: 60000 } });
-      } catch { press(btn, '✅ Merge'); toast('Not merged: the passkey was cancelled.'); return; }
+      } catch { press(btn, '✅ Merge'); mergeLetGo(p); toast('Not merged: the passkey was cancelled.'); return; }
       const a = cred.response;
-      press(btn, 'Merging…'); mergeStarted(p);
+      press(btn, 'Merging…');
       const r = await api('pr/merge', { method: 'POST', body: { repo: p.repo, number: p.number, sha: p.sha, passkey: { id: cred.id, clientDataJSON: b64u(a.clientDataJSON), authenticatorData: b64u(a.authenticatorData), signature: b64u(a.signature) } } });
       if (r.status === 200) {
         press(btn, 'Merged ✓');
@@ -1722,7 +1723,7 @@
       if (r.data && r.data.error === 'moved') loadPrs(true);
       if (!cardOf(p)) toast(prError(r, 'Merge')); // (from the Hub, with the sheet shut: the reason still shows)
     } finally {
-      prBusy = false; btn.disabled = false; freshQuick(true);
+      prBusy = false; btn.disabled = false; freshQuick(true); mergeLetGo(p); // (whatever happened, nothing stays held)
     }
   }
   async function quickReady(p, btn) {
@@ -1829,12 +1830,12 @@
       if (!unlocked()) {
         const ch = c.challenge;
         if (!ch || ch.purpose !== 'merge' || now() - ch.at > 150e3) { confirmError('One moment: getting the passkey ready. Tap again.'); prefetchChallenge('merge'); return; }
-        morphText($('#confirm-go-t'), 'Checking your passkey…');
+        morphText($('#confirm-go-t'), 'Checking your passkey…'); mergeStarted(p);
         let cred;
         try {
           cred = await navigator.credentials.get({ publicKey: { challenge: unb64u(ch.challenge), rpId: ch.rpId, allowCredentials: arr(ch.allow).map((id) => ({ type: 'public-key', id: unb64u(id) })), userVerification: 'required', timeout: 60000 } });
         } catch {
-          c.challenge = null; prefetchChallenge('merge');
+          mergeLetGo(p); c.challenge = null; prefetchChallenge('merge');
           if (prMeta.canAddPasskey) { c.step = 'add'; refreshConfirm(); prefetchChallenge('register'); confirmError('No passkey here for merges yet (or you cancelled). Make one on this device?'); return; }
           c.step = 'signin'; refreshConfirm();
           confirmError('Nothing was merged: the passkey was cancelled, or this device has no passkey for merges yet. Sign in again to make one here, or Cancel and tap Merge to retry.');
@@ -1862,7 +1863,7 @@
       if (r.data && r.data.error === 'csrf') loadPrs();
       confirmError(prError(r, 'Merge'));
     } finally {
-      prBusy = false; btn.disabled = false;
+      prBusy = false; btn.disabled = false; mergeLetGo(p);
       if (confirming === c) morphText($('#confirm-go-t'), goWord(kind, c.step));
     }
   });
