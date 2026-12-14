@@ -69,6 +69,7 @@ const HUB = () => {
       ship: [], open: [],
       notes: [
         { id: 'n1', at: min(18), kind: 'thought', text: 'a made-up note: can the sample list be shorter?', state: 'working' },
+        { id: 'n3', at: min(200), kind: 'thought', text: 'a pretend idea that was passed on', state: 'declined', answeredAt: min(150) },
         { id: 'n2', at: min(95), kind: 'thought', text: 'another pretend note about the sample colors', state: 'done', answer: '**Done.** The sample colors are calmer now.', answeredAt: min(80) },
         ...Array.from({ length: 9 }, (_, i) => ({ id: `n-old${i}`, at: min(60 * 24 * (2 + i)), kind: i % 3 ? 'thought' : 'answer', text: `an older made-up note, number ${i + 1}`, state: 'done', answer: 'A made-up answer from days ago.', answeredAt: min(60 * 24 * (2 + i) - 20) })),
       ],

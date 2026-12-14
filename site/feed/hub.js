@@ -476,15 +476,19 @@
     const open = all.filter((n) => !closed(n) && Date.now() - ms(n.at) < 7 * 864e5).slice(0, 4);
     const answered = all.filter((n) => closed(n) && Date.now() - ms(n.answeredAt || n.at) < NOTE_KEEP_MS).slice(0, 8);
     // One card each (Moo, Dec 9: "very hard to read all just blends together"): where it stands up top, his words in
-    // bold, then Muse OS's answer in its own bubble under them. A card that's still on its way shows Sent → Working.
+    // bold, then Muse OS's answer in its own bubble under them (with when it answered, so a late answer reads as fresh).
+    // A card that's still on its way shows Sent → Working.
     const one = (n) => {
       const [label, tone] = NOTE_STATE[n.state] || NOTE_STATE.sent;
       return el('li', { class: `hub-note${closed(n) ? ' done' : ''}`, style: `view-transition-name: nt-${vt(n.id)}` },
         el('div', { class: 'hub-note-top' }, el('span', { class: `chip ${tone}`, text: label }), el('span', { class: 'faint', text: ago(n.at) })),
         el('p', { class: 'hub-note-words', text: str(n.text) }),
         n.answer ? el('div', { class: 'hub-note-ans' },
-          el('p', { class: 'hub-note-who', text: `Muse OS${n.answeredAt ? ` · ${clock(n.answeredAt)}` : ''}` }),
-          md(n.answer, 'hub-md hub-reply')) : closed(n) ? null : progress(n),
+          el('p', { class: 'hub-note-who', text: `Muse OS${n.answeredAt ? ` · ${ago(n.answeredAt)}` : ''}` }),
+          md(n.answer, 'hub-md hub-reply'))
+          // (closed with no words: still say what happened and when, so a "Not doing" card isn't just a chip)
+          : closed(n) ? el('p', { class: 'hub-note-who', text: `Muse OS · ${n.state === 'declined' ? 'closed it without doing it' : 'did it'}${n.answeredAt ? ` · ${ago(n.answeredAt)}` : ''}` })
+            : progress(n),
         safeUrl(n.chat) ? el('a', { class: 'hub-chat', href: n.chat, target: '_blank', rel: 'noopener noreferrer', text: 'Open the chat ↗' }) : null);
     };
     const bits = [open.length && `${open.length} in flight`, answered.length && `${answered.length} answered`].filter(Boolean);
