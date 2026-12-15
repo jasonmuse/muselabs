@@ -146,17 +146,27 @@
     return status(sib[0]);
   }
 
-  // the week's batch: one card on To OK with one OK, while 4 or more of its posts still wait
+  // the week's batch: one card on To OK with one OK, while 4 or more of its posts still wait. A batch only
+  // counts as "your week" while its days reach this week (Mon to Sun, Boston time). A batch left over from a
+  // week that has passed gets a plain "still waiting" card below the new posts, never the "Your week" label,
+  // so last week's leftovers can never pose as this week again.
   const WEEK_CARD_MIN = 4;
+  const weekMonday = () => { const t = todayKey(); const dow = new Date(`${t}T12:00:00Z`).getUTCDay(); return addDays(t, -((dow + 6) % 7)); };
+  const batchPast = (list) => { const dated = list.map((p) => p.date).filter(Boolean); return dated.length > 0 && dated.every((d) => d < weekMonday()); };
+  const shortDay = (key) => new Date(`${key}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const rangeLabel = (list) => { const ds = [...new Set(list.map((p) => p.date).filter(Boolean))].sort(); if (!ds.length) return 'Earlier posts'; if (ds.length === 1) return shortDay(ds[0]); const a = shortDay(ds[0]); const b = shortDay(ds[ds.length - 1]); return a.split(' ')[0] === b.split(' ')[0] ? `${a} – ${b.split(' ')[1]}` : `${a} – ${b}`; };
   const batchLeft = (list) => list.filter((p) => statusOf(p) === 'needs_ok' && !p.skip && !openSent(sentFor(p))).length;
-  const weekCardOn = (id, list) => batchLeft(list) >= WEEK_CARD_MIN && !openSent(batchSent(id));
+  const weekCardOn = (id, list) => batchLeft(list) >= WEEK_CARD_MIN && !openSent(batchSent(id)) && !batchPast(list);
   const weekCardOnId = (id) => weekCardOn(id, P.filter((x) => x.batch === id));
+  const staleCardOn = (id, list) => batchLeft(list) >= WEEK_CARD_MIN && !openSent(batchSent(id)) && batchPast(list);
+  const staleCardOnId = (id) => staleCardOn(id, P.filter((x) => x.batch === id));
+  const cardOnId = (id) => weekCardOnId(id) || staleCardOnId(id);
   function batchesNow() {
     const m = new Map();
     for (const p of P.filter(inProject)) { if (!p.batch) continue; if (!m.has(p.batch)) m.set(p.batch, []); m.get(p.batch).push(p); }
     return [...m].filter(([, list]) => list.some((p) => statusOf(p) !== 'posted' || ms(p.postedAt) > Date.now() - 864e5));
   }
-  const needsYou = (p) => statusOf(p) === 'needs_ok' && !openSent(sentFor(p)) && !p.parked && (!p.batch || (!p.skip && !weekCardOnId(p.batch)));
+  const needsYou = (p) => statusOf(p) === 'needs_ok' && !openSent(sentFor(p)) && !p.parked && (!p.batch || (!p.skip && !cardOnId(p.batch)));
 
   // replies: a comment that came in, and the reply drafted in his voice
   const replyOf = (r) => { const h = replyHere.get(r.id); return h ? { ...r, ...h } : r; };
@@ -164,7 +174,7 @@
   const replyState = (r) => str(r.state) || 'new';
   const newReplies = () => allReplies().filter((r) => replyState(r) === 'new' && (project === 'all' || !r.project || r.project === project));
   const newRepliesFor = (p) => allReplies().filter((r) => r.post === p.id && replyState(r) === 'new').length;
-  const needsCount = () => { if (!data) return 0; P = posts(); TAPS = siteTaps(); const live = P.filter(inProject); return collapse(live.filter(needsYou)).length + batchesNow().filter(([id, l]) => weekCardOn(id, l)).length; };
+  const needsCount = () => { if (!data) return 0; P = posts(); TAPS = siteTaps(); const live = P.filter(inProject); return collapse(live.filter(needsYou)).length + batchesNow().filter(([id, l]) => weekCardOn(id, l) || staleCardOn(id, l)).length; };
 
   // ---------- sending ----------
   async function send(item, about, text, { btn, okText, pictures } = {}) {
@@ -253,11 +263,11 @@
   const empty = (title, text) => el('div', { class: 'so-empty' }, el('b', { text: title }), el('span', { text }));
   const multiProject = () => new Set(P.map((p) => p.project).filter(Boolean)).size > 1;
 
-  function batchCard(id, list) {
+  function batchCard(id, list, stale = false) {
     const items = list.slice().sort(byDate);
     const live = items.filter(included);
     const pending = items.filter((p) => batchOpen(p) && !p.skip);
-    const title = str((items.find((p) => p.batchTitle) || {}).batchTitle) || 'Your week of posts';
+    const title = stale ? `${rangeLabel(items)} · still waiting` : str((items.find((p) => p.batchTitle) || {}).batchTitle) || 'Your week of posts';
     const where = [...new Set(live.map((p) => pf(p).name))].join(', ');
     const x = batchSent(id);
     const byDay = new Map();
@@ -279,18 +289,18 @@
     if (x && x.state === 'done') foot = el('p', { class: 'so-bstate ok', text: `✅ ${str(x.note).split('\n')[0] || 'All scheduled. Each one goes out by itself at its time.'}` });
     else if (openSent(x)) foot = el('p', { class: 'so-bstate' }, el('span', { class: 'so-dots', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')), x.state === 'working' ? 'Muse OS is scheduling them…' : 'OK sent. Muse OS schedules them.');
     else {
-      const b = el('button', { type: 'button', class: 'btn primary so-wide', disabled: !pending.length || null, text: pending.length ? `OK the whole week ✓ (${pending.length})` : 'All OK’d ✓' });
+      const b = el('button', { type: 'button', class: 'btn primary so-wide', disabled: !pending.length || null, text: pending.length ? `${stale ? 'OK them all' : 'OK the whole week'} ✓ (${pending.length})` : 'All OK’d ✓' });
       b.addEventListener('click', () => ask({
-        title: `OK all ${pending.length} posts?`, body: 'Each goes out at its day and time, exactly as shown. Skipped ones stay out. You can still change or skip any of them later, on the post.',
-        go: 'OK the whole week ✓',
-        job: (btn) => send(`social:ok-batch:${id}`, `Social Hub week: [${id}] ${title} · posts: ${pending.map((p) => p.id).join(', ')}`, `OK the whole week ✓ (${pending.length} posts)`, { btn, okText: 'OK sent. Muse OS schedules them.' }),
+        title: `OK all ${pending.length} posts?`, body: stale ? 'Their days have passed, so Muse OS gives each one a fresh time. Skipped ones stay out. You can still change or skip any of them later, on the post.' : 'Each goes out at its day and time, exactly as shown. Skipped ones stay out. You can still change or skip any of them later, on the post.',
+        go: stale ? 'OK them all ✓' : 'OK the whole week ✓',
+        job: (btn) => send(`social:ok-batch:${id}`, `Social Hub week: [${id}] ${title} · posts: ${pending.map((p) => p.id).join(', ')}`, `${stale ? 'OK them all' : 'OK the whole week'} ✓ (${pending.length} posts)`, { btn, okText: 'OK sent. Muse OS schedules them.' }),
       }));
       foot = b;
     }
     const note = str((items.find((p) => p.batchNote) || {}).batchNote);
-    return el('section', { class: 'so-batch', style: `view-transition-name: sob-${vt(id)}` },
+    return el('section', { class: stale ? 'so-batch stale' : 'so-batch', style: `view-transition-name: sob-${vt(id)}` },
       el('div', { class: 'so-bhead' }, el('span', { class: 'so-bemoji', 'aria-hidden': 'true', text: '📅' }),
-        el('div', {}, el('b', { text: title }), el('span', { class: 'so-bsub', text: `${collapse(live).length} posts${where ? ` on ${where}` : ''}. Each goes out by itself at its time. Tap one to read it or change its words; untick an outlet to leave it out.` }), note ? el('span', { class: 'so-bsub', text: note }) : null)),
+        el('div', {}, el('b', { text: title }), el('span', { class: 'so-bsub', text: `${collapse(live).length} posts${where ? ` on ${where}` : ''}. ${stale ? 'Their week has passed, so Muse OS gives each one a fresh time.' : 'Each goes out by itself at its time.'} Tap one to read it or change its words; untick an outlet to leave it out.` }), note ? el('span', { class: 'so-bsub', text: note }) : null)),
       el('ul', { class: 'so-bdays' }, [...byDay].map(([d, ps]) => el('li', {},
         el('span', { class: 'so-bdate', text: d === 'later' ? 'No day yet' : d === t ? `Today · ${dayLabel(d)}` : d === addDays(t, 1) ? `Tomorrow · ${dayLabel(d)}` : dayLabel(d) }),
         el('ul', { class: 'so-bitems' }, ps.map(item))))),
@@ -478,7 +488,7 @@
   }
   function skipNote(p) {
     if (!p.batch || !batchOpen(p) || grouped(p)) return null;
-    return el('div', { class: 'so-skipnote' }, el('span', { text: p.skip ? 'Skipped: it stays out of your week.' : weekCardOnId(p.batch) ? 'Part of your week: OK it with the others on To OK.' : 'Part of your week. OK it here.' }),
+    return el('div', { class: 'so-skipnote' }, el('span', { text: p.skip ? 'Skipped: it stays out.' : weekCardOnId(p.batch) ? 'Part of your week: OK it with the others on To OK.' : staleCardOnId(p.batch) ? 'Part of an earlier week: it waits with the others on To OK.' : 'Part of a batch. OK it here.' }),
       el('button', { type: 'button', class: 'so-chipbtn', 'aria-pressed': String(Boolean(p.skip)), text: p.skip ? 'Undo skip' : 'Skip this one', onclick: () => toggleSkip(p) }));
   }
   function actions(p) {
@@ -744,9 +754,9 @@
   function listView() {
     const live = P.filter(inProject);
     const needs = collapse(live.filter(needsYou).sort(byDate));
-    const weeks = batchesNow(); const weekCards = weeks.filter(([id, l]) => weekCardOn(id, l));
+    const weeks = batchesNow(); const weekCards = weeks.filter(([id, l]) => weekCardOn(id, l)); const staleCards = weeks.filter(([id, l]) => staleCardOn(id, l));
     const waitingReplies = newReplies();
-    const counts = { needs: needs.length + weekCards.length, replies: waitingReplies.length };
+    const counts = { needs: needs.length + weekCards.length + staleCards.length, replies: waitingReplies.length };
     const names = new Map(); for (const p of P) if (p.project) names.set(p.project, p.projectName || p.project);
     if (project !== 'all' && !names.has(project)) project = 'all';
     const lv = data && data.live && data.live.state === 'working' ? el('p', { class: 'so-live' }, el('span', { class: 'dot live' }), `Muse OS is working${data.live.what ? `: ${data.live.what}` : ''}`) : null;
@@ -757,7 +767,7 @@
       const waiting = collapse(live.filter((p) => !needsYou(p) && openSent(sentFor(p))));
       const nudge = waitingReplies.length ? el('ul', { class: 'so-posts' }, el('li', {}, el('button', { type: 'button', class: 'so-row needs', onclick: () => { view = 'replies'; remember(); paint(true); } },
         el('span', { class: 'so-thumb text', 'aria-hidden': 'true', text: '💬' }), el('span', { class: 'so-row-main' }, el('span', { class: 'so-row-title', text: `${waitingReplies.length} ${waitingReplies.length === 1 ? 'comment' : 'comments'} to answer` }), el('span', { class: 'so-row-sub', text: 'Drafted in your voice, ready to copy' })), el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' })))) : null;
-      body = [...weekCards.map(([id, l]) => batchCard(id, l)), nudge, ...(needs.length ? group('Waiting on you', needs, needs.length) : weekCards.length ? [] : [empty('All caught up ✨', 'Nothing needs your OK right now.')]), ...(waiting.length ? group('Sent to Muse OS', waiting) : [])];
+      body = [...weekCards.map(([id, l]) => batchCard(id, l)), nudge, ...(needs.length ? group('Waiting on you', needs, needs.length) : weekCards.length || staleCards.length ? [] : [empty('All caught up ✨', 'Nothing needs your OK right now.')]), ...(staleCards.length ? [el('h3', { class: 'so-group', text: 'Left over from earlier weeks' }), ...staleCards.map(([id, l]) => batchCard(id, l, true))] : []), ...(waiting.length ? group('Sent to Muse OS', waiting) : [])];
     } else if (view === 'replies') {
       const answered = allReplies().filter((r) => replyState(r) !== 'new' && (project === 'all' || !r.project || r.project === project)).sort((a, b) => ms(b[`${replyState(b)}At`] || b.at) - ms(a[`${replyState(a)}At`] || a.at)).slice(0, 20);
       const open = waitingReplies.slice().sort((a, b) => ms(a.at) - ms(b.at));
@@ -765,11 +775,12 @@
         : [empty('No comments waiting ✨', 'When someone comments on a post, it shows up here with a reply drafted in your voice.')]),
       ...(answered.length ? [el('h3', { class: 'so-group', text: 'Answered' }), el('ul', { class: 'so-replies' }, answered.map((r) => replyCard(r)))] : [])];
     } else if (view === 'week') {
-      const t = todayKey(); const days = Array.from({ length: 7 }, (_, i) => addDays(t, i));
+      const t = todayKey(); const days = Array.from({ length: 7 }, (_, i) => addDays(weekMonday(), i));
       const units = collapse(live.filter((p) => !['skipped', 'dropped'].includes(statusOf(p))).sort(byDate));
       body = days.flatMap((d) => { const items = units.filter((p) => p.date === d); return [el('h3', { class: `so-group${d === t ? ' today' : ''}`, text: d === t ? `Today · ${dayLabel(d)}` : dayLabel(d) }), items.length ? listOf(items) : el('p', { class: 'so-emptyday', text: 'Nothing going out' })]; });
       const later = units.filter((p) => p.date && p.date > days[6]); const undated = units.filter((p) => !p.date && statusOf(p) !== 'posted');
-      if (later.length) body.push(...group('Later', later)); if (undated.length) body.push(...group('No day yet', undated));
+      const earlier = units.filter((p) => p.date && p.date < days[0] && statusOf(p) !== 'posted');
+      if (later.length) body.push(...group('Later', later)); if (undated.length) body.push(...group('No day yet', undated)); if (earlier.length) body.push(...group('Earlier · still open', earlier));
     } else if (view === 'posted') {
       const done = live.filter((p) => statusOf(p) === 'posted').sort((a, b) => ms(b.postedAt) - ms(a.postedAt));
       body = done.length ? group('Posted', done) : [empty('Nothing posted yet', 'Posts show up here with their link once they’re up.')];
@@ -780,7 +791,7 @@
     }
     return el('div', { class: 'so-in' },
       accountBoard(),
-      el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2', text: counts.needs ? `To OK · ${counts.needs}` : '📣 Social' }), el('span', { class: 'faint small', text: data && data.at ? `mirrored ${whenShort(data.at)}` : '' })),
+      el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2', text: counts.needs ? `To OK · ${counts.needs}` : '📣 Social' }), el('span', { class: 'faint small', text: data && data.at ? `mirrored ${whenShort(data.at)}${Date.now() - ms(data.at) > 864e5 ? ' · that copy is stale' : ''}` : '' })),
       lv, tellBox(), el('div', { class: 'so-nav' }, seg, chips), el('div', { class: 'so-view' }, body),
       el('p', { class: 'foot', text: 'The same posts as the Social Hub on claude.ai, so it works from your work PC too. Nothing posts without your OK; your taps go to Muse OS through your vault.' }));
   }
