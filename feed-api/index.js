@@ -283,7 +283,7 @@ function vaultTrouble(status, what) {
   return new HttpError(502, 'github', `${what} ${status}`);
 }
 
-const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!, $working: String!, $jobs: String!, $home: String!) {
+const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!, $working: String!, $jobs: String!, $home: String!, $posted: String!) {
   repository(owner: $owner, name: $name) {
     feed: object(expression: $feed) { ... on Blob { text } }
     prefs: object(expression: $prefs) { ... on Blob { text } }
@@ -295,6 +295,7 @@ const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $pre
     done: object(expression: $done) { ... on Blob { text } }
     working: object(expression: $working) { ... on Blob { text } }
     home: object(expression: $home) { ... on Blob { text } }
+    posted: object(expression: $posted) { ... on Blob { text } }
     jobs: object(expression: $jobs) { ... on Tree { entries { name type object { ... on Blob { text } } } } }
   }
 }`;
@@ -309,7 +310,7 @@ async function readVault(env) {
     headers: ghHeaders(env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
     body: JSON.stringify({
       query: VAULT_QUERY,
-      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md`, done: at('done.json'), working: at('working.json'), jobs: `${CONFIG.branch}:Jobs/running`, home: at('home.json') },
+      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md`, done: at('done.json'), working: at('working.json'), jobs: `${CONFIG.branch}:Jobs/running`, home: at('home.json'), posted: `${CONFIG.branch}:Notes/Poster/posted.jsonl` },
     }),
   });
   if (!r.ok) throw vaultTrouble(r.status, 'read');
@@ -334,7 +335,24 @@ async function readVault(env) {
     working: parseJSON(repo.working && repo.working.text),
     running: runningJobs(repo.jobs),
     home: parseJSON(repo.home && repo.home.text),
+    posted: repo.posted && typeof repo.posted.text === 'string' ? repo.posted.text : '',
   };
+}
+
+// The Poster's own log (Notes/Poster/posted.jsonl): the ground truth for what actually went out. The page gets
+// it with the feed, so a card can never show a state the log contradicts. One JSON object per line; only the
+// fields the page needs pass, newest first.
+function postedOf(text) {
+  const https = (u) => (typeof u === 'string' && /^https:\/\/[^\s<>"']{1,2000}$/i.test(u.trim()) ? u.trim() : '');
+  const out = [];
+  for (const line of String(text || '').split('\n')) {
+    const e = parseJSON(line);
+    if (!e || typeof e.card !== 'string' || !e.card) continue;
+    const at = clean(e.postedAt, 40);
+    if (!at || !Date.parse(at)) continue;
+    out.push({ card: clean(e.card, 120), platform: clean(String(e.platform || '').toLowerCase(), 30), url: https(e.url), postedAt: at });
+  }
+  return out.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt)).slice(0, 400);
 }
 
 // Working now (Dec 9: "Why can't I see what's actively workin on the hub"): the sessions that said they started
@@ -539,6 +557,7 @@ async function getFeed(ctx) {
     projects: parseBoard(v.board),
     done: doneOf(v.done),
     home: homeOf(v.home),
+    posted: postedOf(v.posted),
   };
   const etag = `W/"${await digest(JSON.stringify(out))}"`;
   const headers = { etag, ...(await renewal(ctx, user)) };

@@ -71,6 +71,7 @@
 
   // ---------- state ----------
   let data = null; // social.json, as the API passed it
+  let feedPosted = []; // posted.jsonl, handed over with the feed: the ground truth for what actually went out
   let etag = '';
   let loadProblem = '';
   let replies = []; // every reply file from this site (the social:* ones matter here)
@@ -83,9 +84,21 @@
   try { const s = JSON.parse(store.get('musesocial.view') || '{}'); if (s.view) view = s.view; if (s.project) project = s.project; } catch { /* fine */ }
   const remember = () => store.set('musesocial.view', JSON.stringify({ view, project }));
 
+  // The Poster's log wins: a post the log says went out is posted here, whatever the mirror still says.
+  // The log names a post by its id, or by its group when the outlets share one card (the Bestiary series).
+  const postedHit = (p) => {
+    if (!feedPosted.length) return null;
+    const es = feedPosted.filter((e) => e.card === p.id || (p.group && e.card === p.group));
+    if (!es.length) return null;
+    const first = es.slice().sort((a, b) => ms(a.postedAt) - ms(b.postedAt))[0];
+    const ig = es.find((e) => e.platform === 'instagram');
+    return { at: ms(first.postedAt), url: (ig && ig.url) || first.url || '' };
+  };
   const posts = () => arr(data && data.posts).map((p) => {
     const e = editHere.get(p.id); const sk = skipHere.get(p.id);
-    return e || sk !== undefined ? { ...p, ...(e || {}), ...(sk !== undefined ? { skip: sk } : {}) } : p;
+    const base = e || sk !== undefined ? { ...p, ...(e || {}), ...(sk !== undefined ? { skip: sk } : {}) } : p;
+    const hit = postedHit(base);
+    return hit ? { ...base, status: 'posted', postedAt: new Date(hit.at).toISOString(), ...(hit.url ? { postedUrl: hit.url } : {}) } : base;
   });
   let P = []; // posts() for this paint
   const byId = (id) => P.find((p) => p.id === id);
@@ -116,13 +129,14 @@
   const inProject = (p) => project === 'all' || p.project === project;
   const sortKey = (p) => `${p.date || '9999-99-99'}|${String(p.order ?? 999).padStart(5, '0')}`;
   const byDate = (a, b) => sortKey(a).localeCompare(sortKey(b));
+  const pastDue = (p) => statusOf(p) === 'scheduled' && !p.skip && Boolean(p.date) && p.date < todayKey();
   function status(p) {
     const st = statusOf(p); const s = sentFor(p);
     if (st === 'posted') return ['Posted', 'ok'];
     if (st === 'skipped') return ['Skipped', ''];
     if (st === 'dropped') return ['Dropped', ''];
     if (s && s.state === 'working') return ['Muse OS is on it', 'accent'];
-    if (st === 'scheduled') return ['Scheduled ✓', 'ok'];
+    if (st === 'scheduled') return pastDue(p) ? [`Was due ${dayLabel(p.date)}`, 'warn'] : ['Scheduled ✓', 'ok'];
     if (st === 'approved') return [p.scheduledAt ? 'Scheduled ✓' : 'OK’d', 'ok'];
     if (s && s.state === 'sent') return [s.kind === 'ok' ? 'OK sent' : 'Changes sent', 'accent'];
     if (st === 'changes') return ['Changes coming', 'accent'];
@@ -482,6 +496,7 @@
   function stateNote(p) {
     const st = statusOf(p); const d = (v) => new Date(ms(v)).toLocaleDateString([], { month: 'short', day: 'numeric' });
     if (st === 'posted') return el('p', { class: 'so-note ok' }, `✅ Posted${p.postedAt ? ` ${d(p.postedAt)}` : ''}. `, safeUrl(p.postedUrl) ? el('a', { href: p.postedUrl, target: '_blank', rel: 'noopener noreferrer', text: 'See it ↗' }) : null, p.results ? ` 📈 ${p.results}` : '');
+    if (pastDue(p)) return el('p', { class: 'so-note', text: `⏰ This was due ${d(p.date)} and there is no sign it posted. It is not scheduled anymore; Muse OS has to rebook it or say what happened.` });
     if (st === 'approved' || st === 'scheduled') return el('p', { class: 'so-note ok', text: `✅ ${st === 'scheduled' ? 'Scheduled' : 'You OK’d this'}${p.okAt ? ` (OK’d ${d(p.okAt)})` : ''}. ${p.by === 'Jason' ? 'It’s yours to post when it’s due.' : `${p.by || 'Onyx'} posts it when it’s due.`}${p.note ? ` ${p.note}` : ''}` });
     if (st === 'skipped') return el('p', { class: 'so-note', text: `Skipped${p.skipNote ? `: ${p.skipNote}` : '.'}` });
     return p.note ? el('p', { class: 'so-note', text: p.note }) : null;
@@ -625,7 +640,7 @@
   ];
   const labels = { error: 'Error', waiting: 'Waiting', running: 'Running', live: 'Live', later: 'Later' };
   const owner = (a) => a.who === 'moo' ? 'You' : a.who === 'agent' ? 'Agent' : '';
-  const expanded = new Set(['board']);
+  const expanded = new Set(); // the board starts closed: it is a reference, not the front door
   let accounts, accountsTag = '', accountsProblem = '', fetchingAccounts = false;
 
   function signal(a, title) {
@@ -708,12 +723,12 @@
     const unassigned = totals.waiting - yours - agents;
     section.append(el('div', { class: 'ac-summary', role: 'status' },
       el('b', { class: errors ? 'ac-alert' : '' }, errors ? errors + (errors === 1 ? ' error. ' : ' errors. ') : 'Nothing is broken. '),
-      [totals.live + ' posting', yours + ' waiting on you', agents && agents + ' waiting on an agent',
-        unassigned && unassigned + ' waiting', totals.running + ' in progress'].filter(Boolean).join(' · ')));
+      [totals.live + ' channels live', yours + ' account steps waiting on you', agents && agents + ' waiting on an agent',
+        unassigned && unassigned + ' waiting', totals.running + ' channels in progress'].filter(Boolean).join(' · ')));
 
     section.append(fold);
     if (steps.size) content.append(el('div', { class: 'ac-steps' },
-      el('h3', {}, 'Your steps, in order'),
+      el('h3', {}, 'Account steps, in order'),
       el('ol', {}, [...steps].sort((a, b) => b[1] - a[1]).map(([next, count]) =>
         el('li', {}, el('span', {}, next), el('small', {}, count, count === 1 ? ' account' : ' accounts'))))));
     for (const [key, title] of priorities) {
@@ -742,6 +757,12 @@
     accountsProblem = '';
     if (r.status === 200 && r.data?.accounts) {
       accounts = r.data.accounts;
+      // A paused agent is not a broken account: a "usage limit" alert means Muse OS stopped, not the platform.
+      for (const pg of accounts.pages || []) for (const a of pg.platforms || []) {
+        if (a.light === 'error' && /usage limit/i.test(a.alert || '')) { a.light = 'waiting'; a.alert = ''; a.line = `${a.line ? `${a.line} ` : ''}Paused: the agent hit its usage limit. The account itself is fine.`; }
+      }
+      // A job whose own line says the last post landed is not an error either, and a retired tool is not a job.
+      accounts.running = (accounts.running || []).filter((j) => !/^retired/i.test(j.line || '')).map((j) => (j.light === 'error' && /landed|posted/i.test(j.line || '') ? { ...j, light: 'running' } : j));
       accountsTag = r.etag || '';
     } else if (r.status !== 304) {
       if (r.status === 401) { accounts = null; accountsTag = ''; }
@@ -749,6 +770,7 @@
       if (before === accountsProblem) return;
     }
     if ($('.ac-board')) morph(() => $('.ac-board')?.replaceWith(accountBoard()));
+    if (window.MuseHub && window.MuseHub.buildsChanged) window.MuseHub.buildsChanged();
   }
 
   function listView() {
@@ -776,18 +798,20 @@
       ...(answered.length ? [el('h3', { class: 'so-group', text: 'Answered' }), el('ul', { class: 'so-replies' }, answered.map((r) => replyCard(r)))] : [])];
     } else if (view === 'week') {
       const t = todayKey(); const days = Array.from({ length: 7 }, (_, i) => addDays(weekMonday(), i));
-      const units = collapse(live.filter((p) => !['skipped', 'dropped'].includes(statusOf(p))).sort(byDate));
+      const units = collapse(live.filter((p) => !['skipped', 'dropped'].includes(statusOf(p)) && !(p.skip && statusOf(p) !== 'posted')).sort(byDate));
       body = days.flatMap((d) => { const items = units.filter((p) => p.date === d); return [el('h3', { class: `so-group${d === t ? ' today' : ''}`, text: d === t ? `Today · ${dayLabel(d)}` : dayLabel(d) }), items.length ? listOf(items) : el('p', { class: 'so-emptyday', text: 'Nothing going out' })]; });
       const later = units.filter((p) => p.date && p.date > days[6]); const undated = units.filter((p) => !p.date && statusOf(p) !== 'posted');
       const earlier = units.filter((p) => p.date && p.date < days[0] && statusOf(p) !== 'posted');
       if (later.length) body.push(...group('Later', later)); if (undated.length) body.push(...group('No day yet', undated)); if (earlier.length) body.push(...group('Earlier · still open', earlier));
     } else if (view === 'posted') {
-      const done = live.filter((p) => statusOf(p) === 'posted').sort((a, b) => ms(b.postedAt) - ms(a.postedAt));
+      const done = collapse(live.filter((p) => statusOf(p) === 'posted').sort((a, b) => ms(b.postedAt) - ms(a.postedAt)));
       body = done.length ? group('Posted', done) : [empty('Nothing posted yet', 'Posts show up here with their link once they’re up.')];
     } else {
-      const open = collapse(live.filter((p) => !['posted', 'skipped', 'dropped'].includes(statusOf(p))).sort(byDate));
-      const skipped = live.filter((p) => ['skipped', 'dropped'].includes(statusOf(p)));
-      body = [...group('Coming up', open), ...(skipped.length ? group('Skipped', skipped) : [])];
+      const openAll = live.filter((p) => !['posted', 'skipped', 'dropped'].includes(statusOf(p)));
+      const late = collapse(openAll.filter((p) => pastDue(p)).sort(byDate));
+      const open = collapse(openAll.filter((p) => !pastDue(p) && !p.skip).sort(byDate));
+      const skipped = live.filter((p) => ['skipped', 'dropped'].includes(statusOf(p)) || (p.skip && statusOf(p) !== 'posted'));
+      body = [...(late.length ? group('Past due · no sign it posted', late) : []), ...group('Coming up', open), ...(skipped.length ? group('Set aside', skipped) : [])];
     }
     return el('div', { class: 'so-in' },
       accountBoard(),
@@ -879,6 +903,7 @@
       for (const [id, v] of skipHere) { const p = arr(data.posts).find((x) => x.id === id); if (p && Boolean(p.skip) === v) skipHere.delete(id); }
       for (const [id, v] of replyHere) { const x = arr(data.replies).find((y) => y.id === id); if (x && x.state === v.state) replyHere.delete(id); }
       paint();
+      if (window.MuseHub && window.MuseHub.buildsChanged) window.MuseHub.buildsChanged();
       return;
     }
     if (!data) { loadProblem = r.status === 401 ? 'Sign in again to see the posts.' : r.offline ? 'You look offline. It tries again by itself.' : 'The vault didn’t answer. It tries again by itself.'; paint(); }
@@ -887,6 +912,7 @@
   window.MuseTabs = window.MuseTabs || {};
   window.MuseTabs.social = window.MuseSocial = {
     apply(_data, allReplies) { // app.js hands every tab the feed and his replies
+      if (_data && Array.isArray(_data.posted)) feedPosted = _data.posted;
       const before = new Map(replies.filter((r) => str(r.item).startsWith('social:')).map((r) => [r.id, r.state]));
       replies = arr(allReplies);
       for (const [item, r] of sentHere) if (replies.some((x) => x.id === r.id)) sentHere.delete(item);
@@ -894,6 +920,29 @@
       if (replies.some((r) => str(r.item).startsWith('social:') && r.state === 'done' && before.has(r.id) && before.get(r.id) !== 'done')) load();
       if (!shownOnce && !data) load(); // the badge on the tab, even before he opens it
       requestAnimationFrame(() => paint());
+    },
+    front() { // the Hub's first screen reads these: the same lists, counted the same way as the Social tab
+      if (!data) return null;
+      P = posts(); TAPS = siteTaps();
+      const needsList = collapse(P.filter(needsYou));
+      const bm = new Map();
+      for (const p of P) { if (!p.batch) continue; if (!bm.has(p.batch)) bm.set(p.batch, []); bm.get(p.batch).push(p); }
+      const batchCards = [...bm].filter(([id, l]) => weekCardOn(id, l) || staleCardOn(id, l));
+      const replyN = allReplies().filter((r) => replyState(r) === 'new').length;
+      const needsLines = [
+        ...batchCards.map(([id, l]) => ({ label: `${str((l.find((x) => x.batchTitle) || {}).batchTitle) || 'A week of posts'} · ${batchLeft(l)} waiting`, sub: 'one OK covers them all, in the Social tab' })),
+        ...needsList.map((p) => ({ label: groupTitle(p) || p.title, sub: `${pf(p).name}${p.account ? ` · ${p.account}` : ''} · needs your OK` })),
+      ];
+      const upcoming = P.filter((p) => ['scheduled', 'approved'].includes(statusOf(p)) && !p.skip && p.date && p.date >= todayKey()).sort(byDate).slice(0, 5)
+        .map((p) => ({ label: `${dayLabel(p.date)}${p.time ? ` · ${p.time}` : ''} · ${p.title}`, sub: `${pf(p).name}${p.account ? ` · ${p.account}` : ''}` }));
+      const landed = P.filter((p) => statusOf(p) === 'posted' && ms(p.postedAt) > Date.now() - 7 * 864e5).sort((a, b) => ms(b.postedAt) - ms(a.postedAt)).slice(0, 5)
+        .map((p) => ({ label: p.title, sub: `${pf(p).name}${p.account ? ` · ${p.account}` : ''} · posted ${whenShort(p.postedAt)}` }));
+      const broken = [];
+      if (accounts) {
+        for (const pg of accounts.pages || []) for (const a of pg.platforms || []) if (a.light === 'error') broken.push({ label: `${pg.name} on ${pf(a).name}`, sub: a.alert || a.line || 'Needs a look' });
+        for (const j of accounts.running || []) if (j.light === 'error') broken.push({ label: j.name, sub: j.line || 'A job hit an error' });
+      }
+      return { needsCount: needsList.length + batchCards.length, needsLines, replyN, upcoming, landed, broken };
     },
     shown() { shownOnce = true; loadAccounts(); load(); paint(); },
   };

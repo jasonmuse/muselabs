@@ -20,7 +20,7 @@
 
   const daysSince = (day) => { const t = Date.parse(`${day}T12:00:00`); return t ? Math.floor((Date.now() - t) / 864e5) : null; };
   const building = (p) => /build/i.test(p.group);
-  const quiet = (p) => building(p) && (daysSince(p.lastDay) ?? 99) >= QUIET_DAYS;
+  const quiet = (p) => { const d = daysSince(p.lastDay); return building(p) && d != null && d >= QUIET_DAYS; };
   const needs = (p) => Boolean(p.needsYou);
   function moved(p) {
     const d = daysSince(p.lastDay);

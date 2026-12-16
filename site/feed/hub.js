@@ -417,7 +417,7 @@
     const byUrgency = (a, b) => a.rank - b.rank || a.key - b.key;
     const today = live.filter((a) => !a.ask || soon(a.x)).sort(byUrgency).slice(0, NOW_MAX);
     const rest = live.filter((a) => !today.includes(a)).sort(byUrgency);
-    return { today, money: rest.filter((a) => a.ask && isMoney(a.x)), projects: rest.filter((a) => !(a.ask && isMoney(a.x))), quiet };
+    return { today, all: live, money: rest.filter((a) => a.ask && isMoney(a.x)), projects: rest.filter((a) => !(a.ask && isMoney(a.x))), quiet };
   }
 
   // ---------- ⭐ Today: Working now ----------
@@ -481,7 +481,7 @@
   function money(todo) {
     const m = (hub && hub.money) || {};
     const perks = arr(m.perks); const lines = arr(m.lines);
-    if (!perks.length && !lines.length && !todo.length) return null;
+    if (!perks.length && !lines.length) return null;
     const isUsed = (p) => p.used === true || /^✓/.test(str((tapFor(`hub:perk:${p.id}`) || {}).text));
     const open = perks.filter((p) => { const n = daysTo(p.by); return !isUsed(p) && n != null && n >= 0 && n <= PERK_SOON; }).sort((a, b) => daysTo(a.by) - daysTo(b.by));
     const others = perks.filter((p) => !open.includes(p));
@@ -499,29 +499,25 @@
         el('span', { class: 'perk-e', 'aria-hidden': 'true', text: str(l.emoji) || '💸' }),
         el('div', { class: 'perk-main' }, el('p', { class: 'perk-t' }, linkOr(l.url, str(l.title))), el('p', { class: 'perk-s' }, inline(l.line)))))));
     }
-    if (todo.length) kids.push(fold('money-todo', [el('span', { class: 'hub-h', text: `Money to-dos · ${todo.length}` }), el('span', { class: 'faint', text: 'no rush' })], el('div', { class: 'hub-cards rows' }, todo.map((a) => a.card(a.x, true)))));
     return sec('💸', 'Money', '', kids);
   }
 
   // ---------- 🎮 Projects: one fold. What waits, by project; what else is moving; what's gone quiet ----------
-  function projects(rest, quiet) {
+  // 🎮 Projects: a fold with what's moving (live PRs, stuck asks) and a door to the board. The asks themselves
+  // live up top in Needs you now, so nothing shows twice.
+  function projects() {
     const st = hub.stuck || {};
     const live = host() && host().livePrs(); // straight from GitHub (the PRs panel's list), so never stale
-    const cardPrs = new Set(arr(hub.prs).filter((p) => p.needsYou).map((p) => `${repoOf(p)}#${p.n}`)); // already a card: never twice
+    const cardPrs = new Set(arr(hub.prs).filter((p) => p.needsYou).map((p) => `${repoOf(p)}#${p.n}`)); // already a card up top: never twice
     const openPrs = (live ? live.map((p) => ({ repo: p.repo, n: p.number, title: p.title, draft: p.draft, url: p.url })) : arr(hub.open)).filter((p) => !cardPrs.has(`${repoOf(p)}#${p.n}`));
-    const groups = new Map();
-    for (const a of rest) { const k = a.pr ? repoOf(a.x) : projectOf(a.x); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(a); }
-    const parts = [...groups].map(([k, list]) => el('div', { class: 'hub-group' }, el('h4', {}, projName(k), el('span', { class: 'faint', text: ` · ${list.length}` })), el('div', { class: 'hub-cards rows' }, list.map((a) => a.card(a.x, true)))));
+    const parts = [];
     const moving = [];
     if (openPrs.length) moving.push(el('ul', { class: 'hub-list' }, openPrs.slice(0, 12).map((p) => el('li', {}, el('span', { 'aria-hidden': 'true', text: '🔀 ' }), linkOr(p.url, `${repoOf(p)} #${p.n} · ${str(p.title)}`), p.draft ? el('span', { class: 'faint', text: ' · draft' }) : null))));
     if (st.count) moving.push(el('ul', { class: 'hub-list' }, arr(st.items).slice(0, 8).map((s) => el('li', {}, el('span', { class: 'faint', text: `${s.days}d · ` }), linkOr(s.url, s.title)))));
-    const movingBits = [openPrs.length && plural(openPrs.length, 'open PR'), st.count && plural(st.count, 'open ask')].filter(Boolean);
-    if (moving.length) parts.push(fold('motion', [el('span', { class: 'hub-h', text: 'Also moving' }), el('span', { class: 'faint', text: movingBits.join(' · ') })], moving));
-    if (quiet.length) parts.push(fold('quiet', [el('span', { class: 'hub-h', text: `💤 Gone quiet · ${quiet.length}` }), el('span', { class: 'faint', text: 'their date went by' })], el('div', { class: 'hub-cards rows' }, quiet.map((a) => a.card(a.x, true)))));
-    if (!parts.length) return null;
+    if (moving.length) parts.push(el('div', { class: 'hub-group' }, el('h4', {}, 'Also moving'), moving));
     parts.push(el('button', { type: 'button', class: 'btn small hub-door', text: 'Open the Projects board ›', onclick: () => goTab('projects') }));
-    const bits = [rest.length ? `${rest.length} waiting` : 'nothing waiting', ...movingBits.slice(0, 1)];
-    return fold('projects', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🎮' }), 'Projects'), el('span', { class: 'faint', text: bits.join(' · ') })], parts);
+    const movingBits = [openPrs.length && plural(openPrs.length, 'open PR'), st.count && plural(st.count, 'open ask')].filter(Boolean);
+    return fold('projects', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🎮' }), 'Projects'), el('span', { class: 'faint', text: movingBits.length ? movingBits.join(' · ') : 'the board has the rest' })], parts);
   }
 
   // ---------- 🖥️ Jobs: what Muse Runner is doing on the Mac and muse-pro (Moo, Dec 9: "a Jobs panel") ----------
@@ -581,7 +577,7 @@
       el('ul', { class: 'hub-panel done-mini' }, cards.slice(0, 3).map((c) => el('li', {},
         el('span', { class: 'perk-e', 'aria-hidden': 'true', text: str(c.emoji) || '✅' }),
         el('div', { class: 'perk-main' }, el('p', { class: 'perk-t', text: str(c.title) }), el('p', { class: 'perk-s', text: [projName(c.project || 'other'), ago(c.at)].filter(Boolean).join(' · ') }))))),
-      el('button', { type: 'button', class: 'btn small hub-door', text: `See all ${cards.length} ›`, onclick: () => goTab('done') }));
+      el('button', { type: 'button', class: 'btn small hub-door', text: 'See the Done tab ›', onclick: () => goTab('done') }));
   }
 
   // ---------- 💬 one box; his notes fold under it (in flight first); answered ones leave after 3 days ----------
@@ -684,7 +680,7 @@
         el('small', { class: 'session-stamp', text: 'Last 7 days · ' + snapshot.day + ' ET · Project names are estimates.' }));
     }
     return fold('sessions', [el('span', { class: 'hub-h', text: '🧭 Sessions' }),
-      el('span', { class: 'faint', text: summary })], body, { startOpen: true });
+      el('span', { class: 'faint', text: summary })], body);
   }
 
   async function refreshSessions() {
@@ -710,31 +706,50 @@
   function build() {
     const box = el('div', { class: 'hub-in' });
     if (!hub) { box.append(skeleton()); return box; }
-    const { today, money: moneyTodo, projects: rest, quiet } = sorted();
+    const { all, money: moneyTodo, quiet } = sorted();
+    let front = null;
+    try { front = window.MuseSocial && window.MuseSocial.front ? window.MuseSocial.front() : null; } catch { front = null; }
     const working = nowItems().count;
-    const mins = today.reduce((t, a) => t + minutesOf(a.x), 0);
+    const totalNeeds = all.length + (front ? front.needsCount + (front.replyN ? 1 : 0) : 0);
     box.append(el('div', { class: 'hub-calm', style: 'view-transition-name: hub-calm' },
-      el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: today.length ? '👋' : '🌿' }),
-      el('p', {}, el('b', { text: today.length ? `${today.length === 1 ? 'One thing needs' : `${today.length} things need`} you` : 'Nothing needs you today' }), today.length && mins ? ` · ~${mins} min` : '', ` · ${working} working for you`),
+      el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: totalNeeds ? '👋' : '🌿' }),
+      el('p', {}, el('b', { text: totalNeeds ? `${totalNeeds === 1 ? 'One thing needs' : `${totalNeeds} things need`} you` : 'Nothing needs you' }), ` · ${working} working for you`),
       el('span', { class: 'faint small', text: hub.at ? ago(hub.at) : '' })));
-    box.append(el('section', { class: 'hub-sec hub-home', id: 'home', 'aria-label': 'Today' },
-      el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '⭐' }), 'Today'), el('span', { class: 'faint small', text: today.length > 1 ? 'top to bottom' : '' })),
-      today.length ? el('div', { class: 'hub-cards' }, today.map((a) => a.card(a.x))) : null,
-      workingNow()));
+    // ⭐ Needs you: every open ask in one place, grouped by the effort it takes. Nothing is capped or tucked away.
+    const isShip = (a) => !a.ask && !a.pr;
+    const quick = all.filter((a) => isShip(a) || (a.ask && minutesOf(a.x) > 0 && minutesOf(a.x) <= 5));
+    const calls = all.filter((a) => !quick.includes(a) && a.card === questionCard);
+    const sitting = all.filter((a) => !quick.includes(a) && !calls.includes(a));
+    const groups = [['⚡ Quick taps', quick], ['🗳️ Your call', calls], ['🪑 One sitting', sitting]].filter(([, l]) => l.length);
+    const needsKids = [];
+    for (const [label, list] of groups) needsKids.push(el('h3', { class: 'hub-need-group', text: `${label} · ${list.length}` }), el('div', { class: 'hub-cards' }, list.map((a) => a.card(a.x))));
+    if (front && front.needsLines.length) needsKids.push(el('h3', { class: 'hub-need-group', text: `📣 Posts · ${front.needsCount}` }),
+      el('div', { class: 'hub-cards' }, front.needsLines.slice(0, 6).map((l) => el('button', { type: 'button', class: 'hub-card hub-doorcard', onclick: () => goTab('social') },
+        el('span', { class: 'hub-rowtitle', text: l.label }), el('span', { class: 'hub-rowsub', text: l.sub })))));
+    if (front && front.replyN) needsKids.push(el('button', { type: 'button', class: 'btn small hub-door', text: `💬 ${front.replyN} ${front.replyN === 1 ? 'comment' : 'comments'} to answer · in the Social tab ›`, onclick: () => goTab('social') }));
+    if (quiet.length) needsKids.push(fold('quiet', [el('span', { class: 'hub-h', text: `💤 Gone quiet · ${quiet.length}` }), el('span', { class: 'faint', text: 'their date went by' })], el('div', { class: 'hub-cards rows' }, quiet.map((a) => a.card(a.x, true)))));
+    box.append(sec('⭐', 'Needs you', 'everything, grouped by effort', needsKids.length ? needsKids : el('p', { class: 'faint hub-now-empty', text: 'Nothing here. 🌿' })));
+    const lines = (items) => el('ul', { class: 'front-lines' }, items.map((l) => el('li', {}, el('b', { text: l.label }), el('span', { text: l.sub }))));
+    if (front && front.upcoming.length) box.append(sec('📅', 'Coming up', 'posts, next first', el('div', { class: 'hub-panel' }, lines(front.upcoming))));
+    if (front && front.landed.length) box.append(sec('✅', 'Landed lately', 'the last 7 days', el('div', { class: 'hub-panel' }, lines(front.landed))));
+    if (front && front.broken.length) box.append(sec('⚠️', 'Broken', 'in plain words', el('div', { class: 'hub-panel' }, lines(front.broken))));
+    box.append(el('section', { class: 'hub-sec', 'aria-label': 'Working now' }, workingNow()));
     box.append(sessionsPanel());
     const m = money(moneyTodo); if (m) box.append(m);
-    const p = projects(rest, quiet); if (p) box.append(p);
+    box.append(projects());
     const jb = jobsPanel(); if (jb) box.append(jb);
     const d = doneSec(); if (d) box.append(d);
     box.append(notes());
-    box.append(el('p', { class: 'foot', text: 'Today holds at most 3. Everything else waits folded, each thing in one place, and old things tuck themselves away. Taps go to Muse OS through your vault; Merge happens right here with your passkey.' }));
+    box.append(el('p', { class: 'foot', text: 'One front door: what needs you is at the top, grouped by effort, and every count on this page is counted from the list under it. Taps go to Muse OS through your vault; Merge happens right here with your passkey.' }));
     return box;
   }
 
   // Draws the Hub. Only when something changed; a change morphs (View Transitions), never a jump.
   function paint(force = false, still = false) {
     const view = $('#view-hub'); if (!view) return;
-    const sig = JSON.stringify([hub, host() && host().liveBuilds ? host().liveBuilds() : [], replies.filter((r) => str(r.item).startsWith('hub:')).map((r) => [r.id, r.state, r.note]), [...sentHere.keys()]]);
+    let frontSig = '';
+    try { frontSig = window.MuseSocial && window.MuseSocial.front ? JSON.stringify(window.MuseSocial.front()) : ''; } catch { frontSig = ''; }
+    const sig = JSON.stringify([hub, frontSig, host() && host().liveBuilds ? host().liveBuilds() : [], replies.filter((r) => str(r.item).startsWith('hub:')).map((r) => [r.id, r.state, r.note]), [...sentHere.keys()]]);
     if (!force && sig === painted && view.firstElementChild) return;
     const typing = (view.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.value.trim()) || view.querySelector('.hub-att.on');
     if (typing && !force) return; // never pull a half-written note (or a picture waiting to go) out from under him

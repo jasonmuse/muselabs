@@ -266,16 +266,9 @@
   // ---------- 🙋 Your taps ----------
   const WHERE = { phone: '📱 on your phone', anywhere: '✨ anywhere', 'muse-pro': '💻 at muse-pro', mac: '🖥️ at the Mac' };
   function taps() {
-    const { el, arr } = window.MuseUI;
-    const list = arr(home.taps); const more = home.tapsMore;
-    if (!list.length && !more) return null;
-    return sec('taps', '🙋', 'Your taps', list.length ? 'only what truly waits on you' : '',
-      list.length ? el('div', { class: 'hub-cards' }, list.map((t) => el('article', { class: 'hub-card home-tap' },
-        el('div', { class: 'hub-top' }, el('h3', { text: t.title }), t.due ? el('span', { class: 'chip due', text: t.due }) : null),
-        el('p', { class: 'hub-where', text: [WHERE[t.where] || t.where, t.minutes].filter(Boolean).join(' · ') }),
-        t.line ? el('p', { class: 'hub-line', text: t.line }) : null,
-        linkRow(t.link ? [t.link] : [], true)))) : el('p', { class: 'hub-now-empty faint', text: 'Nothing waits on you. 🌿' }),
-      more && more.line ? el('p', { class: 'hub-sub', text: more.line }) : null,
+    const { el } = window.MuseUI;
+    return sec('taps', '🙋', 'Your taps', 'one place now',
+      el('p', { class: 'hub-sub', text: 'Everything waiting on you lives in one place: the Hub tab, grouped by how long it takes. Nothing waits here anymore, so there is only one list to check.' }),
       el('button', { type: 'button', class: 'btn small hub-door', text: 'Open the Hub ›', onclick: () => goTab('hub') }));
   }
 
