@@ -4,7 +4,7 @@
 // (which may keep a file for hours). When anything changed, the saved copy is replaced as one set and the open
 // page is told, so it loads the new one by itself at a quiet moment: a new version, a security fix above all,
 // arrives within moments of being online. Never touches the API (/feed/api/), which is private and live.
-const CACHE = 'muse-feed-v6';
+const CACHE = 'muse-feed-v7';
 const SHELL = ['/feed/', '/feed/feed.css', '/feed/app.js', '/feed/hub.js', '/feed/projects.js', '/feed/social.js', '/feed/done.js', '/feed/home.js', '/feed/manifest.webmanifest', '/feed/penguin-16.png', '/feed/penguin-16-b.png', '/feed/icon-192.png', '/feed/favicon.png'];
 const FONTS = ['/assets/fonts/bricolage-grotesque-800.woff2', '/assets/fonts/bricolage-grotesque-700.woff2', '/assets/fonts/silkscreen-400.woff2'];
 const NEEDED = ['/feed/', '/feed/feed.css', '/feed/app.js', '/feed/hub.js', '/feed/projects.js', '/feed/social.js', '/feed/done.js', '/feed/home.js']; // no page without these: if the server has lost one, the saved copy stays as it is

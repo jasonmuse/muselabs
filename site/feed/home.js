@@ -44,7 +44,7 @@
     if (!v.src) {
       if (v.dataset.loading) return;
       v.dataset.loading = '1';
-      try { v.preload = 'auto'; v.src = await blob(v.dataset.path); } catch { if (box) box.classList.add('broken'); return; } finally { delete v.dataset.loading; }
+      try { v.preload = 'auto'; v.src = await blob(v.dataset.path); } catch { if (box) { box.classList.remove('loading'); box.classList.add('broken'); const l = box.querySelector('.home-clip-load'); if (l) l.textContent = 'Clip failed to load'; } return; } finally { delete v.dataset.loading; }
     }
     if (!calm()) v.play().catch(() => {});
   }
@@ -52,12 +52,16 @@
   function screen(path, { alt = '', fit = 'cover', sound = false } = {}) {
     const { el } = window.MuseUI;
     const box = el('span', { class: `home-screen ${fit}` });
-    const ready = () => box.classList.add('ready');
+    const ready = () => { box.classList.add('ready'); box.classList.remove('loading'); };
     if (isVid(path)) {
-      const v = el('video', { playsinline: true, loop: true, preload: 'none', 'data-path': path, 'aria-label': alt });
+      // No poster/thumbnail field exists in the feed data for these clips (checked home.json Dec 15), so the
+      // not-yet-loaded state is a labelled loading placeholder instead; it clears on the first frame.
+      box.classList.add('loading');
+      const v = el('video', { playsinline: true, loop: true, preload: 'metadata', 'data-path': path, 'aria-label': alt });
       v.muted = true; v.defaultMuted = true;
       v.addEventListener('loadeddata', ready); v.addEventListener('loadedmetadata', () => { if (calm()) ready(); });
-      box.append(v, el('span', { class: 'home-play', 'aria-hidden': 'true', text: '▶' }));
+      v.addEventListener('error', () => { box.classList.remove('loading'); box.classList.add('broken'); const l = box.querySelector('.home-clip-load'); if (l) l.textContent = 'Clip failed to load'; });
+      box.append(v, el('span', { class: 'home-clip-load', 'aria-hidden': 'true', text: 'Loading clip…' }), el('span', { class: 'home-play', 'aria-hidden': 'true', text: '▶' }));
       if (seen) seen.observe(v); else wake(v);
     } else {
       const img = el('img', { src: src(path), alt, loading: 'lazy', decoding: 'async' });
@@ -85,7 +89,7 @@
     const path = it.clip || it.media;
     const fig = el('figure', { class: 'home-big-fig' });
     if (isVid(path)) {
-      const v = el('video', { controls: true, playsinline: true, loop: true, 'aria-label': it.title });
+      const v = el('video', { controls: true, playsinline: true, loop: true, preload: 'metadata', 'aria-label': it.title });
       v.muted = !it.sound;
       blob(path).then((u) => {
         if (!v.isConnected) return;
