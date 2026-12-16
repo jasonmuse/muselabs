@@ -99,11 +99,12 @@
     const box = el('div', { class: 'hub-in done-in' });
     if (!done) { box.append(ui.skeleton()); return box; }
     const all = ui.arr(done.cards).slice().sort((a, b) => ms(b.at) - ms(a.at));
-    const projects = [...new Set(all.map((c) => c.project || 'other'))];
-    const counts = Object.fromEntries(projects.map((p) => [p, all.filter((c) => (c.project || 'other') === p).length]));
-    projects.sort((a, b) => counts[b] - counts[a]);
-    if (project !== 'all' && !counts[project]) project = 'all';
-    const list = all.filter((c) => project === 'all' || (c.project || 'other') === project);
+    // One project, one chip, however its cards capitalise it ("Muse penguin" and "Muse Penguin" are one project).
+    const byKey = new Map();
+    for (const c of all) { const raw = String(c.project || 'other'); const k = raw.toLowerCase(); if (!byKey.has(k)) byKey.set(k, new Map()); const m = byKey.get(k); m.set(raw, (m.get(raw) || 0) + 1); }
+    const projects = [...byKey.entries()].map(([k, m]) => ({ k, name: [...m.entries()].sort((a, b) => b[1] - a[1])[0][0], n: [...m.values()].reduce((a, b) => a + b, 0) })).sort((a, b) => b.n - a.n);
+    if (project !== 'all' && !byKey.has(project)) project = 'all';
+    const list = all.filter((c) => project === 'all' || String(c.project || 'other').toLowerCase() === project);
     const week = all.filter((c) => Date.now() - ms(c.at) < 7 * 864e5).length;
 
     box.append(el('div', { class: 'hub-head' },
@@ -111,7 +112,7 @@
       el('span', { class: 'faint small', text: week ? `${week} this week` : '' })));
     if (projects.length > 1) {
       box.append(el('div', { class: 'filters', role: 'group', 'aria-label': 'Project' },
-        [['all', 'All', all.length], ...projects.map((p) => [p, projName(p), counts[p]])].map(([k, label, n]) => el('button', {
+        [['all', 'All', all.length], ...projects.map((p) => [p.k, projName(p.name), p.n])].map(([k, label, n]) => el('button', {
           type: 'button', 'aria-pressed': String(project === k), text: `${label} ${n}`,
           onclick: () => { project = k; shown = PAGE; store.set('musedone.project', k); paint(true); },
         }))));
