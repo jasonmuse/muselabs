@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Policy · Muse Poster by Muse Labs Studio</title>
+    <meta name="description" content="How Muse Poster, a personal publishing tool by Muse Labs Studio, handles data. It accesses only the account owner's own TikTok account, sells and shares nothing, and tracks no one." />
+    <link rel="canonical" href="https://muselabs.app/privacy" />
+    <meta name="theme-color" content="#0E0D13" />
+    <link rel="icon" href="/assets/favicon.png" />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/feed/"><img src="/assets/logo.png" alt="" width="32" height="32" />Muse Poster</a>
+    </header>
+
+    <main class="doc">
+      <h1>Privacy Policy</h1>
+      <p class="fine">Last updated December 15, 2026</p>
+
+      <p>
+        Muse Poster is a personal publishing tool by Muse Labs Studio. It lets the account owner sign in with their
+        own TikTok account and upload their own queued videos to that same account. This page explains, in plain
+        language, what the tool accesses and what it does with it.
+      </p>
+
+      <h2>The short version</h2>
+      <ul>
+        <li>Only the owner's own account data is accessed. There are no other users.</li>
+        <li>Nothing is sold, and nothing is shared with third parties.</li>
+        <li>There is no tracking of other users, no analytics and no ads.</li>
+        <li>The owner can disconnect Muse Poster from their TikTok account at any time.</li>
+      </ul>
+
+      <h2>What Muse Poster accesses</h2>
+      <ul>
+        <li>
+          <strong>Basic account info.</strong> Through TikTok Login Kit (the <code>user.info.basic</code> scope),
+          Muse Poster reads the owner's own TikTok profile basics, such as the account name, so the owner can see
+          which of their accounts a video will go to.
+        </li>
+        <li>
+          <strong>The owner's own videos.</strong> Through TikTok's Content Posting API (the
+          <code>video.upload</code> scope), Muse Poster uploads video files the owner has queued to the owner's own
+          TikTok account. Each video arrives in the account's TikTok inbox as a draft that the owner reviews and
+          publishes himself in the TikTok app.
+        </li>
+        <li>
+          <strong>Sign-in tokens.</strong> When the owner connects an account, TikTok gives Muse Poster a token so
+          it can upload without asking for a password each time. Tokens are stored as encrypted secrets and are
+          never written into code, logs or web pages.
+        </li>
+      </ul>
+
+      <h2>What Muse Poster never does</h2>
+      <ul>
+        <li>It does not collect, store or look at data about anyone other than the account owner.</li>
+        <li>It does not read follower lists, other people's videos, comments or direct messages.</li>
+        <li>It does not sell or share personal information with third parties, for marketing or for anything else.</li>
+        <li>It does not track the owner or anyone else across other sites or apps.</li>
+      </ul>
+
+      <h2>Disconnecting</h2>
+      <p>
+        The owner can disconnect Muse Poster at any time in TikTok's Settings under Manage app permissions.
+        Revoking access stops Muse Poster from reaching the account, and the stored token stops working. The
+        owner can also ask for stored tokens and posting records to be deleted by emailing the contact below.
+      </p>
+
+      <h2>How long things are kept</h2>
+      <p>
+        Sign-in tokens are kept until the owner disconnects the account or asks for them to be removed. A simple
+        posting record (which video went to which account, and when) is kept in the owner's private log so he can
+        see what has been published. Nothing is kept about anyone else.
+      </p>
+
+      <h2>Children</h2>
+      <p>Muse Poster is a personal tool for its owner only and is not directed at children.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, this page and the date above will be updated.</p>
+
+      <h2>Contact</h2>
+      <p>
+        Muse Labs Studio can be reached at
+        <a href="mailto:lilskater54@gmail.com">lilskater54@gmail.com</a>.
+      </p>
+    </main>
+  </body>
+</html>
