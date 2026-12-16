@@ -27,6 +27,11 @@
       .front-lines b { display: block; font-weight: 600; }
       .front-lines span { opacity: .72; font-size: .9em; }
       .hub-doorcard { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; cursor: pointer; width: 100%; font: inherit; color: inherit; }
+      /* Clip loading state (Dec 15 follow-up): a not-yet-loaded clip says so, instead of looking like an empty broken player. */
+      .home-screen .home-clip-load { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: none; padding: 14px 8px 6px; text-align: center; font-size: 12px; font-weight: 650; color: rgba(238, 236, 255, .92); background: linear-gradient(transparent, rgba(7, 8, 26, .72)); pointer-events: none; }
+      .home-screen.loading .home-clip-load { display: block; }
+      .home-screen.broken .home-clip-load { display: block; background: transparent; color: inherit; }
+      .home-screen.ready .home-clip-load { display: none; }
     </style>
     <script src="/feed/hub.js" defer></script>
     <script src="/feed/projects.js" defer></script>
