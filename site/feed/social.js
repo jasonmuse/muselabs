@@ -263,7 +263,7 @@
     const sub = `${pf(p).name}${p.platform === 'reddit' && p.sub ? ` · r/${p.sub}` : p.account ? ` · ${p.account}` : ''} · ${whenText(p)}`;
     const youNeeded = many ? siblings(p).some(needsYou) : needsYou(p);
     const nr = newRepliesFor(p);
-    return el('li', { class: 'so-li', style: `view-transition-name: so-${vt(p.group || p.id)}` }, el('button', { type: 'button', class: `so-row${youNeeded ? ' needs' : ''}`, onclick: () => openPost(p.id), 'aria-label': `${groupTitle(p)}, ${label}` },
+    return el('li', { class: 'so-li' }, el('button', { type: 'button', class: `so-row${youNeeded ? ' needs' : ''}`, onclick: () => openPost(p.id), 'aria-label': `${groupTitle(p)}, ${label}` },
       thumb(p),
       el('span', { class: 'so-row-main' },
         el('span', { class: 'so-row-top' }, pill(label, tone), nr ? pill(`💬 ${nr} to answer`, 'accent') : null, multiProject() ? pill(p.projectName || p.project || '') : null, p.by ? pill(p.by === 'Jason' ? 'You post' : `${p.by} posts`) : null),
@@ -312,7 +312,7 @@
       foot = b;
     }
     const note = str((items.find((p) => p.batchNote) || {}).batchNote);
-    return el('section', { class: stale ? 'so-batch stale' : 'so-batch', style: `view-transition-name: sob-${vt(id)}` },
+    return el('section', { class: stale ? 'so-batch stale' : 'so-batch' },
       el('div', { class: 'so-bhead' }, el('span', { class: 'so-bemoji', 'aria-hidden': 'true', text: '📅' }),
         el('div', {}, el('b', { text: title }), el('span', { class: 'so-bsub', text: `${collapse(live).length} posts${where ? ` on ${where}` : ''}. ${stale ? 'Their week has passed, so Muse OS gives each one a fresh time.' : 'Each goes out by itself at its time.'} Tap one to read it or change its words; untick an outlet to leave it out.` }), note ? el('span', { class: 'so-bsub', text: note }) : null)),
       el('ul', { class: 'so-bdays' }, [...byDay].map(([d, ps]) => el('li', {},
@@ -328,7 +328,7 @@
     const st = replyState(r);
     const from = str(r.from) ? (str(r.from).startsWith('@') || r.platform === 'reddit' ? str(r.from) : `@${r.from}`) : 'Someone';
     const head = el('div', { class: 'so-rhead' }, badge(r.platform), el('b', { text: from }), el('span', { text: `on ${post ? post.title : str(r.postTitle) || platform.name}${r.at ? ` · ${whenShort(r.at)}` : ''}` }));
-    const card = el('li', { class: `so-reply${st === 'new' ? '' : ' done'}`, style: `view-transition-name: sor-${vt(r.id)}` });
+    const card = el('li', { class: `so-reply${st === 'new' ? '' : ' done'}` });
     if (st !== 'new') {
       card.append(head, el('blockquote', { class: 'so-said', text: str(r.comment) }),
         el('p', { class: 'so-rsent', text: st === 'replied' ? `You replied${r.repliedAt ? ` · ${whenShort(r.repliedAt)}` : ''}: ${str(r.reply || r.draft)}` : 'Skipped.' }));
@@ -528,7 +528,7 @@
     const sec = (title, body) => (body ? el('section', { class: 'so-sec' }, el('h3', { class: 'so-h', text: title }), body) : null);
     const outlets = grouped(p) ? el('div', { class: 'so-outlet-list' }, siblings(p).map((x) => el('div', { class: 'so-outlet-row' }, outletChip(x), x.id === p.id ? el('span', { class: 'faint small', text: 'This caption' }) : el('button', { type: 'button', class: 'btn small', text: 'Its caption ›', onclick: () => openPost(x.id) })))) : null;
     const src = safeUrl(data && data.source);
-    return el('article', { class: 'so-page', style: `view-transition-name: so-${vt(p.group || p.id)}` },
+    return el('article', { class: 'so-page' },
       el('div', { class: 'so-bar' }, el('button', { type: 'button', class: 'so-back', text: '‹ Posts', onclick: back }), el('span', { class: 'faint small', text: p.projectName || p.project || '' })),
       el('header', { class: 'so-head' }, el('div', { class: 'so-row-top' }, pill(label, tone), pill(formatLabel(p))), el('h2', { class: 'so-title', text: p.title }),
         el('ul', { class: 'so-facts' }, facts.map(([k, v]) => el('li', {}, el('span', { text: k }), el('b', { text: v })))), stateNote(p), skipNote(p)),
@@ -678,7 +678,7 @@
       el('span', { class: 'ac-page' }, el('b', {}, page.emoji, ' ', page.name), el('small', {}, page.group)),
       slots.map((a) => signal(a, pf(a).name)),
     ];
-    return el('div', { class: 'ac-row' + (status === 'error' ? ' ac-glow' : ''), style: `view-transition-name: ac-${vt(page.id)}` },
+    return el('div', { class: 'ac-row' + (status === 'error' ? ' ac-glow' : '') },
       disclosure('page:' + page.id, 'ac-grid', heading,
         el('div', { class: 'ac-info' }, page.line, slots.map(accountDetail))));
   }
@@ -843,17 +843,12 @@
     scrollTo({ top: listY, behavior: 'instant' });
   }
 
-  // Draws the tab. Only when something changed; a change morphs (View Transitions), never a jump. A playing video or
-  // a half-written reply is never pulled out from under him.
+  // Draws the tab. Only when something changed. A playing video or a half-written reply is never pulled out
+  // from under him. No View Transitions in this tab (Dec 16, 2026): every card carried a view-transition-name
+  // and the whole tab rebuilt inside startViewTransition on each refresh, so the browser painted snapshots of
+  // the old cards over the live ones and their text ghosted across the list. A plain swap can never overlap.
   let painted = ''; let queued = false;
-  function morph(fn) {
-    const view = $('#view-social');
-    if (!calm() && view && !view.hidden && document.startViewTransition) {
-      // The other mirror can arrive mid-transition. Its update supersedes the first animation.
-      try { document.startViewTransition(fn).ready?.catch(() => {}); return; } catch { /* plain */ }
-    }
-    fn();
-  }
+  function morph(fn) { fn(); }
   function paint(force = false) {
     const box = $('#view-social'); if (!box) return;
     P = posts(); TAPS = siteTaps();
