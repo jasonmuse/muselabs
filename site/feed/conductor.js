@@ -110,18 +110,44 @@
   function needs() {
     const { el, arr, safeUrl } = window.MuseUI;
     const items = arr(data.needs_jason); if (!items.length) return null;
+    const card = (title, subs, link) => row([
+      el('p', { class: 'hub-line', text: title }),
+      ...subs,
+    ], link ? el('a', { class: 'chipbtn small', href: safeUrl(link), target: '_blank', rel: 'noreferrer', text: 'Open' }) : null);
+    const kids = [];
+    // ⭐ Start here (Dec 16, 2026): the ranked top of this same list (state.start_here, ranked by
+    // (value × time sensitivity) ÷ his effort, the inputs carried in state and drawn on the card).
+    // An entry can group several items that are one sitting in his life. Ranked items show once,
+    // here; the effort groups below hold the rest, and the section count stays the list's own.
+    const byId = new Map(items.map((n) => [n.id, n]));
+    const startHere = arr(data.start_here).filter((x) => x && arr(x.ids).length && x.ids.every((i) => byId.has(i))).sort((a, b) => a.rank - b.rank).slice(0, 5);
+    const startIds = new Set(startHere.flatMap((x) => x.ids));
+    if (startHere.length) {
+      const rows = startHere.map((x) => {
+        const members = x.ids.map((i) => byId.get(i));
+        const first = members[0];
+        const inputs = [x.value, x.sensitivity, x.effort].filter(Boolean).join(' · ');
+        const subs = [
+          el('p', { class: 'hub-sub' }, el('b', { text: `#${x.rank}` }), inputs ? el('span', { text: ` · ${inputs}` }) : null),
+          x.why ? el('p', { class: 'hub-sub', text: x.why }) : null,
+          ...(members.length > 1 ? members.map((m) => el('p', { class: 'hub-sub', text: `· ${m.title}` })) : [first.unblocks ? el('p', { class: 'hub-sub', text: first.unblocks }) : null]),
+          first.added ? el('p', { class: 'faint small', text: `Waiting since ${dayOf(first.added)}` }) : null,
+        ];
+        return card(x.title || first.title, subs, first.link);
+      });
+      kids.push(el('h3', { class: 'proj-group cond-group', text: '⭐ Start here · ranked by what it unlocks ÷ what it asks of you' }), panel(rows));
+    }
+    const rest = items.filter((n) => !startIds.has(n.id));
     const groups = [['taps', '⚡ Quick taps'], ['sitting', '🪑 One sitting'], ['decisions', '⚖️ Decisions'], ['judging', '👀 Listening & reading']];
     const seen = new Set(groups.map(([g]) => g));
-    for (const n of items) if (!seen.has(n.group)) { seen.add(n.group); groups.push([n.group, n.group]); }
-    const kids = [];
+    for (const n of rest) if (!seen.has(n.group)) { seen.add(n.group); groups.push([n.group, n.group]); }
     for (const [g, label] of groups) {
-      const mine = items.filter((n) => n.group === g);
+      const mine = rest.filter((n) => n.group === g);
       if (!mine.length) continue;
-      const rows = mine.map((n) => row([
-        el('p', { class: 'hub-line', text: n.title }),
+      const rows = mine.map((n) => card(n.title, [
         n.unblocks ? el('p', { class: 'hub-sub', text: n.unblocks }) : null,
         n.added ? el('p', { class: 'faint small', text: `Waiting since ${dayOf(n.added)}` }) : null,
-      ], n.link ? el('a', { class: 'chipbtn small', href: safeUrl(n.link), target: '_blank', rel: 'noreferrer', text: 'Open' }) : null));
+      ], n.link));
       kids.push(el('h3', { class: 'proj-group cond-group', text: `${label} · ${mine.length}` }), panel(folded(`cond-needs-${g}`, label, rows, 5)));
     }
     return sec('needs', '🙋', 'Needs you', `${items.length} waiting`, kids);

@@ -64,6 +64,16 @@ function needOf(n) {
   return out;
 }
 
+function startHereOf(x) {
+  if (!x || typeof x !== 'object') return null;
+  const rank = typeof x.rank === 'number' && Number.isFinite(x.rank) && x.rank >= 1 ? Math.round(x.rank) : null;
+  if (!rank) return null;
+  const one = (i) => (typeof i === 'string' && /^[A-Za-z0-9._~-]{1,120}$/.test(i) ? i : null);
+  const ids = (Array.isArray(x.ids) ? x.ids : [x.id]).map(one).filter(Boolean);
+  if (!ids.length || (Array.isArray(x.ids) && ids.length !== x.ids.length)) return null;
+  return { ids, rank, title: s(x.title, 300), value: s(x.value, 300), sensitivity: s(x.sensitivity, 300), effort: s(x.effort, 120), why: s(x.why, 400) };
+}
+
 function slotOf(p) {
   if (!p || typeof p !== 'object') return null;
   const item = s(p.item, 200);
@@ -96,6 +106,7 @@ export function conductorOf(raw) {
     queues,
     running_now: list(raw.running_now, (r) => (r && typeof r === 'object' ? { job: s(r.job, 200), machine: slug(r.machine), title: s(r.title, 300) } : null), 40),
     needs_jason: list(raw.needs_jason, needOf, 200),
+    start_here: list(raw.start_here, startHereOf, 5).sort((a, b) => a.rank - b.rank),
     posting_health: health ? { today: list(health.today, slotOf, 40), last_48h: s(health.last_48h, 1500), source: s(health.source, 700) } : null,
     live_changes: list(raw.live_changes, changeOf, 60),
     done_today: list(raw.done_today, (d) => (d && typeof d === 'object' ? { machine: slug(d.machine), time: stamp(d.time), title: s(d.title, 400) } : null), 60),
