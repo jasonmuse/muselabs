@@ -1,3 +1,4 @@
+import { live as readLive, sources } from './live.js';
 // Muse Feed's API: muselabs.app/feed/api/*, run by Cloudflare Pages Functions
 // (functions/feed/api/[[path]].js hands every request here).
 //
@@ -289,6 +290,7 @@ function vaultTrouble(status, what) {
 
 const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!, $working: String!, $jobs: String!, $home: String!, $posted: String!, $conductor: String!) {
   repository(owner: $owner, name: $name) {
+    ${sources}
     feed: object(expression: $feed) { ... on Blob { text } }
     prefs: object(expression: $prefs) { ... on Blob { text } }
     replies: object(expression: $replies) { ... on Tree { entries { name type object { ... on Blob { text } } } } }
@@ -335,7 +337,7 @@ async function readVault(env) {
     stream: parseJSON(repo.stream && repo.stream.text),
     saved: parseJSON(repo.saved && repo.saved.text),
     hub: parseJSON(repo.hub && repo.hub.text),
-    conductor: parseJSON(repo.conductor && repo.conductor.text),
+    conductor: readLive(parseJSON(repo.conductor && repo.conductor.text), repo),
     board: repo.board && typeof repo.board.text === 'string' ? repo.board.text : null,
     done: parseJSON(repo.done && repo.done.text),
     working: parseJSON(repo.working && repo.working.text),
@@ -528,7 +530,7 @@ function startHereOf(v) {
     });
   }
   out.sort((a, b) => a.rank - b.rank);
-  return out.length ? out.slice(0, 5) : null;
+  return out.length ? out.slice(0, 3) : null;
 }
 
 // 🟢 Activity (Dec 16, 2026): the truth about whether the system is working, computed from the same

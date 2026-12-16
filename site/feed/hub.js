@@ -484,13 +484,14 @@
       const bits = [];
       if (act && act.last_run_at) bits.push(`Last work${act.last_run_title ? `: ${act.last_run_title}` : ''} · ${ago(act.last_run_at)}`);
       bits.push('the Onyx lanes and the queue keeper check for work every 20 minutes, and the Mac and muse-pro runners take jobs the moment they land');
-      if (act && act.next_check_at) bits.push(`next check by ${new Date(ms(act.next_check_at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
-      return el('p', { class: 'faint hub-now-empty', text: `Nothing running this minute. ${bits.join(' · ')}.` });
+      if (act && ms(act.next_check_at)>Date.now()) bits.push(`next check by ${new Date(ms(act.next_check_at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+      return el('p', { class: 'faint hub-now-empty', text: `No live claim reported. ${bits.join(' · ')}.` });
     };
     const cadence = act ? el('p', { class: 'faint small hub-now-cadence', text: `Around the clock: the Onyx lanes and the queue keeper run every 20 min · the Mac and muse-pro runners take jobs as they land${act.generated_at ? ` · state checked ${ago(act.generated_at)}` : ''}` }) : null;
     const head = count ? ` · ${count} for you` : (act && act.runs_last_hour ? ` · ${act.runs_last_hour} finished in the last hour` : '');
     return el('div', { class: 'hub-now', role: 'group', 'aria-label': 'Working now' },
       el('p', { class: 'hub-sub' }, el('b', { text: 'Working now' }), head),
+      act ? el('p', {class:'hub-sub',text:act.runs_last_hour+' recent finishes · '+act.waiting_total+' waiting'}) : null,
       rows.length ? el('ul', { class: 'hub-now-list' }, rows) : idle(),
       extra.length ? fold('now-more', [el('span', { class: 'hub-h', text: `and ${extra.length} more` })], el('ul', { class: 'hub-now-list flat' }, extra)) : null,
       cadence);
@@ -687,7 +688,7 @@
   // named under it. Ranked items show once, here; the effort groups below hold the rest, so the
   // wall of needs becomes a ranked few and four folds (Dec 16, 2026).
   function startHereCards() {
-    const start = arr(hub.startHere).filter((x) => x && arr(x.ids).length && x.ids.every((id) => hub.needs.some((n) => n.id === id))).sort((a, b) => a.rank - b.rank).slice(0, 5);
+    const start = arr(hub.startHere).filter((x) => x && arr(x.ids).length && x.ids.every((id) => hub.needs.some((n) => n.id === id))).sort((a, b) => a.rank - b.rank).slice(0, 3);
     if (!start.length) return { cards: [], ids: new Set() };
     const byId = new Map(hub.needs.map((n) => [n.id, n]));
     const one = (x) => {
@@ -711,14 +712,11 @@
     const kids = [];
     const start = startHereCards();
     kids.push(...start.cards);
-    let first = true;
+
     for (const [g, label] of NEED_GROUPS) {
       const list = hub.needs.filter((x) => x.group === g && !start.ids.has(x.id));
       if (!list.length) continue;
-      // The first group stays open; the rest fold (Dec 16, 2026 calm pass). Nothing is removed or capped:
-      // every card is still on this page, one tap away, exactly as actionable as it was.
-      if (first) { first = false; kids.push(el('h3', { class: 'hub-need-group', text: `${label} · ${list.length}` }), el('div', { class: 'hub-cards' }, list.map(canonCard))); }
-      else kids.push(fold(`need-${g}`, [el('span', { class: 'hub-h', text: `${label} · ${list.length}` }), el('span', { class: 'faint', text: 'one tap away' })], el('div', { class: 'hub-cards' }, list.map(canonCard))));
+      kids.push(fold(`need-${g}`, [el('span', { class: 'hub-h', text: `${label} · ${list.length}` }), el('span', { class: 'faint', text: 'one tap away' })], el('div', { class: 'hub-cards' }, list.map(canonCard))));
     }
     return kids.length ? kids : el('p', { class: 'faint hub-now-empty', text: 'Nothing here. 🌿' });
   }
@@ -737,7 +735,7 @@
     const workingText = working > 0 ? `${working} working for you`
       : now.act && now.act.runs_last_hour > 0 ? `working for you · ${now.act.runs_last_hour} finished in the last hour`
         : now.act && now.act.last_run_at ? `last run ${ago(now.act.last_run_at)}`
-          : `${working} working for you`;
+          : 'no current claim reported';
     // The headline is the canonical count, the same count, or no number (One needs-Jason list rule).
     const totalNeeds = canonical ? canonical.length : all.length + (front ? front.needsCount + (front.replyN ? 1 : 0) : 0);
     const headline = canonical
@@ -753,9 +751,7 @@
     const yday = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
     const newCount = canonical ? canonical.filter((x) => str(x.added) >= yday).length : all.filter((a) => a.ask && ms(a.x.updated) > Date.now() - 864e5).length;
     const startIds = canonical ? new Set(arr(hub.startHere).flatMap((x) => arr(x && x.ids)).filter((id) => canonical.some((n) => n.id === id))) : new Set();
-    const firstGroupId = canonical ? (NEED_GROUPS.find(([g]) => canonical.some((y) => y.group === g && !startIds.has(y.id))) || [])[0] : null;
-    const firstGroup = canonical ? canonical.filter((x) => x.group === firstGroupId && !startIds.has(x.id)).length : 0;
-    const foldedCount = (canonical ? canonical.length - startIds.size - firstGroup : quiet.length) + (front && front.landed ? front.landed.length : 0);
+    const foldedCount = (canonical ? canonical.length - startIds.size : quiet.length) + (front && front.landed ? front.landed.length : 0);
     box.append(el('p', { class: 'hub-countline', text: `${canonical && !totalNeeds ? 'Nothing needs you' : `${totalNeeds} need you`} · ${newCount} new since yesterday · ${foldedCount} folded below, one tap away` }));
     // ⭐ Needs you: every open ask in one place, grouped by the effort it takes. Nothing is capped or tucked away.
     const isShip = (a) => !a.ask && !a.pr;
@@ -764,7 +760,7 @@
     const sitting = all.filter((a) => !quick.includes(a) && !calls.includes(a));
     const groups = [['⚡ Quick taps', quick], ['🗳️ Your call', calls], ['🪑 One sitting', sitting]].filter(([, l]) => l.length);
     const needsKids = canonical ? canonNeeds() : [];
-    if (!canonical) for (const [label, list] of groups) needsKids.push(el('h3', { class: 'hub-need-group', text: `${label} · ${list.length}` }), el('div', { class: 'hub-cards' }, list.map((a) => a.card(a.x))));
+    if (!canonical) for (const [label, list] of groups) needsKids.push(fold('fallback-'+label, [el('span',{text:label+' · '+list.length})],el('div',{class:'hub-cards'},list.map(a=>a.card(a.x)))));
     // Posts waiting on Jason are canonical items too (the lane mirrors post OKs into needs_jason and
     // drops them when they queue), so with the canonical list these lines are doors to the Social tab
     // and carry no count of their own; without it they keep the Social count, as before.

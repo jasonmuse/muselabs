@@ -1,3 +1,4 @@
+import { live as readLive, sources } from './live.js';
 // 🎛️ Conductor on muselabs.app/feed (Moo, Dec 16: "fuck the spaces, fuck the artifacts" — Conductor's home is
 // this site, fed by the vault, so every agent and no agent owns the surface).
 //
@@ -106,7 +107,7 @@ export function conductorOf(raw) {
     queues,
     running_now: list(raw.running_now, (r) => (r && typeof r === 'object' ? { job: s(r.job, 200), machine: slug(r.machine), title: s(r.title, 300) } : null), 40),
     needs_jason: list(raw.needs_jason, needOf, 200),
-    start_here: list(raw.start_here, startHereOf, 5).sort((a, b) => a.rank - b.rank),
+    start_here: list(raw.start_here, startHereOf, 3).sort((a, b) => a.rank - b.rank),
     posting_health: health ? { today: list(health.today, slotOf, 40), last_48h: s(health.last_48h, 1500), source: s(health.source, 700) } : null,
     live_changes: list(raw.live_changes, changeOf, 60),
     done_today: list(raw.done_today, (d) => (d && typeof d === 'object' ? { machine: slug(d.machine), time: stamp(d.time), title: s(d.title, 400) } : null), 60),
@@ -119,6 +120,7 @@ export function conductorOf(raw) {
 
 const STATE_QUERY = `query($owner: String!, $name: String!, $state: String!) {
   repository(owner: $owner, name: $name) {
+    ${sources}
     state: object(expression: $state) { ... on Blob { text } }
   }
 }`;
@@ -142,7 +144,7 @@ export function makeConductorRoutes(h) {
     const repo = j.data && j.data.repository;
     if (!repo) throw new HttpError(503, 'vault_key', 'the vault key can’t see the feed’s repo');
     const text = repo.state && typeof repo.state.text === 'string' ? repo.state.text : null;
-    const out = { conductor: text ? conductorOf(parseJSON(text)) : null };
+    const out = { conductor: text ? conductorOf(readLive(parseJSON(text), repo)) : null };
     const etag = `W/"${await digest(JSON.stringify(out))}"`;
     if (ctx.request.headers.get('if-none-match') === etag) return json(null, 304, { etag });
     return json(out, 200, { etag });
