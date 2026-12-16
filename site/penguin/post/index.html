@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Muse Penguin: join the penguin post</title>
+    <meta
+      name="description"
+      content="Tiny pixel penguins that live on your desktop. Join the penguin post: one short email when something real happens, the demo, the Steam page, launch day."
+    />
+    <link rel="canonical" href="https://muselabs.app/penguin/post/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Muse Labs" />
+    <meta property="og:url" content="https://muselabs.app/penguin/post/" />
+    <meta property="og:title" content="Muse Penguin: join the penguin post" />
+    <meta property="og:description" content="It starts with one egg. Join the penguin post and hear the day each step lands." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:image" content="https://muselabs.app/assets/work/muse-penguin.jpg" />
+    <meta name="theme-color" content="#0E0D13" />
+    <link rel="icon" href="/assets/work/muse-penguin-icon.png" />
+    <link rel="apple-touch-icon" href="/assets/work/muse-penguin-touch.png" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <script src="/assets/motion.js" defer></script>
+    <style>
+      .brand img { image-rendering: pixelated; border-radius: 8px; }
+      .post-form { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 26px auto 10px; max-width: 520px; }
+      .post-form input[type="email"] {
+        flex: 1 1 260px; padding: 13px 16px; border-radius: 999px; border: 1px solid var(--border);
+        background: var(--surface); color: var(--text); font: inherit;
+      }
+      .post-form button {
+        padding: 13px 26px; border-radius: 999px; border: 0; cursor: pointer;
+        background: var(--primary); color: #12101d; font: inherit; font-weight: 700;
+      }
+      .post-note { max-width: 560px; margin: 0 auto; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/penguin/"><img src="/assets/work/muse-penguin-icon.png" alt="" width="32" height="32" />Muse Penguin</a>
+      <nav>
+        <a href="/penguin/">The penguins</a>
+        <a href="#join">Join the post</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Tiny pixel penguins that <span class="grad">live on your desktop.</span></h1>
+        <p class="lede">
+          It starts with one egg. It hatches, you name them, they break out onto your desktop, and then, slowly, there is a whole
+          colony living next to your work: napping on your windows, fishing through the ice, fighting over nothing, dancing to
+          your music.
+        </p>
+        <p class="lede"><strong>The demo is coming first.</strong> A free, friendly start-of-a-colony demo, Windows first.<br />
+        <strong>Then early access,</strong> when the colony is ready for everyone.</p>
+      </section>
+
+      <section id="join" class="section post-note">
+        <h2>Want to know the day each one lands?</h2>
+        <p><strong>Join the penguin post.</strong> One short email when something real happens: the demo, the Steam page, launch day. No weekly spam, no penguin facts you did not ask for. (Ok, maybe one penguin fact.)</p>
+        <!--
+          EMAIL LIST PLACEHOLDER, staged 2026-12-15, do not ship as-is:
+          The form below is not wired to any provider yet. When Jason creates the
+          email-list account (his step, Dec 16), replace the form's action value
+          EMAIL_PROVIDER_FORM_ENDPOINT with the provider's real form endpoint.
+          Nothing else on this page needs to change.
+        -->
+        <form class="post-form" method="post" action="EMAIL_PROVIDER_FORM_ENDPOINT">
+          <label class="post-note" for="penguin-post-email" style="flex-basis: 100%">join the penguin post</label>
+          <input id="penguin-post-email" type="email" name="email" placeholder="you@example.com" autocomplete="email" required />
+          <button type="submit">join</button>
+        </form>
+        <p class="fine">One email per real moment. That is the whole deal.<br />
+        We never share your address. Unsubscribe in one click, the penguins will understand.</p>
+        <p>
+          Meanwhile: the penguins post clips every week at @muse.penguin. Start with the pause that started all this.
+        </p>
+        <p class="fine">Made by Muse Labs, one person and a lot of penguins.</p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>© 2026 Jason Muse</span>
+      <a href="/">Muse Labs</a>
+      <a href="/penguin/privacy">Privacy</a>
+      <a href="mailto:admin@muselabs.app">admin@muselabs.app</a>
+    </footer>
+  </body>
+</html>
