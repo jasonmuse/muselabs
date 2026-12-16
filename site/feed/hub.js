@@ -11,6 +11,12 @@
 // an answered note after 3 days).
 // - What it shows comes with the feed (GET /feed/api/feed › hub): hub.json in the vault, Muse OS's mirror of the
 //   claude.ai Muse Hub, written by scripts/hub_sync.py site after every Muse Hub change.
+// - ⭐ Needs you and its headline count come from the ONE canonical list (Dec 16, 2026): Conductor
+//   state.json's needs_jason, which the API passes inside the hub payload as `needs` (Notes/Muse OS/
+//   One needs-Jason list.md). When `needs` is there, the section lists exactly those items and the
+//   headline is exactly their count: hub.json's own pool and the Social count no longer add to it.
+//   When `needs` is missing (the state file could not be read), the headline shows no number at all
+//   and the section falls back to the hub.json pool, unverified. Cancelled items never re-enter.
 // - What he taps goes out the way everything on this site does (POST /feed/api/send): a reply file in the vault and
 //   a ping to Muse OS, which does it the Muse Hub way and answers in that file. A step's ✓ is item
 //   "hub:step:<id>", a question's pick "hub:q:<id>", a note "hub:note".
@@ -703,17 +709,44 @@
     return el('div', { class: 'hub-skel', 'aria-hidden': 'true' }, [0, 1, 2].map(() => el('div', { class: 'hub-card shimmer' }, el('i'), el('i'), el('i'))));
   }
 
+  // ---------- ⭐ Needs you, canonical: the Conductor list, drawn plainly ----------
+  // Canonical items are not hub steps: there is no ✓ to send for them. A card shows what Jason must
+  // do, what it unblocks, and its link when it has one. Grouped by the list's own groups.
+  const NEED_GROUPS = [['taps', '⚡ Quick taps'], ['decisions', '🗳️ Your call'], ['sitting', '🪑 One sitting'], ['judging', '👀 Your look']];
+  function canonCard(x) {
+    const kids = [el('span', { class: 'hub-rowtitle' }, inline(x.title))];
+    if (x.unblocks) kids.push(el('p', { class: 'hub-line' }, inline(x.unblocks)));
+    const foot = [];
+    if (x.added) foot.push(el('span', { class: 'faint small', text: `since ${x.added}` }));
+    if (x.link) foot.push(el('a', { class: 'btn small', href: x.link, target: '_blank', rel: 'noopener', text: 'Open ›' }));
+    if (foot.length) kids.push(el('div', { class: 'hub-row' }, foot));
+    return el('div', { class: 'hub-card' }, kids);
+  }
+  function canonNeeds() {
+    const kids = [];
+    for (const [g, label] of NEED_GROUPS) {
+      const list = hub.needs.filter((x) => x.group === g);
+      if (list.length) kids.push(el('h3', { class: 'hub-need-group', text: `${label} · ${list.length}` }), el('div', { class: 'hub-cards' }, list.map(canonCard)));
+    }
+    return kids.length ? kids : el('p', { class: 'faint hub-now-empty', text: 'Nothing here. 🌿' });
+  }
+
   function build() {
     const box = el('div', { class: 'hub-in' });
     if (!hub) { box.append(skeleton()); return box; }
+    const canonical = Array.isArray(hub.needs) ? hub.needs : null; // null = the state file could not be read
     const { all, money: moneyTodo, quiet } = sorted();
     let front = null;
     try { front = window.MuseSocial && window.MuseSocial.front ? window.MuseSocial.front() : null; } catch { front = null; }
     const working = nowItems().count;
-    const totalNeeds = all.length + (front ? front.needsCount + (front.replyN ? 1 : 0) : 0);
+    // The headline is the canonical count, the same count, or no number (One needs-Jason list rule).
+    const totalNeeds = canonical ? canonical.length : all.length + (front ? front.needsCount + (front.replyN ? 1 : 0) : 0);
+    const headline = canonical
+      ? (totalNeeds ? `${totalNeeds === 1 ? 'One thing needs' : `${totalNeeds} things need`} you` : 'Nothing needs you')
+      : 'Things need you · count not checked';
     box.append(el('div', { class: 'hub-calm', style: 'view-transition-name: hub-calm' },
-      el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: totalNeeds ? '👋' : '🌿' }),
-      el('p', {}, el('b', { text: totalNeeds ? `${totalNeeds === 1 ? 'One thing needs' : `${totalNeeds} things need`} you` : 'Nothing needs you' }), ` · ${working} working for you`),
+      el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: canonical && !totalNeeds ? '🌿' : '👋' }),
+      el('p', {}, el('b', { text: headline }), ` · ${working} working for you`),
       el('span', { class: 'faint small', text: hub.at ? ago(hub.at) : '' })));
     // ⭐ Needs you: every open ask in one place, grouped by the effort it takes. Nothing is capped or tucked away.
     const isShip = (a) => !a.ask && !a.pr;
@@ -721,13 +754,16 @@
     const calls = all.filter((a) => !quick.includes(a) && a.card === questionCard);
     const sitting = all.filter((a) => !quick.includes(a) && !calls.includes(a));
     const groups = [['⚡ Quick taps', quick], ['🗳️ Your call', calls], ['🪑 One sitting', sitting]].filter(([, l]) => l.length);
-    const needsKids = [];
-    for (const [label, list] of groups) needsKids.push(el('h3', { class: 'hub-need-group', text: `${label} · ${list.length}` }), el('div', { class: 'hub-cards' }, list.map((a) => a.card(a.x))));
-    if (front && front.needsLines.length) needsKids.push(el('h3', { class: 'hub-need-group', text: `📣 Posts · ${front.needsCount}` }),
+    const needsKids = canonical ? canonNeeds() : [];
+    if (!canonical) for (const [label, list] of groups) needsKids.push(el('h3', { class: 'hub-need-group', text: `${label} · ${list.length}` }), el('div', { class: 'hub-cards' }, list.map((a) => a.card(a.x))));
+    // Posts waiting on Jason are canonical items too (the lane mirrors post OKs into needs_jason and
+    // drops them when they queue), so with the canonical list these lines are doors to the Social tab
+    // and carry no count of their own; without it they keep the Social count, as before.
+    if (front && front.needsLines.length) needsKids.push(el('h3', { class: 'hub-need-group', text: canonical ? '📣 Posts' : `📣 Posts · ${front.needsCount}` }),
       el('div', { class: 'hub-cards' }, front.needsLines.slice(0, 6).map((l) => el('button', { type: 'button', class: 'hub-card hub-doorcard', onclick: () => goTab('social') },
         el('span', { class: 'hub-rowtitle', text: l.label }), el('span', { class: 'hub-rowsub', text: l.sub })))));
     if (front && front.replyN) needsKids.push(el('button', { type: 'button', class: 'btn small hub-door', text: `💬 ${front.replyN} ${front.replyN === 1 ? 'comment' : 'comments'} to answer · in the Social tab ›`, onclick: () => goTab('social') }));
-    if (quiet.length) needsKids.push(fold('quiet', [el('span', { class: 'hub-h', text: `💤 Gone quiet · ${quiet.length}` }), el('span', { class: 'faint', text: 'their date went by' })], el('div', { class: 'hub-cards rows' }, quiet.map((a) => a.card(a.x, true)))));
+    if (!canonical && quiet.length) needsKids.push(fold('quiet', [el('span', { class: 'hub-h', text: `💤 Gone quiet · ${quiet.length}` }), el('span', { class: 'faint', text: 'their date went by' })], el('div', { class: 'hub-cards rows' }, quiet.map((a) => a.card(a.x, true)))));
     box.append(sec('⭐', 'Needs you', 'everything, grouped by effort', needsKids.length ? needsKids : el('p', { class: 'faint hub-now-empty', text: 'Nothing here. 🌿' })));
     const lines = (items) => el('ul', { class: 'front-lines' }, items.map((l) => el('li', {}, el('b', { text: l.label }), el('span', { text: l.sub }))));
     if (front && front.upcoming.length) box.append(sec('📅', 'Coming up', 'posts, next first', el('div', { class: 'hub-panel' }, lines(front.upcoming))));
@@ -810,4 +846,5 @@
   document.addEventListener('DOMContentLoaded', () => paint());
   addEventListener('hashchange', () => { if (location.hash === '#home') { homed = false; painted = ''; paint(true); } });
 })();
+
 

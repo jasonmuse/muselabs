@@ -287,7 +287,7 @@ function vaultTrouble(status, what) {
   return new HttpError(502, 'github', `${what} ${status}`);
 }
 
-const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!, $working: String!, $jobs: String!, $home: String!, $posted: String!) {
+const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $prefs: String!, $replies: String!, $stream: String!, $saved: String!, $hub: String!, $board: String!, $done: String!, $working: String!, $jobs: String!, $home: String!, $posted: String!, $conductor: String!) {
   repository(owner: $owner, name: $name) {
     feed: object(expression: $feed) { ... on Blob { text } }
     prefs: object(expression: $prefs) { ... on Blob { text } }
@@ -295,6 +295,7 @@ const VAULT_QUERY = `query($owner: String!, $name: String!, $feed: String!, $pre
     stream: object(expression: $stream) { ... on Blob { text } }
     saved: object(expression: $saved) { ... on Blob { text } }
     hub: object(expression: $hub) { ... on Blob { text } }
+    conductor: object(expression: $conductor) { ... on Blob { text } }
     board: object(expression: $board) { ... on Blob { text } }
     done: object(expression: $done) { ... on Blob { text } }
     working: object(expression: $working) { ... on Blob { text } }
@@ -314,7 +315,7 @@ async function readVault(env) {
     headers: ghHeaders(env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
     body: JSON.stringify({
       query: VAULT_QUERY,
-      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md`, done: at('done.json'), working: at('working.json'), jobs: `${CONFIG.branch}:Jobs/running`, home: at('home.json'), posted: `${CONFIG.branch}:Notes/Poster/posted.jsonl` },
+      variables: { owner: where.owner, name: where.repo, feed: at('feed.json'), prefs: at('prefs.json'), replies: at('replies'), stream: at('stream.json'), saved: at('saved.json'), hub: at('hub.json'), board: `${CONFIG.branch}:Projects board.md`, done: at('done.json'), working: at('working.json'), jobs: `${CONFIG.branch}:Jobs/running`, home: at('home.json'), posted: `${CONFIG.branch}:Notes/Poster/posted.jsonl`, conductor: `${CONFIG.branch}:Notes/Muse OS/Conductor state.json` },
     }),
   });
   if (!r.ok) throw vaultTrouble(r.status, 'read');
@@ -334,6 +335,7 @@ async function readVault(env) {
     stream: parseJSON(repo.stream && repo.stream.text),
     saved: parseJSON(repo.saved && repo.saved.text),
     hub: parseJSON(repo.hub && repo.hub.text),
+    conductor: parseJSON(repo.conductor && repo.conductor.text),
     board: repo.board && typeof repo.board.text === 'string' ? repo.board.text : null,
     done: parseJSON(repo.done && repo.done.text),
     working: parseJSON(repo.working && repo.working.text),
@@ -479,6 +481,28 @@ function hubOf(v) {
   out.money = moneyOf(v.money);
   return out;
 }
+// ⭐ Needs you, canonical (Dec 16, 2026): Conductor state.json's needs_jason is the one "needs Jason"
+// list (vault Notes/Muse OS/One needs-Jason list.md). It rides inside the hub payload as `needs`, so
+// the Hub's Needs you section and its headline count come from that list alone, never from hub.json's
+// own pool plus a second count from Social. Only the known fields pass, capped; a link is https or
+// null. Returns null when the state file could not be read, so the page can tell "not checked" from
+// "nothing needs you" (an empty list is a real answer; a missing file is not).
+const NEEDS_GROUPS = ['taps', 'sitting', 'decisions', 'judging'];
+function needsOf(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.needs_jason)) return null;
+  const idOk = (s) => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(s);
+  const https = (u) => (typeof u === 'string' && /^https:\/\/\S+$/.test(u) && u.length <= 800 ? u : null);
+  const day = (d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '');
+  return v.needs_jason.filter((x) => x && typeof x === 'object' && idOk(x.id)).slice(0, 80).map((x) => ({
+    id: x.id,
+    group: NEEDS_GROUPS.includes(x.group) ? x.group : 'sitting',
+    title: clean(x.title, 300),
+    unblocks: clean(x.unblocks, 300),
+    link: https(x.link),
+    added: day(x.added),
+  }));
+}
+
 // 💸 Money on the Hub (Dec 11): 💳 perks with the day each window closes (muse-os scripts/perks.py writes them from
 // Notes/Money/Perks.md) and a few one-liners. Only these fields pass, each capped; a link is https only.
 function moneyOf(m) {
@@ -556,7 +580,7 @@ async function getFeed(ctx) {
     replies: v.replies.slice(0, 60).map(publicReply),
     saved: savedList(v.saved),
     stream: { interests: interestsOf(v.stream) },
-    hub: hubOf(v.hub),
+    hub: (() => { const h = hubOf(v.hub); if (h) h.needs = needsOf(v.conductor); return h; })(),
     working: { sessions: workingOf(v.working), jobs: v.running || [] },
     projects: parseBoard(v.board),
     done: doneOf(v.done),
@@ -975,3 +999,4 @@ async function saveStory(ctx) {
     }
   }
 }
+

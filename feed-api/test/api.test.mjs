@@ -60,6 +60,7 @@ function fakeWorld() {
       assert.equal(q.variables.replies, `main:${state.dir ? `${state.dir}/` : ''}replies`);
       assert.equal(q.variables.stream, `main:${state.dir ? `${state.dir}/` : ''}stream.json`);
       assert.equal(q.variables.saved, `main:${state.dir ? `${state.dir}/` : ''}saved.json`);
+      assert.equal(q.variables.conductor, 'main:Notes/Muse OS/Conductor state.json');
       const entries = [...files]
         .filter(([k]) => k.startsWith('replies/'))
         .map(([k, v]) => ({ name: k.slice('replies/'.length), type: 'blob', object: { text: v.text } }));
@@ -72,6 +73,7 @@ function fakeWorld() {
             stream: files.has('stream.json') ? { text: files.get('stream.json').text } : null,
             saved: files.has('saved.json') ? { text: files.get('saved.json').text } : null,
             hub: files.has('hub.json') ? { text: files.get('hub.json').text } : null,
+            conductor: files.has('conductor.json') ? { text: files.get('conductor.json').text } : null,
             working: files.has('working.json') ? { text: files.get('working.json').text } : null,
             home: files.has('home.json') ? { text: files.get('home.json').text } : null,
             jobs: files.has('jobs-running') ? { entries: JSON.parse(files.get('jobs-running').text) } : null,
@@ -977,6 +979,24 @@ test('the feed brings the Hub mirror with only its known lists, and a Hub tap pi
   assert.doesNotMatch(pings()[0], /Off my list/, 'the ping never carries his words');
 });
 
+test('the Hub carries the canonical needs list from Conductor state.json, field by field, or null without it', async () => {
+  const s = await signIn();
+  world.files.set('hub.json', { text: JSON.stringify({ at: '2026-12-16T13:00:00Z', steps: [] }), sha: 'h9' });
+  let r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.equal(r.json.hub.needs, null, 'no state file: needs is null, not an empty list');
+  world.files.set('conductor.json', { text: JSON.stringify({ needs_jason: [
+    { id: 'reboot-muse-pro', group: 'taps', title: 'Sign in to muse-pro', unblocks: 'The queued jobs start', link: null, added: '2026-12-15', secret: 'nope' },
+    { id: 'Bad Id', group: 'taps', title: 'dropped: bad id' },
+    { id: 'odd-group', group: 'whenever', title: 'Odd group lands as sitting', unblocks: '', link: 'http://plain.example/', added: 'soon' },
+    'junk',
+  ], other: 'nope' }), sha: 'c1' });
+  r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.deepEqual(r.json.hub.needs, [
+    { id: 'reboot-muse-pro', group: 'taps', title: 'Sign in to muse-pro', unblocks: 'The queued jobs start', link: null, added: '2026-12-15' },
+    { id: 'odd-group', group: 'sitting', title: 'Odd group lands as sitting', unblocks: '', link: null, added: '' },
+  ]);
+});
+
 test('the Hub brings 💸 Money: perks and lines field by field, a bad date or link dropped, and a perk tap pings', async () => {
   const s = await signIn();
   world.files.set('hub.json', { text: JSON.stringify({ at: '2026-12-11T13:00:00Z', steps: [], money: { at: '2026-12-11T09:43:00Z', secret: 'nope',
@@ -1198,3 +1218,4 @@ test('Social: a Social tap is saved like any reply and pings the Social Hub way,
   await call('POST', 'send', { cookies: { mf_s: s }, body: { item: 'social:whatever:x', about: 'x', text: 'y' } });
   assert.match(pings()[1], / · tap: Moo tapped "a tap"/);
 });
+
