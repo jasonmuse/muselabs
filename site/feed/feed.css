@@ -1314,6 +1314,9 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hub-calm p { margin: 0; flex: 1; min-width: 0; font-size: 15px; color: var(--muted); }
 .hub-calm b { color: var(--fg); font-weight: 750; }
 .hub-calm-icon { font-size: 20px; }
+.hub-calm.home-calm { flex-wrap: wrap; }
+.hub-calm.home-calm > .small { flex: 1 1 100%; }
+.hub-countline { margin: 0; padding: 0 4px; font-size: 13.5px; color: var(--muted); }
 .sessions { font-size: 14px; font-variant-numeric: tabular-nums; min-width: 0; }
 .session-list, .usage-key { padding: 0; margin: 0; list-style: none; max-height: 246px; overflow: auto; scrollbar-width: thin; }
 .session-row { display: grid; grid-template-columns: minmax(0,1fr) 67px 57px; gap: 4px; align-items: center; text-align: right; padding: 10px 0; border-bottom: 1px solid var(--line); }

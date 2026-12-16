@@ -724,9 +724,14 @@
   }
   function canonNeeds() {
     const kids = [];
+    let first = true;
     for (const [g, label] of NEED_GROUPS) {
       const list = hub.needs.filter((x) => x.group === g);
-      if (list.length) kids.push(el('h3', { class: 'hub-need-group', text: `${label} · ${list.length}` }), el('div', { class: 'hub-cards' }, list.map(canonCard)));
+      if (!list.length) continue;
+      // The first group stays open; the rest fold (Dec 16, 2026 calm pass). Nothing is removed or capped:
+      // every card is still on this page, one tap away, exactly as actionable as it was.
+      if (first) { first = false; kids.push(el('h3', { class: 'hub-need-group', text: `${label} · ${list.length}` }), el('div', { class: 'hub-cards' }, list.map(canonCard))); }
+      else kids.push(fold(`need-${g}`, [el('span', { class: 'hub-h', text: `${label} · ${list.length}` }), el('span', { class: 'faint', text: 'one tap away' })], el('div', { class: 'hub-cards' }, list.map(canonCard))));
     }
     return kids.length ? kids : el('p', { class: 'faint hub-now-empty', text: 'Nothing here. 🌿' });
   }
@@ -748,6 +753,14 @@
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: canonical && !totalNeeds ? '🌿' : '👋' }),
       el('p', {}, el('b', { text: headline }), ` · ${working} working for you`),
       el('span', { class: 'faint small', text: hub.at ? ago(hub.at) : '' })));
+    // The count line (Dec 16, 2026 calm pass): how many need him, how many are new since yesterday, and how
+    // many sit folded below, all counted from the same lists this page draws, so the calm is a number he can
+    // check rather than a promise. Folded never means gone: one tap opens any of it.
+    const yday = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const newCount = canonical ? canonical.filter((x) => str(x.added) >= yday).length : all.filter((a) => a.ask && ms(a.x.updated) > Date.now() - 864e5).length;
+    const firstGroup = canonical ? canonical.filter((x) => x.group === (NEED_GROUPS.find(([g]) => canonical.some((y) => y.group === g)) || [])[0]).length : 0;
+    const foldedCount = (canonical ? canonical.length - firstGroup : quiet.length) + (front && front.landed ? front.landed.length : 0);
+    box.append(el('p', { class: 'hub-countline', text: `${canonical && !totalNeeds ? 'Nothing needs you' : `${totalNeeds} need you`} · ${newCount} new since yesterday · ${foldedCount} folded below, one tap away` }));
     // ⭐ Needs you: every open ask in one place, grouped by the effort it takes. Nothing is capped or tucked away.
     const isShip = (a) => !a.ask && !a.pr;
     const quick = all.filter((a) => isShip(a) || (a.ask && minutesOf(a.x) > 0 && minutesOf(a.x) <= 5));
@@ -767,7 +780,7 @@
     box.append(sec('⭐', 'Needs you', 'everything, grouped by effort', needsKids.length ? needsKids : el('p', { class: 'faint hub-now-empty', text: 'Nothing here. 🌿' })));
     const lines = (items) => el('ul', { class: 'front-lines' }, items.map((l) => el('li', {}, el('b', { text: l.label }), el('span', { text: l.sub }))));
     if (front && front.upcoming.length) box.append(sec('📅', 'Coming up', 'posts, next first', el('div', { class: 'hub-panel' }, lines(front.upcoming))));
-    if (front && front.landed.length) box.append(sec('✅', 'Landed lately', 'the last 7 days', el('div', { class: 'hub-panel' }, lines(front.landed))));
+    if (front && front.landed.length) box.append(fold('landed', [el('span', { class: 'hub-h', text: '✅ Landed lately' }), el('span', { class: 'faint', text: `${front.landed.length} in the last 7 days` })], el('div', { class: 'hub-panel' }, lines(front.landed))));
     if (front && front.broken.length) box.append(sec('⚠️', 'Broken', 'in plain words', el('div', { class: 'hub-panel' }, lines(front.broken))));
     box.append(el('section', { class: 'hub-sec', 'aria-label': 'Working now' }, workingNow()));
     box.append(sessionsPanel());

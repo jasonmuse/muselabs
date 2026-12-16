@@ -284,7 +284,7 @@
     if (!parts.length) { box.append(el('p', { class: 'faint proj-none', text: 'Home is empty for now. Muse OS fills it every morning.' })); return box; }
     const updatedDate = home.updated ? new Date(home.updated) : null;
     const updatedLabel = updatedDate && !isNaN(updatedDate) ? `Updated ${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }).format(updatedDate)}` : '';
-    box.append(el('div', { class: 'hub-calm' },
+    box.append(el('div', { class: 'hub-calm home-calm' },
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: '🏠' }),
       el('p', {}, el('b', { text: 'Home' }), ' · everything in one calm place'),
       el('span', { class: 'small' }, el('b', { text: updatedLabel }))));
