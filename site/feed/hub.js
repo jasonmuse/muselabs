@@ -17,6 +17,16 @@
 //   headline is exactly their count: hub.json's own pool and the Social count no longer add to it.
 //   When `needs` is missing (the state file could not be read), the headline shows no number at all
 //   and the section falls back to the hub.json pool, unverified. Cancelled items never re-enter.
+// - 🟢 Working now tells the truth (Dec 16, 2026): the API also passes `activity`, computed from the
+//   same Conductor state (what finished in the last hour, when the last run was, the queues, the
+//   standing cadence), because working.json only holds chat sessions that report themselves and
+//   Jobs/running is empty between jobs — together they read "0 working · All quiet" over a system
+//   that had run minutes before (Moo's paste, Dec 16, 2026, ~2:30 PM ET). The headline never shows
+//   0 working while the system ran within the hour, and an idle minute says when the last work ran
+//   and what runs next. ⭐ Start here (hub.startHere) ranks the top of the canonical list by
+//   (value × time sensitivity) ÷ his effort; the effort groups below hold the rest. The 🧭 Sessions
+//   dump is off this page (Dec 16, 2026): 116 rows of past days' token counts were noise here; the
+//   sessions data itself still lives behind its API, and its triage is vault work, not a deletion.
 // - What he taps goes out the way everything on this site does (POST /feed/api/send): a reply file in the vault and
 //   a ping to Muse OS, which does it the Muse Hub way and answers in that file. A step's ✓ is item
 //   "hub:step:<id>", a question's pick "hub:q:<id>", a note "hub:note".
@@ -430,6 +440,9 @@
   // Sessions say they started and finished themselves (working.json, one script call each, no tokens); jobs are the
   // files Muse Runner holds in Jobs/running; builds come live from GitHub with the PR list. A finished session
   // stays a few minutes with a ✓, then fades out. Three rows show; more fold under "and N more".
+  // The standing machinery (the Onyx lanes, the queue keeper, the runners) never writes working.json and only
+  // passes through Jobs/running, so Conductor state's own record rides along in hub.activity: jobs it counts
+  // as running, and what it finished in the last hour. Without it this section read empty all day (Dec 16, 2026).
   const GONE_MS = 4 * 60e3; const NOW_ROWS = 3;
   function long(v) {
     const t = ms(v); if (!t) return '';
@@ -442,10 +455,15 @@
     const known = new Map(arr(hub && hub.jobs && hub.jobs.running).map((r) => [str(r.id), r]));
     const jobs = (w.jobs ? arr(w.jobs) : arr(hub && hub.jobs && hub.jobs.running)).map((j) => ({ ...known.get(str(j.id)), ...j, started: (known.get(str(j.id)) || {}).started || j.started }));
     const builds = host() && host().liveBuilds ? arr(host().liveBuilds()) : [];
-    return { sessions, jobs, builds, count: sessions.filter((x) => x.state !== 'done').length + jobs.length + builds.length };
+    const act = (hub && hub.activity) || null;
+    const jobTitles = new Set(jobs.map((j) => str(j.title)));
+    const stateJobs = act ? arr(act.running_now).filter((r) => r.title && !jobTitles.has(str(r.title))).map((r) => ({ id: `state-${r.title}`, title: r.title, machine: r.machine, started: '' })) : [];
+    const allJobs = [...jobs, ...stateJobs];
+    const recent = act ? arr(act.recent).filter((r) => r.title && !jobTitles.has(str(r.title))) : [];
+    return { sessions, jobs: allJobs, builds, recent, act, count: sessions.filter((x) => x.state !== 'done').length + allJobs.length + builds.length };
   }
   function workingNow() {
-    const { sessions, jobs, builds, count } = nowItems();
+    const { sessions, jobs, builds, recent, act, count } = nowItems();
     const row = (key, icon, title, sub, url, done = false) => el('li', { class: `hub-now-row${done ? ' gone' : ''}`, style: `view-transition-name: w-${vt(key)}` },
       el('span', { class: `hub-pulse${done ? ' ok' : ''}`, 'aria-hidden': 'true', text: done ? '✓' : '' }),
       el('div', { class: 'hub-now-main' },
@@ -456,12 +474,26 @@
         x.state === 'done' ? `done${x.note ? ` · ${str(x.note)}` : ''}` : [str(x.task), x.started ? `for ${long(x.started)}` : ''].filter(Boolean).join(' · '), x.url, x.state === 'done')),
       ...jobs.map((j) => row(`j${j.id}`, '🖥️', str(j.title), [str(j.machine) || 'your computer', j.started ? `for ${long(j.started)}` : 'running'].join(' · '), j.url)),
       ...builds.map((b) => row(`b${b.url}`, '🛠️', `${str(b.repo)}: ${str(b.title)}`, [str(b.what), b.started ? `for ${long(b.started)}` : 'building'].filter(Boolean).join(' · '), b.url)),
+      ...recent.map((r) => row(`r${r.time}${r.title}`, '✅', str(r.title), [str(r.machine), `finished ${ago(r.time)}`].filter(Boolean).join(' · '), null, true)),
     ];
     const extra = rows.length > NOW_ROWS + 1 ? rows.splice(NOW_ROWS) : [];
+    // An idle minute is stated honestly, never as "all quiet" (Dec 16, 2026): when the last work ran,
+    // and what runs next on its own. The cadence line rides under live rows too, so the standing
+    // machinery is visible even when a lane happens to be between runs.
+    const idle = () => {
+      const bits = [];
+      if (act && act.last_run_at) bits.push(`Last work${act.last_run_title ? `: ${act.last_run_title}` : ''} · ${ago(act.last_run_at)}`);
+      bits.push('the Onyx lanes and the queue keeper check for work every 20 minutes, and the Mac and muse-pro runners take jobs the moment they land');
+      if (act && act.next_check_at) bits.push(`next check by ${new Date(ms(act.next_check_at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+      return el('p', { class: 'faint hub-now-empty', text: `Nothing running this minute. ${bits.join(' · ')}.` });
+    };
+    const cadence = act ? el('p', { class: 'faint small hub-now-cadence', text: `Around the clock: the Onyx lanes and the queue keeper run every 20 min · the Mac and muse-pro runners take jobs as they land${act.generated_at ? ` · state checked ${ago(act.generated_at)}` : ''}` }) : null;
+    const head = count ? ` · ${count} for you` : (act && act.runs_last_hour ? ` · ${act.runs_last_hour} finished in the last hour` : '');
     return el('div', { class: 'hub-now', role: 'group', 'aria-label': 'Working now' },
-      el('p', { class: 'hub-sub' }, el('b', { text: 'Working now' }), count ? ` · ${count} for you` : ''),
-      rows.length ? el('ul', { class: 'hub-now-list' }, rows) : el('p', { class: 'faint hub-now-empty', text: 'All quiet. Things show here the moment they start.' }),
-      extra.length ? fold('now-more', [el('span', { class: 'hub-h', text: `and ${extra.length} more` })], el('ul', { class: 'hub-now-list flat' }, extra)) : null);
+      el('p', { class: 'hub-sub' }, el('b', { text: 'Working now' }), head),
+      rows.length ? el('ul', { class: 'hub-now-list' }, rows) : idle(),
+      extra.length ? fold('now-more', [el('span', { class: 'hub-h', text: `and ${extra.length} more` })], el('ul', { class: 'hub-now-list flat' }, extra)) : null,
+      cadence);
   }
 
   // ---------- 💸 Money ----------
@@ -530,7 +562,7 @@
   // One fold, one row per job, grouped by computer: what's running now (live from Jobs/running, with how long), what's
   // next in line (Jobs/*.md, with a "not before" time when it has one), then what's parked and the last few finished
   // (✅ or ❌ with its first result line). Every row opens its job file. Nothing here needs a tap, so it stays folded.
-  const MACHINE = { mac: ['🖥️', 'Mac'], 'muse-pro': ['💻', 'muse-pro'], any: ['✨', 'Whichever is free'] };
+  const MACHINE = { mac: ['🖥️', 'Mac'], 'muse-pro': ['💻', 'muse-pro'], 'onyx-vm': ['🖥️', 'Onyx VM'], any: ['✨', 'Whichever is free'] };
   const machineOf = (j) => str(j.machine).toLowerCase().trim() || 'any';
   const notBefore = (v) => { const t = ms(v); return t && t > Date.now() ? `not before ${new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''; };
   // A row's transition name is its job's id alone, so a job moving from in line to running glides as one row. If
@@ -552,8 +584,21 @@
   }
   function jobsPanel() {
     const j = (hub && hub.jobs) || {};
-    const running = nowItems().jobs; const waiting = arr(j.waiting); const parked = arr(j.parked); const done = arr(j.done).slice(0, 5);
-    if (!running.length && !waiting.length && !parked.length && !done.length) return null;
+    const act = (hub && hub.activity) || null;
+    const running = nowItems().jobs;
+    // Waiting and the parked count prefer Conductor state (the lane's refresh, about every 20 min)
+    // over hub.json's jobs snapshot: that snapshot is written by a different sync and ran a day
+    // stale on Dec 16, 2026, showing "none running · nothing in line" while jobs were actually
+    // waiting (G-22). hub.json's own rows are the fallback when there is no state.
+    const stateWaiting = act ? Object.entries(act.queues || {}).flatMap(([m, q]) => arr(q.waiting_titles).map((t) => ({ id: `state-${m}-${t}`, title: t, machine: m }))) : [];
+    const waiting = stateWaiting.length ? stateWaiting : arr(j.waiting);
+    const parked = arr(j.parked);
+    const parkedCount = act && act.parked_total != null ? Math.max(act.parked_total, parked.length) : parked.length;
+    // Finished lately: the state's last-hour finishes first (fresh), then hub.json's own done rows.
+    const doneFresh = act ? arr(act.recent).map((r) => ({ id: `done-${r.time}-${r.title}`, title: r.title, machine: r.machine, finished: r.time, result: '', ok: true })) : [];
+    const doneTitles = new Set(doneFresh.map((x) => str(x.title)));
+    const done = [...doneFresh, ...arr(j.done).filter((x) => !doneTitles.has(str(x.title)))].slice(0, 5);
+    if (!running.length && !waiting.length && !parkedCount && !done.length) return null;
     const seen = new Set(); const twice = new Set();
     for (const x of [...running, ...waiting, ...parked, ...done]) { const id = str(x.id) || `${str(x.machine)}${str(x.title)}`; if (seen.has(id)) twice.add(id); seen.add(id); }
     const row = (x, kind) => jobRow(x, kind, twice);
@@ -567,10 +612,10 @@
         el('ul', { class: 'hub-now-list flat hub-jobs' }, run.map((x) => row(x, 'running')), wait.map((x) => row(x, 'waiting'))));
     }).filter(Boolean);
     const parts = [...machines];
-    if (!machines.length) parts.push(el('p', { class: 'faint hub-jobs-quiet', text: 'Nothing running or in line. A job shows here the moment it’s queued.' }));
-    if (parked.length) parts.push(fold('jobs-parked', [el('span', { class: 'hub-h', text: `💤 Parked · ${parked.length}` }), el('span', { class: 'faint', text: 'waiting for a day or a go' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, parked.map((x) => row(x, 'parked')))));
+    if (!machines.length) parts.push(el('p', { class: 'faint hub-jobs-quiet', text: 'Nothing running or in line this minute. The runners take jobs the moment they land; a job shows here as soon as it is queued.' }));
+    if (parked.length || parkedCount) parts.push(fold('jobs-parked', [el('span', { class: 'hub-h', text: `💤 Parked · ${parkedCount}` }), el('span', { class: 'faint', text: parkedCount > parked.length ? `${parked.length} listed here · the full list lives in the vault` : 'waiting for a day or a go' })], parked.length ? el('ul', { class: 'hub-now-list flat hub-jobs' }, parked.map((x) => row(x, 'parked'))) : el('p', { class: 'faint', text: 'Parked jobs wait in Jobs/later for their day or a go.' })));
     if (done.length) parts.push(fold('jobs-done', [el('span', { class: 'hub-h', text: 'Finished lately' }), el('span', { class: 'faint', text: done[0].finished ? `last ${ago(done[0].finished)}` : '' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, done.map((x) => row(x, 'done')))));
-    const bits = [running.length ? `${running.length} running` : 'none running', waiting.length && `${waiting.length} in line`, parked.length && `${parked.length} parked`].filter(Boolean);
+    const bits = [running.length ? `${running.length} running` : 'none running', waiting.length && `${waiting.length} in line`, parkedCount && `${parkedCount} parked`].filter(Boolean);
     return fold('jobs', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🖥️' }), 'Jobs'), el('span', { class: 'faint', text: bits.join(' · ') })], parts);
   }
 
@@ -619,92 +664,6 @@
       open.length || answered.length ? fold('notes', [el('span', { class: 'hub-h', text: 'Your notes' }), el('span', { class: 'faint', text: bits.join(' · ') })], el('ol', { class: 'hub-note-list' }, [...open, ...answered].map(one))) : null);
   }
 
-  // Private session snapshot. Keep it in memory only. No transcript requests.
-  let snapshot = null, snapshotTag = '', sessionWarning = '', checkingSessions = false;
-  let checkedSessions = 0;
-  const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-  const pct = (part, total) => total ? (100 * part / total).toFixed(1).replace(/\.0$/, '') + '%' : '0%';
-  const volume = (u) => u.read + u.written;
-  const tracked = (u) => u.trackingRead + u.trackingWritten;
-  const projectName = (slug) => slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bOs\b/g, 'OS');
-
-  function usageBar(rows, label) {
-    const group = new Map();
-    let total = 0, tracking = 0;
-    for (const { project, week } of rows) {
-      const g = group.get(project) || { project, tokens: 0, tracking: 0 };
-      g.tokens += volume(week); g.tracking += tracked(week);
-      total += volume(week); tracking += tracked(week);
-      if (g.tokens) group.set(project, g);
-    }
-    const projects = [...group.values()].sort((a, b) => b.tokens - a.tokens);
-    const bar = el('div', { class: 'usage-bar', 'aria-hidden': 'true' });
-    const key = el('ul', { class: 'usage-key' });
-    const colors = ['aqua', 'violet', 'amber', 'sky', 'pink', 'orchid', 'coral'];
-    projects.forEach((g, i) => {
-      const color = '--project:var(--' + colors[i % colors.length] + ')';
-      const name = projectName(g.project), share = pct(g.tracking, g.tokens);
-      bar.append(el('span', { style: color + ';flex:' + g.tokens, title: name + ' · ' + share + ' tracking' },
-        el('i', { style: 'width:' + share })));
-      key.append(el('li', { style: color }, el('b', { text: name }),
-        el('span', { text: compact.format(g.tokens) }), el('span', { text: share + ' tracking' })));
-    });
-    return el('div', { class: 'usage' },
-      el('div', { class: 'usage-line' }, el('b', { text: label }), compact.format(total) + ' tokens'),
-      total ? [bar, el('div', { class: 'usage-share' }, el('i'), pct(tracking, total) + ' touched tracking'), key,
-        el('small', { text: 'Stripes count the full call when a tool touches tracking. Tokens include cached reads.' })] : null);
-  }
-
-  function sessionsPanel() {
-    const rows = snapshot?.items || [];
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-    const current = snapshot?.day === today;
-    const state = (r) => {
-      const minutes = (Date.now() - Date.parse(r.last)) / 60000;
-      return minutes >= 1440 ? 'quiet' : minutes > 10 && r.state === 'working' ? 'idle' : r.state;
-    };
-    const active = rows.filter((r) => state(r) === 'working').length;
-    const summary = snapshot ? active + ' working · ' + rows.length + ' total' : 'Last 7 days';
-    const body = el('div', { class: 'sessions' });
-    if (sessionWarning) body.append(el('p', { role: 'status', text: sessionWarning }));
-    if (!snapshot && !sessionWarning) body.append(skeleton());
-    if (snapshot && !rows.length) body.append(el('p', { text: 'No sessions in the last seven days.' }));
-    if (rows.length) {
-      const list = el('ul', { class: 'session-list', tabindex: '0', 'aria-label': 'Sessions by latest activity' });
-      for (const r of rows) {
-        const light = state(r);
-        const agent = r.id.startsWith('claude-') ? 'Claude' : 'Codex';
-        const detail = r.today.read.toLocaleString() + ' read · ' + r.today.written.toLocaleString() + ' written';
-        list.append(el('li', { class: 'session-row' },
-          el('div', { class: 'session-name' }, el('b', { text: projectName(r.project) }),
-            el('small', {}, el('i', { class: light }), light + ' · ' + agent + ' ' + r.id.slice(-4))),
-          el('time', { datetime: r.last, title: new Date(r.last).toLocaleString(), text: ago(r.last) }),
-          el('strong', { title: detail, 'aria-label': detail, text: compact.format(volume(r.today)) })));
-      }
-      body.append(el('div', { class: 'session-row session-labels' }, el('span', {}, 'Project'), el('span', {}, 'Last active'), el('span', {}, current ? 'Today' : snapshot.day.slice(5))),
-        list, usageBar(rows, current ? 'This week' : 'Week of ' + snapshot.weekStart.slice(5)),
-        el('small', { class: 'session-stamp', text: 'Last 7 days · ' + snapshot.day + ' ET · Project names are estimates.' }));
-    }
-    return fold('sessions', [el('span', { class: 'hub-h', text: '🧭 Sessions' }),
-      el('span', { class: 'faint', text: summary })], body);
-  }
-
-  async function refreshSessions() {
-    const h = host(), view = $('#view-hub');
-    if (!h || !hub || !view || view.hidden || document.hidden || checkingSessions || Date.now() - checkedSessions < 60000) return;
-    checkingSessions = true;
-    const r = await h.api('sessions', { headers: snapshotTag ? { 'if-none-match': snapshotTag } : {} });
-    checkingSessions = false; checkedSessions = Date.now();
-    const before = sessionWarning;
-    if (r.status === 200 || r.status === 401) {
-      snapshot = r.data?.sessions || null;
-      snapshotTag = snapshot ? r.etag : '';
-      sessionWarning = snapshot ? '' : 'Session data is unavailable.';
-    } else if (r.status === 304) sessionWarning = '';
-    else sessionWarning = snapshot ? 'Refresh failed. Showing the last snapshot.' : 'Could not load sessions. Retrying in a minute.';
-    if (r.status !== 304 || before !== sessionWarning) { painted = ''; paint(); }
-  }
-
   function skeleton() {
     return el('div', { class: 'hub-skel', 'aria-hidden': 'true' }, [0, 1, 2].map(() => el('div', { class: 'hub-card shimmer' }, el('i'), el('i'), el('i'))));
   }
@@ -722,11 +681,39 @@
     if (foot.length) kids.push(el('div', { class: 'hub-row' }, foot));
     return el('div', { class: 'hub-card' }, kids);
   }
+  // ⭐ Start here: the ranked top of the canonical list (state.start_here; ranked by (value × time
+  // sensitivity) ÷ his effort, the inputs carried in state and drawn on the card). An entry can
+  // group several items that are one sitting in his life; its own title leads and the members are
+  // named under it. Ranked items show once, here; the effort groups below hold the rest, so the
+  // wall of needs becomes a ranked few and four folds (Dec 16, 2026).
+  function startHereCards() {
+    const start = arr(hub.startHere).filter((x) => x && arr(x.ids).length && x.ids.every((id) => hub.needs.some((n) => n.id === id))).sort((a, b) => a.rank - b.rank).slice(0, 5);
+    if (!start.length) return { cards: [], ids: new Set() };
+    const byId = new Map(hub.needs.map((n) => [n.id, n]));
+    const one = (x) => {
+      const members = x.ids.map((id) => byId.get(id));
+      const first = members[0];
+      const kids = [el('span', { class: 'hub-rowtitle' }, el('b', { text: `#${x.rank} ` }), inline(x.title || first.title))];
+      if (members.length > 1) kids.push(el('p', { class: 'hub-line', text: members.map((m) => m.title).join(' · ') }));
+      else if (first.unblocks) kids.push(el('p', { class: 'hub-line' }, inline(first.unblocks)));
+      if (x.why) kids.push(el('p', { class: 'hub-line' }, inline(x.why)));
+      const inputs = [x.value, x.sensitivity, x.effort].filter(Boolean).join(' · ');
+      if (inputs) kids.push(el('p', { class: 'faint small', text: inputs }));
+      const foot = [];
+      if (first.added) foot.push(el('span', { class: 'faint small', text: `since ${first.added}` }));
+      if (first.link) foot.push(el('a', { class: 'btn small', href: first.link, target: '_blank', rel: 'noopener', text: 'Open ›' }));
+      if (foot.length) kids.push(el('div', { class: 'hub-row' }, foot));
+      return el('div', { class: 'hub-card' }, kids);
+    };
+    return { cards: [el('h3', { class: 'hub-need-group', text: '⭐ Start here · ranked by what it unlocks ÷ what it asks of you' }), el('div', { class: 'hub-cards' }, start.map(one))], ids: new Set(start.flatMap((x) => x.ids)) };
+  }
   function canonNeeds() {
     const kids = [];
+    const start = startHereCards();
+    kids.push(...start.cards);
     let first = true;
     for (const [g, label] of NEED_GROUPS) {
-      const list = hub.needs.filter((x) => x.group === g);
+      const list = hub.needs.filter((x) => x.group === g && !start.ids.has(x.id));
       if (!list.length) continue;
       // The first group stays open; the rest fold (Dec 16, 2026 calm pass). Nothing is removed or capped:
       // every card is still on this page, one tap away, exactly as actionable as it was.
@@ -743,7 +730,14 @@
     const { all, money: moneyTodo, quiet } = sorted();
     let front = null;
     try { front = window.MuseSocial && window.MuseSocial.front ? window.MuseSocial.front() : null; } catch { front = null; }
-    const working = nowItems().count;
+    const now = nowItems();
+    const working = now.count;
+    // Never "0 working for you" over a system that ran within the hour (Dec 16, 2026): when nothing
+    // is live this minute, the headline carries the last hour's finishes, or the last run's time.
+    const workingText = working > 0 ? `${working} working for you`
+      : now.act && now.act.runs_last_hour > 0 ? `working for you · ${now.act.runs_last_hour} finished in the last hour`
+        : now.act && now.act.last_run_at ? `last run ${ago(now.act.last_run_at)}`
+          : `${working} working for you`;
     // The headline is the canonical count, the same count, or no number (One needs-Jason list rule).
     const totalNeeds = canonical ? canonical.length : all.length + (front ? front.needsCount + (front.replyN ? 1 : 0) : 0);
     const headline = canonical
@@ -751,15 +745,17 @@
       : 'Things need you · count not checked';
     box.append(el('div', { class: 'hub-calm', style: 'view-transition-name: hub-calm' },
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: canonical && !totalNeeds ? '🌿' : '👋' }),
-      el('p', {}, el('b', { text: headline }), ` · ${working} working for you`),
+      el('p', {}, el('b', { text: headline }), ` · ${workingText}`),
       el('span', { class: 'faint small', text: hub.at ? ago(hub.at) : '' })));
     // The count line (Dec 16, 2026 calm pass): how many need him, how many are new since yesterday, and how
     // many sit folded below, all counted from the same lists this page draws, so the calm is a number he can
     // check rather than a promise. Folded never means gone: one tap opens any of it.
     const yday = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
     const newCount = canonical ? canonical.filter((x) => str(x.added) >= yday).length : all.filter((a) => a.ask && ms(a.x.updated) > Date.now() - 864e5).length;
-    const firstGroup = canonical ? canonical.filter((x) => x.group === (NEED_GROUPS.find(([g]) => canonical.some((y) => y.group === g)) || [])[0]).length : 0;
-    const foldedCount = (canonical ? canonical.length - firstGroup : quiet.length) + (front && front.landed ? front.landed.length : 0);
+    const startIds = canonical ? new Set(arr(hub.startHere).flatMap((x) => arr(x && x.ids)).filter((id) => canonical.some((n) => n.id === id))) : new Set();
+    const firstGroupId = canonical ? (NEED_GROUPS.find(([g]) => canonical.some((y) => y.group === g && !startIds.has(y.id))) || [])[0] : null;
+    const firstGroup = canonical ? canonical.filter((x) => x.group === firstGroupId && !startIds.has(x.id)).length : 0;
+    const foldedCount = (canonical ? canonical.length - startIds.size - firstGroup : quiet.length) + (front && front.landed ? front.landed.length : 0);
     box.append(el('p', { class: 'hub-countline', text: `${canonical && !totalNeeds ? 'Nothing needs you' : `${totalNeeds} need you`} · ${newCount} new since yesterday · ${foldedCount} folded below, one tap away` }));
     // ⭐ Needs you: every open ask in one place, grouped by the effort it takes. Nothing is capped or tucked away.
     const isShip = (a) => !a.ask && !a.pr;
@@ -783,7 +779,6 @@
     if (front && front.landed.length) box.append(fold('landed', [el('span', { class: 'hub-h', text: '✅ Landed lately' }), el('span', { class: 'faint', text: `${front.landed.length} in the last 7 days` })], el('div', { class: 'hub-panel' }, lines(front.landed))));
     if (front && front.broken.length) box.append(sec('⚠️', 'Broken', 'in plain words', el('div', { class: 'hub-panel' }, lines(front.broken))));
     box.append(el('section', { class: 'hub-sec', 'aria-label': 'Working now' }, workingNow()));
-    box.append(sessionsPanel());
     const m = money(moneyTodo); if (m) box.append(m);
     box.append(projects());
     const jb = jobsPanel(); if (jb) box.append(jb);
@@ -804,11 +799,7 @@
     if (typing && !force) return; // never pull a half-written note (or a picture waiting to go) out from under him
     painted = sig;
     const swap = () => {
-      const scroll = $('.session-list', view)?.scrollTop || 0;
       view.replaceChildren(build());
-      const list = $('.session-list', view);
-      if (list) list.scrollTop = scroll;
-      refreshSessions();
       if (location.hash === '#home' && !homed && hub) { // opened from the 🏠 heads-up text: glide to Unblock once
         homed = true; const h = view.querySelector('#home') || view.querySelector('.hub-calm');
         if (h) requestAnimationFrame(() => h.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
@@ -831,7 +822,7 @@
       queued = true;
       requestAnimationFrame(() => { queued = false; paint(); }); // after the page that called this has finished setting up
     },
-    shown() { paint(); refreshSessions(); const h = host(); if (h && h.refreshPrs) h.refreshPrs(); },
+    shown() { paint(); const h = host(); if (h && h.refreshPrs) h.refreshPrs(); },
     buildsChanged() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } },
   };
   // Working now stays live while the Hub is on screen: every 30 s one cheap "anything new?" call (304 when nothing
@@ -840,7 +831,6 @@
     const h = host(); const v = $('#view-hub');
     if (!h || document.hidden || !v || v.hidden) return;
     if (h.check) h.check();
-    refreshSessions();
     if (h.refreshPrs) h.refreshPrs();
   }, 30e3);
   // While a tap of his waits for its answer (the last half hour), check every 6 seconds: one small call that usually

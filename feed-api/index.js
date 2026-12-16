@@ -503,6 +503,79 @@ function needsOf(v) {
   }));
 }
 
+// ⭐ Start here (Dec 16, 2026): state.json's start_here — the ranked top of the canonical list, with
+// the ranking inputs (value, time sensitivity, his effort) carried in state, so the order is
+// auditable rather than a vibe. An entry names one canonical item by id, or several by ids when
+// they are one sitting in his life (the payout setups); a grouped entry carries its own title.
+// Only entries whose items are all on the canonical list pass, in rank order, at most 5.
+function startHereOf(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.start_here)) return null;
+  const onList = new Set((Array.isArray(v.needs_jason) ? v.needs_jason : []).map((x) => x && x.id).filter((x) => typeof x === 'string'));
+  const out = [];
+  for (const x of v.start_here) {
+    if (!x || typeof x !== 'object' || !Number.isFinite(x.rank)) continue;
+    const ids = (Array.isArray(x.ids) ? x.ids : [x.id]).filter((i) => typeof i === 'string' && onList.has(i));
+    if (!ids.length || (Array.isArray(x.ids) && ids.length !== x.ids.length)) continue;
+    out.push({
+      ids,
+      rank: Math.max(1, Math.round(x.rank)),
+      title: clean(x.title, 300),
+      value: clean(x.value, 300),
+      sensitivity: clean(x.sensitivity, 300),
+      effort: clean(x.effort, 120),
+      effort_min: Number.isFinite(x.effort_min) && x.effort_min >= 0 ? x.effort_min : null,
+      why: clean(x.why, 400),
+    });
+  }
+  out.sort((a, b) => a.rank - b.rank);
+  return out.length ? out.slice(0, 5) : null;
+}
+
+// 🟢 Activity (Dec 16, 2026): the truth about whether the system is working, computed from the same
+// Conductor state the lane rebuilds about every 20 minutes — because the Hub's own sources could
+// not see it. working.json only holds chat sessions that report themselves, and Jobs/running is
+// empty between jobs, so the Hub read "0 working · All quiet" while the lanes, the keeper and the
+// runners were cycling all day (Jason's paste, Dec 16, 2026, ~2:30 PM ET; state refreshed 2:24 PM
+// the same day carried waiting jobs and 28 done-today entries). This block carries what the page
+// needs to never say that again: what the state counts as running, what finished in the last hour,
+// when the last run was, the queues as the lane last counted them, and when the next check lands.
+function activityOf(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const stamp = (t) => (typeof t === 'string' && Date.parse(t) ? t : '');
+  const doneToday = (Array.isArray(v.done_today) ? v.done_today : []).filter((d) => d && typeof d === 'object' && stamp(d.time));
+  const now = Date.now();
+  const recent = doneToday.filter((d) => now - Date.parse(d.time) < 3600e3).slice(0, 8)
+    .map((d) => ({ title: clean(d.title, 300), machine: clean(d.machine, 40), time: d.time }));
+  const last = doneToday.slice().sort((a, b) => Date.parse(b.time) - Date.parse(a.time))[0] || null;
+  const queues = {};
+  let waitingTotal = 0, runningTotal = 0, parkedTotal = 0;
+  if (v.queues && typeof v.queues === 'object' && !Array.isArray(v.queues)) {
+    for (const [k, q] of Object.entries(v.queues)) {
+      if (!q || typeof q !== 'object' || Array.isArray(q)) continue;
+      const w = Number.isFinite(q.waiting) && q.waiting >= 0 ? q.waiting : 0;
+      const r = Number.isFinite(q.running) && q.running >= 0 ? q.running : 0;
+      const pk = Number.isFinite(q.parked_later) && q.parked_later >= 0 ? q.parked_later : null;
+      waitingTotal += w; runningTotal += r; if (pk != null) parkedTotal += pk;
+      queues[k] = { waiting: w, running: r, parked_later: pk, waiting_titles: (Array.isArray(q.waiting_titles) ? q.waiting_titles : []).filter((t) => typeof t === 'string').slice(0, 20).map((t) => clean(t, 300)) };
+    }
+  }
+  const gen = stamp(v.generated_at);
+  return {
+    generated_at: gen,
+    next_check_at: gen ? new Date(Date.parse(gen) + 20 * 60e3).toISOString() : '',
+    running_now: (Array.isArray(v.running_now) ? v.running_now : []).filter((r) => r && typeof r === 'object').slice(0, 10)
+      .map((r) => ({ title: clean(r.title, 300) || clean(r.job, 200), machine: clean(r.machine, 40) })),
+    recent,
+    runs_last_hour: recent.length,
+    last_run_at: last ? last.time : '',
+    last_run_title: last ? clean(last.title, 300) : '',
+    queues,
+    waiting_total: waitingTotal,
+    running_total: runningTotal,
+    parked_total: parkedTotal,
+  };
+}
+
 // 💸 Money on the Hub (Dec 11): 💳 perks with the day each window closes (muse-os scripts/perks.py writes them from
 // Notes/Money/Perks.md) and a few one-liners. Only these fields pass, each capped; a link is https only.
 function moneyOf(m) {
@@ -580,7 +653,7 @@ async function getFeed(ctx) {
     replies: v.replies.slice(0, 60).map(publicReply),
     saved: savedList(v.saved),
     stream: { interests: interestsOf(v.stream) },
-    hub: (() => { const h = hubOf(v.hub); if (h) h.needs = needsOf(v.conductor); return h; })(),
+    hub: (() => { const h = hubOf(v.hub); if (h) { h.needs = needsOf(v.conductor); h.startHere = startHereOf(v.conductor); h.activity = activityOf(v.conductor); } return h; })(),
     working: { sessions: workingOf(v.working), jobs: v.running || [] },
     projects: parseBoard(v.board),
     done: doneOf(v.done),
