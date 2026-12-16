@@ -1562,3 +1562,15 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
   .home-screen img, .home-screen video, .home-open, .home-clip, .home-tr-i, .home-tr-bar i, .home-big, .home-big-fig, .home-big-x { transition: none; }
   .home-open:hover .home-screen img, .home-open:hover .home-screen video, .home-clip:hover .home-screen img, .home-clip:hover .home-screen video { transform: none; }
 }
+
+/* 🎛️ Conductor (conductor.js): the state page — rows inside the hub panels, the side stack (time over a
+   state chip), group heads, and the missed-post banner. Everything else is the hub's own vocabulary. */
+.cond-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+.cond-row:first-child { border-top: 0; }
+.cond-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.cond-side { flex: none; padding-top: 1px; }
+.cond-side-stack { display: grid; gap: 4px; justify-items: end; }
+.cond-when { color: var(--muted); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.cond-group { margin: 16px 0 6px; }
+.cond-group:first-child { margin-top: 2px; }
+.cond-miss { padding: 12px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--coral); color: var(--fg); font-size: 14.5px; font-weight: 650; }
