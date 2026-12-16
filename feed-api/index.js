@@ -31,6 +31,7 @@ import { makePrRoutes } from './prs.js';
 import { makeGlanceRoutes } from './glance.js';
 import { parseBoard } from './projects.js';
 import { makeSocialRoutes, socialPing } from './social.js';
+import { makeConductorRoutes } from './conductor.js';
 
 export const CONFIG = {
   owner: 'jasonmuse',
@@ -110,6 +111,9 @@ Object.assign(ROUTES, makePrRoutes({ HttpError, needUser, sessionKey, getFile, p
 Object.assign(ROUTES, makeGlanceRoutes({ HttpError, needUser, sessionKey, getFile, putFile, readBody, seenFrom, apiBase, ghHeaders, contentsPath: (env, name) => contentsPath(env, name), vaultTrouble, behindTheAnswer, giveUpAfter, place, branch: CONFIG.branch }));
 // 📣 Social (social.js): the Social Hub's mirror, read when its tab opens, and its pictures and videos.
 Object.assign(ROUTES, makeSocialRoutes({ HttpError, needUser, apiBase, ghHeaders, contentsPath: (env, name) => contentsPath(env, name), vaultTrouble, branch: CONFIG.branch }));
+// 🎛️ Conductor (conductor.js): Muse Conductor's home on this site — the vault's Conductor state
+// (Notes/Muse OS/Conductor state.json), read when its tab opens. Read-only: it never writes back.
+Object.assign(ROUTES, makeConductorRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
