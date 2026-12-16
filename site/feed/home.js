@@ -282,10 +282,12 @@
     if (!home) { box.append(ui.skeleton()); return box; }
     const parts = [['ready', '▶️ Ready', ready()], ['gameplay', '🎮 Gameplay', gameplay()], ['money', '💸 Money', money()], ['learned', '💡 Learned', learned()], ['taps', '🙋 Taps', taps()]].filter((p) => p[2]);
     if (!parts.length) { box.append(el('p', { class: 'faint proj-none', text: 'Home is empty for now. Muse OS fills it every morning.' })); return box; }
+    const updatedDate = home.updated ? new Date(home.updated) : null;
+    const updatedLabel = updatedDate && !isNaN(updatedDate) ? `Updated ${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }).format(updatedDate)}` : '';
     box.append(el('div', { class: 'hub-calm' },
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: '🏠' }),
       el('p', {}, el('b', { text: 'Home' }), ' · everything in one calm place'),
-      el('span', { class: 'faint small', text: home.updated ? ui.ago(home.updated) : '' })));
+      el('span', { class: 'small' }, el('b', { text: updatedLabel }))));
     if (home.intro) box.append(el('p', { class: 'hub-sub home-intro', text: home.intro }));
     box.append(el('nav', { class: 'filters home-jump', 'aria-label': 'Jump to' }, parts.map(([id, label]) => el('button', {
       type: 'button', text: label,
