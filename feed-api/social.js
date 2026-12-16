@@ -29,6 +29,8 @@ const FORMATS = ['reel', 'video', 'carousel', 'text', 'reddit', 'image'];
 const STATUSES = ['needs_ok', 'approved', 'scheduled', 'posted', 'skipped', 'dropped', 'draft', 'changes'];
 
 function postOf(p) {
+  const account = String(p?.account || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const individual = ['muselabsstudio','jasonwmuse','musejason'].includes(account);
   if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !/^[A-Za-z0-9._~-]{1,120}$/.test(p.id)) return null;
   const out = {
     id: p.id,
@@ -48,10 +50,10 @@ function postOf(p) {
     time: s(p.time, 20),
     whenNote: s(p.whenNote, 80),
     order: typeof p.order === 'number' && Number.isFinite(p.order) ? p.order : 999,
-    batch: s(p.batch, 80),
+    batch: individual ? '' : s(p.batch, 80),
     batchTitle: s(p.batchTitle, 120),
     batchNote: s(p.batchNote, 400),
-    group: s(p.group, 80),
+    group: individual ? '' : s(p.group, 80),
     groupTitle: s(p.groupTitle, 160),
     skip: p.skip === true,
     parked: Boolean(p.parked),

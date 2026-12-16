@@ -15,8 +15,8 @@
 /app-ads.txt          200               AdMob checks this for Muse Shelf's ads
 /robots.txt           200
 /sitemap.xml          200
-/privacy              301               old link, redirects to /poof/privacy
-/terms                301               old link, redirects to /poof/terms
+/privacy              200               Muse Poster policy page
+/terms                200               Muse Poster policy page
 /frog-quest           301               redirects to /frogquest/
 /assets/style.css     200
 /assets/labs.css      200               the old homepage's style, kept

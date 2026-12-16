@@ -100,8 +100,8 @@
     ], el('span', { class: 'cond-side-stack' },
       p.slot ? el('span', { class: 'cond-when', text: timeOf(p.slot) }) : null,
       chip(...(tones[p.state] || ['', p.state || ''])))));
-    return sec('posting', '📮', 'Posting today', '', [
-      panel(rows),
+    return sec('posting', '📮', 'Poster queue', '', [
+      panel(folded("poster-next","Upcoming",rows,3)),
       ph.last_48h ? el('p', { class: 'hub-sub', text: ph.last_48h }) : null,
       ph.source ? el('p', { class: 'faint small', text: ph.source }) : null,
     ]);
@@ -120,7 +120,7 @@
     // An entry can group several items that are one sitting in his life. Ranked items show once,
     // here; the effort groups below hold the rest, and the section count stays the list's own.
     const byId = new Map(items.map((n) => [n.id, n]));
-    const startHere = arr(data.start_here).filter((x) => x && arr(x.ids).length && x.ids.every((i) => byId.has(i))).sort((a, b) => a.rank - b.rank).slice(0, 5);
+    const startHere = arr(data.start_here).filter((x) => x && arr(x.ids).length && x.ids.every((i) => byId.has(i))).sort((a, b) => a.rank - b.rank).slice(0, 3);
     const startIds = new Set(startHere.flatMap((x) => x.ids));
     if (startHere.length) {
       const rows = startHere.map((x) => {
@@ -148,7 +148,7 @@
         n.unblocks ? el('p', { class: 'hub-sub', text: n.unblocks }) : null,
         n.added ? el('p', { class: 'faint small', text: `Waiting since ${dayOf(n.added)}` }) : null,
       ], n.link));
-      kids.push(el('h3', { class: 'proj-group cond-group', text: `${label} · ${mine.length}` }), panel(folded(`cond-needs-${g}`, label, rows, 5)));
+      kids.push(el('h3', { class: 'proj-group cond-group', text: `${label} · ${mine.length}` }), panel(folded(`cond-needs-${g}`, label, rows, 0)));
     }
     return sec('needs', '🙋', 'Needs you', `${items.length} waiting`, kids);
   }
@@ -268,7 +268,7 @@
       el('p', {}, el('b', { text: 'Conductor' }), ' · every machine, agent and queue, from your vault'),
       stamp ? el('span', { class: 'small' }, el('b', { text: stamp })) : null));
     if (missed.length) box.append(el('p', { class: 'cond-miss', role: 'alert', text: `⚠️ ${missed.length} of today’s posts missed their slot: ${missed.map((p) => p.item).join(', ')}.` }));
-    const parts = [needs(), posting(), machines(), agents(), queues(), doneToday(), changes(), usage(), scoreboard()].filter(Boolean);
+    const parts = [needs(), queues(), doneToday(), posting(), machines(), agents(), changes(), usage(), scoreboard()].filter(Boolean);
     if (!parts.length) box.append(el('p', { class: 'faint proj-none', text: 'The state file is there, but it is empty right now.' }));
     for (const p of parts) box.append(p);
     box.append(el('p', { class: 'foot', text: 'Read live from Notes/Muse OS/Conductor state.json in your vault, rebuilt by the Onyx lane about every 20 minutes. This page only reads: verdicts and OKs happen in chat, and nothing here sends, posts or changes anything.' }));
