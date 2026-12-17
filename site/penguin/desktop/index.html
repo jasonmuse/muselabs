@@ -31,9 +31,11 @@
       .sky { position: relative; isolation: isolate; margin: 0 auto; max-width: 980px; aspect-ratio: 1200 / 630; border-radius: 26px; overflow: hidden; border: 1px solid var(--border); background: linear-gradient(180deg, #1c1830 0%, #1f204a 10%, #2d2c5d 50%, #483969 72%, #4f3e71 86%, #384a83 86.5%, #384a83 88.6%, #94a8db 88.9%, #8aa0d8 100%); box-shadow: 0 30px 80px -30px rgba(125, 107, 255, 0.45); }
       .sky .world { position: absolute; left: 0; top: -32px; display: block; width: 100%; height: calc(100% + 64px); border: 0; pointer-events: none; opacity: 0; }
       .sky .world.on { opacity: 1; transition: opacity 560ms var(--ease-out); }
-      /* he and the title wait for the world: hidden until it's drawn (the script adds .ready), then they fade in with it */
-      .sky .front, .sky figcaption { opacity: 0; }
-      .sky.ready .front, .sky.ready figcaption { opacity: 1; transition: opacity 560ms var(--ease-out); }
+      /* only he waits for the world: hidden until it's drawn (the script adds .ready), then he pops in.
+         The title and blurb are up from the first paint over the sky, so the frame never loads in empty
+         (Jason, Dec 17: the background should be loaded in; the penguin can pop up on a first visit). */
+      .sky .front { opacity: 0; }
+      .sky.ready .front { opacity: 1; transition: opacity 560ms var(--ease-out); }
       .sky .front, .sky noscript img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       .sky noscript img { object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; }
       /* the caption fills the sky above him: the top of his head is 350/630 = 55.55% down the card at
@@ -85,7 +87,7 @@
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .sky .world.on, .sky.ready .front, .sky.ready figcaption { transition-duration: 160ms; }
+        .sky .world.on, .sky.ready .front { transition-duration: 160ms; }
       }
 
       @media (prefers-reduced-motion: no-preference) {
@@ -100,7 +102,7 @@
         @media (hover: hover) { .dl:hover { translate: 0 -2px; box-shadow: 0 16px 34px -12px rgba(125, 107, 255, 0.8); } }
       }
     </style>
-    <noscript><style>.sky .front, .sky figcaption { opacity: 1; }</style></noscript>
+    <noscript><style>.sky .front { opacity: 1; }</style></noscript>
   </head>
   <body>
     <header class="nav">
@@ -219,8 +221,8 @@
       (() => {
         const sky = document.querySelector(".sky");
         if (!sky) return;
-        // he and the title wait for the world (below), but never for long: this timer is set before
-        // anything else can bail, so a failed canvas or a world that never answers can't hide them
+        // he waits for the world (below), but never for long: this timer is set before
+        // anything else can bail, so a failed canvas or a world that never answers can't hide him
         const wait = setTimeout(() => sky.classList.add("ready"), 2500);
         const reveal = () => { clearTimeout(wait); sky.classList.add("ready"); };
         const cv = sky.querySelector(".front");
