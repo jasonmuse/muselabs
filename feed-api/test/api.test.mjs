@@ -997,6 +997,689 @@ test('the Hub carries the canonical needs list from Conductor state.json, field 
   ]);
 });
 
+test('the canonical needs list passes the real Conductor state shape intact: every live id style, group and link', async () => {
+  // Pins the real-world id charset (PR #62 review follow-through, Dec 17, 2026): the list below is the
+  // needs_jason list of the live Notes/Muse OS/Conductor state.json as read on Dec 17, 2026 (39 items,
+  // generated_at 2026-12-17T06:30:00-05:00), in its actual shape, extra `source` field and all. Every one
+  // of these ids must come through needsOf untouched and in order; if a future id style (an underscore,
+  // a ~ separator, an uppercase letter) ever lands in state.json, this test fails here instead of the Hub
+  // silently under-reporting the one count Jason trusts. The regex is NOT widened on speculation: if this
+  // test fails on a new live id, widen feed-api's idOk to the real charset in the same change.
+  const REAL_NEEDS = [
+        {
+            "id": "merge-commute-pr-43",
+            "group": "taps",
+            "title": "Merge Muse Commute PR #43 yourself in the GitHub web UI (agents get a 403 on its workflow files)",
+            "unblocks": "The last open Commute PR clears before the next version",
+            "link": "https://github.com/jasonmuse/muse-commute/pull/43",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "send-phillip-johnson-text",
+            "group": "taps",
+            "title": "Tap send on the Phillip Johnson texts (two drafts ready at the top of Notes/Drafts.md: catch-up first, jacket ask second) — about 1 minute",
+            "unblocks": "The Johnson School jacket handoff moves, and Sherri April gets her heads-up if he says yes",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "frog-quest-build-1-2-go",
+            "group": "taps",
+            "title": "Decide Frog Quest+ 1.2: build it as a small dated experiment, park it, or kill it — one word (brief in the board pass file)",
+            "unblocks": "Frog Quest has made $10 lifetime (Aug 2024) and nothing since; the brief lays out the cost, the January verdict dates, and the honest recommendation",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "reply-shelf-feedback",
+            "group": "taps",
+            "title": "Run Shelf Ship with only Database and API checked",
+            "unblocks": "This enables the feedback inbox and also applies the trial prompt change. Leave the app, website and other boxes off.",
+            "link": "https://github.com/jasonmuse/muse-media-tracker/actions/workflows/ship.yml",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "groundwork-2d-flip-go",
+            "group": "taps",
+            "title": "Say go or no-go: flip Groundwork 2D public on itch — one word",
+            "unblocks": "It is fully set up and graded (B, $9); the flip is reversible, and Moonpond and Moonpond Monsters stay drafts either way",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15",
+            "source": "Dec 15, 2026 itch decision (Moonpond hold)"
+        },
+        {
+            "id": "tiktok-poster-icon-upload",
+            "group": "taps",
+            "title": "Upload the Muse Poster icon in the TikTok developer console — about 3 minutes (file verified ready; exact screens in the board pass file)",
+            "unblocks": "One of the three blockers on saving the TikTok Poster app clears; the demo video is a Dec 18 bench job and the legal-page verification is agent work",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15",
+            "source": "TikTok developer app 7719661745530210356, created Dec 15, 2026"
+        },
+        {
+            "id": "muse-radio-stream-key",
+            "group": "taps",
+            "title": "Paste the Muse Radio stream key into OBS on muse-pro (Settings, then Stream, profile 'Muse Radio'), then glance at the preview once — about 3 minutes",
+            "unblocks": "Everything else is built and verified Dec 16, 2026 (profile, scenes, server, watchdog); the first OBS open shows a one-click 'run normally' dialog left from the Dec 15 reboot",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "fourthwall-payouts",
+            "group": "sitting",
+            "title": "Finish Fourthwall payouts in Stripe Connect: Settings, then Billing and payouts, then Set up your payouts — bank details and SSN or EIN in hand, about 10 to 15 minutes",
+            "unblocks": "The shop can actually pay you; right now it can sell but payouts are not connected",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Conductor state.json + Notes/Money Lab/Fourthwall payouts (investigation).md"
+        },
+        {
+            "id": "gumroad-payouts",
+            "group": "sitting",
+            "title": "Set up Gumroad payouts right after Fourthwall, same bank details in hand — about 5 to 10 extra minutes",
+            "unblocks": "Pet portraits and the workflow kit can be paid out; one setup unblocks both",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "steamworks-signup",
+            "group": "sitting",
+            "title": "Steamworks sign-up: sign the agreement, pay the $100 fee, photo ID, bank details, SSN — about 20 to 30 minutes",
+            "unblocks": "The whole Muse Penguin Steam timeline. Note: the agent staging job for this is missing and flagged for re-filing, so no screens are pre-filled yet",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Jobs/steamworks-signup-staging.md, filed Dec 15, 2026"
+        },
+        {
+            "id": "epic-enrollment",
+            "group": "sitting",
+            "title": "Epic enrollment — about 15 minutes",
+            "unblocks": "The UEFN path opens for the late January first prototype room. Prep for this item was blocked by a GitHub rate limit on Dec 16, 2026 and is first in line next pass",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20platform%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "subscription-ground-truth",
+            "group": "sitting",
+            "title": "Check two screens only — about 5 minutes: iPhone Settings, your name, Subscriptions; and the Claude billing page",
+            "unblocks": "Agents already itemized everything bank data shows (Plaid read Dec 16, 2026: only Ally is linked, no Chase; verified December subscription charges are ChatGPT $20 and Suno $10). The full table is in the board pass file; these two screens are the only blind spots",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15",
+            "source": "tap 20261215-095000"
+        },
+        {
+            "id": "roblox-sitting",
+            "group": "sitting",
+            "title": "Roblox sitting: ID verification, Dashboard passes and products for Spin the Rule and Quiz Doors with the real IDs pasted back, Studio API Services toggles, Penguin Launch maturity questionnaire and Public flip",
+            "unblocks": "All Roblox publishing. Prep for this item was blocked by a GitHub rate limit on Dec 16, 2026 and is first in line next pass",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20platform%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "penguin-email-list",
+            "group": "sitting",
+            "title": "Create the free Penguin email list account and paste back the API key — about 5 minutes (the signup page on the site is already built)",
+            "unblocks": "The wishlist and preorder plan gets its signup capture before the Steam push",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20platform%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "frog-quest-signups",
+            "group": "sitting",
+            "title": "Only if Frog Quest 1.2 is a go: create the Liftoff publisher account and grab the Meta Monetization Manager IDs — about 15 minutes",
+            "unblocks": "The 1.2 build can ship with mediation and monetization wired instead of stubbed",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20platform%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "sunshine-moonlight-pairing",
+            "group": "sitting",
+            "title": "Pair game streaming at the TV — about 10 minutes: Moonlight on the Fire TV, pair a controller, enter one PIN",
+            "unblocks": "Couch gaming from muse-pro to the TV. Sunshine's install job is filed on muse-pro (Jobs/later, landing not yet verified); exact steps are in the board pass file",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "florabella-reply-send",
+            "group": "decisions",
+            "title": "One word: send the Florabella reply to Phil as written, or not",
+            "unblocks": "Yes offers the $750 ordering build ($375 to start, $375 at launch, optional $45 a month care). Nothing has been sent; the full reply is in the board pass file",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "studio-update-001-channel",
+            "group": "decisions",
+            "title": "Pick where Studio Update No. 001 posts: the studio Instagram, a public page on muselabs.app, or both — one word (recommendation: both)",
+            "unblocks": "The finished first studio update gets a home and the series can start",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "itch-winter-sale",
+            "group": "decisions",
+            "title": "One word: join the itch.io Winter Sale (Dec 17, 2026 to Jan 5, 2027) with your published titles, or not (recommendation: join)",
+            "unblocks": "The published titles get sale pricing for the sale window; Moonpond stays a draft and out either way; payouts still wait on the itch payout sitting",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "calm-life-os-price",
+            "group": "decisions",
+            "title": "One word: Calm Life OS Full price — $19 (recommended) or $29",
+            "unblocks": "The listing copy and the pack packaging stop guessing",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "pixel-prints-price",
+            "group": "decisions",
+            "title": "One word: Pixel prints bundle price — $16 (recommended) or $20",
+            "unblocks": "The Payhip and Etsy listings agree with each other",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "talos-dec-21-slot",
+            "group": "decisions",
+            "title": "Dec 21 Talos reel: post it yourself (recommended) or let Hydra take the slot — one word",
+            "unblocks": "Talos No.025 answers a viewer's request and the recorded plan is you posting it from the original comment; Dec 21 is a normal at-home day (you fly Dec 23)",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "griffin-dec-27-swap",
+            "group": "decisions",
+            "title": "Dec 27 Griffin swap: yes (recommended) or no — one word",
+            "unblocks": "The Griffin No.003 redo reel is finished and checked, and on Dec 27 you are in Tampa, so a ready reel fills the day with no work from Tampa",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "sapphire-payment-amount",
+            "group": "decisions",
+            "title": "Sapphire card, due Dec 26: pay $1,000 beyond the minimum (recommended), minimum only, or more — one word",
+            "unblocks": "Balance $5,799.30 at 24.74% APR is about $119.56 a month in interest and autopay covers only the minimum. Full option math is in the board pass file. Plaid cannot see this card: only Ally is linked",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "battles-robux-items",
+            "group": "decisions",
+            "title": "Penguin Battles Robux items: none for now (recommended) or add some — one word",
+            "unblocks": "The Battles finish line locks either way before its day 7 keep call",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "first-prototype-concept",
+            "group": "decisions",
+            "title": "Pick the first prototype concept: Egg Heist, Snap a Penguin, or Guess the Roblox Game — one word",
+            "unblocks": "Prototype week and the Astra prompt run get their target; the prompt pack for all three is drafted, and one-line summaries are still being staged (blocked Dec 16, 2026)",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "penguin-survey-disclosure",
+            "group": "decisions",
+            "title": "Pick the Steam survey AI-disclosure line — three drafts in the board pass file, A recommended — or write your own, about 2 minutes",
+            "unblocks": "The Steam page content survey clears, one of the last page blockers; the Steamworks sitting is the bigger one",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "calendar-dec-24-25",
+            "group": "decisions",
+            "title": "One word: fix Dec 24 and 25. They currently show KCC workdays; the staged fix swaps them for Tampa trip days",
+            "unblocks": "Dec 24 becomes 'Tampa trip, Christmas Eve celebration of life' and Dec 25 'Tampa trip, Christmas Day', matching your booked Dec 23 to Jan 3 trip (confirmation CRDXBT). Nothing has been changed yet",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "health-sync-keep-or-kill",
+            "group": "decisions",
+            "title": "Health data sync: kill the sync build and keep the data already collected (recommended), or keep it — one word",
+            "unblocks": "The paused health work either closes for good or resumes with a reason",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "radio-mixes-keep-cut-fix",
+            "group": "judging",
+            "title": "Listen to Muse Radio Mix 001 and Mix 002 (about 29 minutes each) and call keep, cut, or fix on each track",
+            "unblocks": "playlist.json gets built from your keeps; approved music is at 0 of the roughly 120 minute bar. A one-page listening sheet is being finished; prep was rate-limited Dec 16, 2026",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20judging.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "radio-mix-side-calls",
+            "group": "judging",
+            "title": "Three yes-or-no calls — about 2 minutes: demo track as the test-stream placeholder; bounce Mixes 003 to 005 in Suno; fill, drop, or leave open the three empty FL Studio slots",
+            "unblocks": "The other roughly 61 minutes of the playlist either get made or the launch bar gets re-planned honestly. Prep notes are in the board pass file",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20judging.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "family-gifts-lines",
+            "group": "judging",
+            "title": "One line each for Evan, Brooklyn, mother, and father: who they are to you and one interest or memory — about 1 minute each",
+            "unblocks": "Their Christmas gifts can actually be picked and bought; the fill-in card in the board pass file shows exactly what is already known and what is missing",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20judging.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "itch-payout-sitting",
+            "group": "sitting",
+            "title": "itch.io payouts — about 10 minutes: Dashboard, then Payouts; finish the tax interview, connect PayPal or Payoneer, then cash out",
+            "unblocks": "The $8.41 already earned on itch can actually reach you; the Dec 15, 2026 signed-in read found those are the only two blockers",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "google-play-console-account",
+            "group": "sitting",
+            "title": "Only if Frog Quest 1.2 is a go: create the Google Play developer account, pay the $25 fee, verify your ID — about 25 minutes",
+            "unblocks": "Frog Quest+ on Android can start its closed test (12 testers, 14 days)",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "adobe-stock-signup",
+            "group": "sitting",
+            "title": "Adobe Stock contributor sign-up and tax form — about 15 minutes",
+            "unblocks": "The stock media factory's batch 1 can be uploaded once its render job lands; uploads wait on that landing",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "merch-by-amazon-application",
+            "group": "sitting",
+            "title": "Merch by Amazon application and tax interview — about 20 minutes (their invite decision takes 2 to 8 weeks)",
+            "unblocks": "The 10-design launch shortlist can go live if the invite approves; slots 1 and 2 match your Dec 14, 2026 feedback (Kraken art with no text; Stay Deep)",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "kdp-upload-sitting",
+            "group": "sitting",
+            "title": "Upload the Bestiary book to KDP — about 20 minutes (metadata pre-written in the board pass file). The coloring book is not part of this sitting yet: its line-art build has not landed",
+            "unblocks": "The Bestiary book ($4.99 Kindle) goes live; the coloring book ($9.99) joins this sitting the moment its line-art job lands",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15",
+            "source": "Notes/Onyx/Waiting on you 2026-12-15.md"
+        },
+        {
+            "id": "zodiac-race2-ok",
+            "group": "decisions",
+            "title": "One word: OK Zodiac Race 2 to queue for Fri Dec 18, 6:00 PM ET (final rendered, verified and packed privately tonight, Dec 16, 11:48 PM ET; check sheet in Assets/Account lab/Zodiac Derby)",
+            "unblocks": "Race 2 enters queue.json and the Derby chain (Birthstone Cup Sun Dec 20, races 3 onward) packs behind it; @zodiacderby has been dark since Race 1 on Dec 14",
+            "link": null,
+            "added": "2026-12-16",
+            "source": "Notes/Taps/onyx/queue-floor-zodiac-refill-2026-12-15.md"
+        },
+        {
+            "id": "meta-app-access-token-secret",
+            "group": "taps",
+            "title": "Add the META_APP_ACCESS_TOKEN repo secret in muse-os Settings (the workflow line is wired as of commit 3a240f4c; the secret itself is missing, so Poster token health still skips)",
+            "unblocks": "Poster token-health warnings go live on every run instead of skipping silently",
+            "link": null,
+            "added": "2026-12-17",
+            "source": "Logs/muse-poster.md Dec 17, 2026 runner entry; Notes/Poster/META_APP_ACCESS_TOKEN workflow patch.md"
+        }
+    ];
+  const REAL_NEEDS_EXPECTED = [
+        {
+            "id": "merge-commute-pr-43",
+            "group": "taps",
+            "title": "Merge Muse Commute PR #43 yourself in the GitHub web UI (agents get a 403 on its workflow files)",
+            "unblocks": "The last open Commute PR clears before the next version",
+            "link": "https://github.com/jasonmuse/muse-commute/pull/43",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "send-phillip-johnson-text",
+            "group": "taps",
+            "title": "Tap send on the Phillip Johnson texts (two drafts ready at the top of Notes/Drafts.md: catch-up first, jacket ask second) — about 1 minute",
+            "unblocks": "The Johnson School jacket handoff moves, and Sherri April gets her heads-up if he says yes",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "frog-quest-build-1-2-go",
+            "group": "taps",
+            "title": "Decide Frog Quest+ 1.2: build it as a small dated experiment, park it, or kill it — one word (brief in the board pass file)",
+            "unblocks": "Frog Quest has made $10 lifetime (Aug 2024) and nothing since; the brief lays out the cost, the January verdict dates, and the honest recommendation",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "reply-shelf-feedback",
+            "group": "taps",
+            "title": "Run Shelf Ship with only Database and API checked",
+            "unblocks": "This enables the feedback inbox and also applies the trial prompt change. Leave the app, website and other boxes off.",
+            "link": "https://github.com/jasonmuse/muse-media-tracker/actions/workflows/ship.yml",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "groundwork-2d-flip-go",
+            "group": "taps",
+            "title": "Say go or no-go: flip Groundwork 2D public on itch — one word",
+            "unblocks": "It is fully set up and graded (B, $9); the flip is reversible, and Moonpond and Moonpond Monsters stay drafts either way",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "tiktok-poster-icon-upload",
+            "group": "taps",
+            "title": "Upload the Muse Poster icon in the TikTok developer console — about 3 minutes (file verified ready; exact screens in the board pass file)",
+            "unblocks": "One of the three blockers on saving the TikTok Poster app clears; the demo video is a Dec 18 bench job and the legal-page verification is agent work",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "muse-radio-stream-key",
+            "group": "taps",
+            "title": "Paste the Muse Radio stream key into OBS on muse-pro (Settings, then Stream, profile 'Muse Radio'), then glance at the preview once — about 3 minutes",
+            "unblocks": "Everything else is built and verified Dec 16, 2026 (profile, scenes, server, watchdog); the first OBS open shows a one-click 'run normally' dialog left from the Dec 15 reboot",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20taps.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "fourthwall-payouts",
+            "group": "sitting",
+            "title": "Finish Fourthwall payouts in Stripe Connect: Settings, then Billing and payouts, then Set up your payouts — bank details and SSN or EIN in hand, about 10 to 15 minutes",
+            "unblocks": "The shop can actually pay you; right now it can sell but payouts are not connected",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "gumroad-payouts",
+            "group": "sitting",
+            "title": "Set up Gumroad payouts right after Fourthwall, same bank details in hand — about 5 to 10 extra minutes",
+            "unblocks": "Pet portraits and the workflow kit can be paid out; one setup unblocks both",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "steamworks-signup",
+            "group": "sitting",
+            "title": "Steamworks sign-up: sign the agreement, pay the $100 fee, photo ID, bank details, SSN — about 20 to 30 minutes",
+            "unblocks": "The whole Muse Penguin Steam timeline. Note: the agent staging job for this is missing and flagged for re-filing, so no screens are pre-filled yet",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "epic-enrollment",
+            "group": "sitting",
+            "title": "Epic enrollment — about 15 minutes",
+            "unblocks": "The UEFN path opens for the late January first prototype room. Prep for this item was blocked by a GitHub rate limit on Dec 16, 2026 and is first in line next pass",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20platform%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "subscription-ground-truth",
+            "group": "sitting",
+            "title": "Check two screens only — about 5 minutes: iPhone Settings, your name, Subscriptions; and the Claude billing page",
+            "unblocks": "Agents already itemized everything bank data shows (Plaid read Dec 16, 2026: only Ally is linked, no Chase; verified December subscription charges are ChatGPT $20 and Suno $10). The full table is in the board pass file; these two screens are the only blind spots",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "roblox-sitting",
+            "group": "sitting",
+            "title": "Roblox sitting: ID verification, Dashboard passes and products for Spin the Rule and Quiz Doors with the real IDs pasted back, Studio API Services toggles, Penguin Launch maturity questionnaire and Public flip",
+            "unblocks": "All Roblox publishing. Prep for this item was blocked by a GitHub rate limit on Dec 16, 2026 and is first in line next pass",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20platform%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "penguin-email-list",
+            "group": "sitting",
+            "title": "Create the free Penguin email list account and paste back the API key — about 5 minutes (the signup page on the site is already built)",
+            "unblocks": "The wishlist and preorder plan gets its signup capture before the Steam push",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20platform%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "frog-quest-signups",
+            "group": "sitting",
+            "title": "Only if Frog Quest 1.2 is a go: create the Liftoff publisher account and grab the Meta Monetization Manager IDs — about 15 minutes",
+            "unblocks": "The 1.2 build can ship with mediation and monetization wired instead of stubbed",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20platform%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "sunshine-moonlight-pairing",
+            "group": "sitting",
+            "title": "Pair game streaming at the TV — about 10 minutes: Moonlight on the Fire TV, pair a controller, enter one PIN",
+            "unblocks": "Couch gaming from muse-pro to the TV. Sunshine's install job is filed on muse-pro (Jobs/later, landing not yet verified); exact steps are in the board pass file",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "florabella-reply-send",
+            "group": "decisions",
+            "title": "One word: send the Florabella reply to Phil as written, or not",
+            "unblocks": "Yes offers the $750 ordering build ($375 to start, $375 at launch, optional $45 a month care). Nothing has been sent; the full reply is in the board pass file",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "studio-update-001-channel",
+            "group": "decisions",
+            "title": "Pick where Studio Update No. 001 posts: the studio Instagram, a public page on muselabs.app, or both — one word (recommendation: both)",
+            "unblocks": "The finished first studio update gets a home and the series can start",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "itch-winter-sale",
+            "group": "decisions",
+            "title": "One word: join the itch.io Winter Sale (Dec 17, 2026 to Jan 5, 2027) with your published titles, or not (recommendation: join)",
+            "unblocks": "The published titles get sale pricing for the sale window; Moonpond stays a draft and out either way; payouts still wait on the itch payout sitting",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "calm-life-os-price",
+            "group": "decisions",
+            "title": "One word: Calm Life OS Full price — $19 (recommended) or $29",
+            "unblocks": "The listing copy and the pack packaging stop guessing",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "pixel-prints-price",
+            "group": "decisions",
+            "title": "One word: Pixel prints bundle price — $16 (recommended) or $20",
+            "unblocks": "The Payhip and Etsy listings agree with each other",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "talos-dec-21-slot",
+            "group": "decisions",
+            "title": "Dec 21 Talos reel: post it yourself (recommended) or let Hydra take the slot — one word",
+            "unblocks": "Talos No.025 answers a viewer's request and the recorded plan is you posting it from the original comment; Dec 21 is a normal at-home day (you fly Dec 23)",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "griffin-dec-27-swap",
+            "group": "decisions",
+            "title": "Dec 27 Griffin swap: yes (recommended) or no — one word",
+            "unblocks": "The Griffin No.003 redo reel is finished and checked, and on Dec 27 you are in Tampa, so a ready reel fills the day with no work from Tampa",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "sapphire-payment-amount",
+            "group": "decisions",
+            "title": "Sapphire card, due Dec 26: pay $1,000 beyond the minimum (recommended), minimum only, or more — one word",
+            "unblocks": "Balance $5,799.30 at 24.74% APR is about $119.56 a month in interest and autopay covers only the minimum. Full option math is in the board pass file. Plaid cannot see this card: only Ally is linked",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "battles-robux-items",
+            "group": "decisions",
+            "title": "Penguin Battles Robux items: none for now (recommended) or add some — one word",
+            "unblocks": "The Battles finish line locks either way before its day 7 keep call",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "first-prototype-concept",
+            "group": "decisions",
+            "title": "Pick the first prototype concept: Egg Heist, Snap a Penguin, or Guess the Roblox Game — one word",
+            "unblocks": "Prototype week and the Astra prompt run get their target; the prompt pack for all three is drafted, and one-line summaries are still being staged (blocked Dec 16, 2026)",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "penguin-survey-disclosure",
+            "group": "decisions",
+            "title": "Pick the Steam survey AI-disclosure line — three drafts in the board pass file, A recommended — or write your own, about 2 minutes",
+            "unblocks": "The Steam page content survey clears, one of the last page blockers; the Steamworks sitting is the bigger one",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "calendar-dec-24-25",
+            "group": "decisions",
+            "title": "One word: fix Dec 24 and 25. They currently show KCC workdays; the staged fix swaps them for Tampa trip days",
+            "unblocks": "Dec 24 becomes 'Tampa trip, Christmas Eve celebration of life' and Dec 25 'Tampa trip, Christmas Day', matching your booked Dec 23 to Jan 3 trip (confirmation CRDXBT). Nothing has been changed yet",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "health-sync-keep-or-kill",
+            "group": "decisions",
+            "title": "Health data sync: kill the sync build and keep the data already collected (recommended), or keep it — one word",
+            "unblocks": "The paused health work either closes for good or resumes with a reason",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20decisions.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "radio-mixes-keep-cut-fix",
+            "group": "judging",
+            "title": "Listen to Muse Radio Mix 001 and Mix 002 (about 29 minutes each) and call keep, cut, or fix on each track",
+            "unblocks": "playlist.json gets built from your keeps; approved music is at 0 of the roughly 120 minute bar. A one-page listening sheet is being finished; prep was rate-limited Dec 16, 2026",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20judging.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "radio-mix-side-calls",
+            "group": "judging",
+            "title": "Three yes-or-no calls — about 2 minutes: demo track as the test-stream placeholder; bounce Mixes 003 to 005 in Suno; fill, drop, or leave open the three empty FL Studio slots",
+            "unblocks": "The other roughly 61 minutes of the playlist either get made or the launch bar gets re-planned honestly. Prep notes are in the board pass file",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20judging.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "family-gifts-lines",
+            "group": "judging",
+            "title": "One line each for Evan, Brooklyn, mother, and father: who they are to you and one interest or memory — about 1 minute each",
+            "unblocks": "Their Christmas gifts can actually be picked and bought; the fill-in card in the board pass file shows exactly what is already known and what is missing",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20judging.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "itch-payout-sitting",
+            "group": "sitting",
+            "title": "itch.io payouts — about 10 minutes: Dashboard, then Payouts; finish the tax interview, connect PayPal or Payoneer, then cash out",
+            "unblocks": "The $8.41 already earned on itch can actually reach you; the Dec 15, 2026 signed-in read found those are the only two blockers",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "google-play-console-account",
+            "group": "sitting",
+            "title": "Only if Frog Quest 1.2 is a go: create the Google Play developer account, pay the $25 fee, verify your ID — about 25 minutes",
+            "unblocks": "Frog Quest+ on Android can start its closed test (12 testers, 14 days)",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20money%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "adobe-stock-signup",
+            "group": "sitting",
+            "title": "Adobe Stock contributor sign-up and tax form — about 15 minutes",
+            "unblocks": "The stock media factory's batch 1 can be uploaded once its render job lands; uploads wait on that landing",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "merch-by-amazon-application",
+            "group": "sitting",
+            "title": "Merch by Amazon application and tax interview — about 20 minutes (their invite decision takes 2 to 8 weeks)",
+            "unblocks": "The 10-design launch shortlist can go live if the invite approves; slots 1 and 2 match your Dec 14, 2026 feedback (Kraken art with no text; Stay Deep)",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "kdp-upload-sitting",
+            "group": "sitting",
+            "title": "Upload the Bestiary book to KDP — about 20 minutes (metadata pre-written in the board pass file). The coloring book is not part of this sitting yet: its line-art build has not landed",
+            "unblocks": "The Bestiary book ($4.99 Kindle) goes live; the coloring book ($9.99) joins this sitting the moment its line-art job lands",
+            "link": "https://github.com/jasonmuse/muse-os/blob/main/Notes/Onyx/Board%20pass%202026-12-16%20-%20accounts%20sittings.md",
+            "added": "2026-12-15"
+        },
+        {
+            "id": "zodiac-race2-ok",
+            "group": "decisions",
+            "title": "One word: OK Zodiac Race 2 to queue for Fri Dec 18, 6:00 PM ET (final rendered, verified and packed privately tonight, Dec 16, 11:48 PM ET; check sheet in Assets/Account lab/Zodiac Derby)",
+            "unblocks": "Race 2 enters queue.json and the Derby chain (Birthstone Cup Sun Dec 20, races 3 onward) packs behind it; @zodiacderby has been dark since Race 1 on Dec 14",
+            "link": null,
+            "added": "2026-12-16"
+        },
+        {
+            "id": "meta-app-access-token-secret",
+            "group": "taps",
+            "title": "Add the META_APP_ACCESS_TOKEN repo secret in muse-os Settings (the workflow line is wired as of commit 3a240f4c; the secret itself is missing, so Poster token health still skips)",
+            "unblocks": "Poster token-health warnings go live on every run instead of skipping silently",
+            "link": null,
+            "added": "2026-12-17"
+        }
+    ];
+  const s = await signIn();
+  world.files.set('hub.json', { text: JSON.stringify({ at: '2026-12-17T11:30:00Z', steps: [] }), sha: 'h10' });
+  world.files.set('conductor.json', { text: JSON.stringify({ generated_at: '2026-12-17T06:30:00-05:00', needs_jason: REAL_NEEDS }), sha: 'c2' });
+  const r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.equal(r.json.hub.needs.length, REAL_NEEDS.length, 'no live canonical item is dropped');
+  assert.deepEqual(r.json.hub.needs, REAL_NEEDS_EXPECTED);
+});
+
 test('the Hub brings 💸 Money: perks and lines field by field, a bad date or link dropped, and a perk tap pings', async () => {
   const s = await signIn();
   world.files.set('hub.json', { text: JSON.stringify({ at: '2026-12-11T13:00:00Z', steps: [], money: { at: '2026-12-11T09:43:00Z', secret: 'nope',
