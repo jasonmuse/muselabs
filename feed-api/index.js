@@ -99,6 +99,7 @@ const ROUTES = {
   'POST auth/out': authOut,
   'GET feed': getFeed,
   'POST send': send,
+  'POST hub/approve': hubApprove,
   'POST prefs': savePrefs,
   'GET picture': picture,
   'GET stream': stream,
@@ -490,19 +491,48 @@ function hubOf(v) {
 // null. Returns null when the state file could not be read, so the page can tell "not checked" from
 // "nothing needs you" (an empty list is a real answer; a missing file is not).
 const NEEDS_GROUPS = ['taps', 'sitting', 'decisions', 'judging'];
+// The payload an approval-class needs item carries (Dec 18, 2026). Only known shapes pass: a merge
+// approval names a repo (name only; any "owner/" prefix is dropped, the owner is never the client's
+// to choose) and a PR number; a decision approval names its options. Anything else is dropped, so
+// the page (and POST hub/approve, which re-derives the payload from state) never sees a raw payload.
+function approvalOf(a) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  const out = {};
+  const kind = a.kind === 'merge' || a.type === 'merge' ? 'merge' : a.kind === 'decision' || a.type === 'decision' ? 'decision' : '';
+  if (kind) out.kind = kind;
+  const repo = typeof a.repo === 'string' ? a.repo.trim().split('/').pop() : '';
+  if (/^[A-Za-z0-9._-]{1,100}$/.test(repo) && !/^\.+$/.test(repo)) out.repo = repo;
+  const pr = Number(a.pr ?? a.number);
+  if (Number.isInteger(pr) && pr >= 1 && pr <= 999999) out.pr = pr;
+  const options = (Array.isArray(a.options) ? a.options : []).slice(0, 6)
+    .map((o) => (typeof o === 'string' ? { key: clean(o, 60), label: clean(o, 120) } : o && typeof o === 'object' ? { key: clean(o.key || o.label, 60), label: clean(o.label || o.key, 120) } : null))
+    .filter((o) => o && o.label);
+  if (options.length) out.options = options;
+  return Object.keys(out).length ? out : null;
+}
 function needsOf(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.needs_jason)) return null;
   const idOk = (s) => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(s);
   const https = (u) => (typeof u === 'string' && /^https:\/\/\S+$/.test(u) && u.length <= 800 ? u : null);
   const day = (d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '');
-  return v.needs_jason.filter((x) => x && typeof x === 'object' && idOk(x.id)).slice(0, 80).map((x) => ({
-    id: x.id,
-    group: NEEDS_GROUPS.includes(x.group) ? x.group : 'sitting',
-    title: clean(x.title, 300),
-    unblocks: clean(x.unblocks, 300),
-    link: https(x.link),
-    added: day(x.added),
-  }));
+  return v.needs_jason.filter((x) => x && typeof x === 'object' && idOk(x.id)).slice(0, 80).map((x) => {
+    const approval = approvalOf(x.approval);
+    return {
+      id: x.id,
+      group: NEEDS_GROUPS.includes(x.group) ? x.group : 'sitting',
+      title: clean(x.title, 300),
+      unblocks: clean(x.unblocks, 300),
+      link: https(x.link),
+      added: day(x.added),
+      // Dec 18, 2026: approve-in-place + previews. `class` says whether this card is an approval
+      // Jason can decide on the card ("approval") or a thing that is his to do ("his"); `approval`
+      // is the sanitized payload an approval carries; `preview` / `preview_link` are https only.
+      class: x.class === 'approval' || approval ? 'approval' : 'his',
+      ...(approval ? { approval } : {}),
+      preview: https(x.preview),
+      preview_link: https(x.preview_link),
+    };
+  });
 }
 
 // ⭐ Start here (Dec 16, 2026): state.json's start_here — the ranked top of the canonical list, with
@@ -843,6 +873,47 @@ async function send(ctx) {
   );
   const pinged = await pingClaude(ctx.env, fireText(reply));
   return json({ reply: publicReply({ ...reply, pinged }), pinged });
+}
+
+// ---------- ⭐ Needs you: Approve / Deny in place (Dec 18, 2026) ----------
+// POST hub/approve { tap: "approve" | "deny", id, repo?, pr?, choice? } records one tap for one
+// approval-class item. The allowlist is the current Conductor state itself: the id must be on
+// needs_jason right now with class "approval", and the payload used is the STATE's approval, never
+// the client's. A repo/pr/choice the client echoes back must match the state's exactly or the tap
+// is refused (400 approval_mismatch / bad_choice); a client that sends none gets the state's.
+// This endpoint never merges anything: a merge approval merges through POST pr/merge (prs.js,
+// passkey + CSRF + the PR's live sha). What this records is the tap itself, the same reply file a
+// Hub tap has always written (item "hub:approve:<id>"), so Muse OS sees the verdict in the vault
+// and answers in that file. Deny is recorded exactly the same way, with its own text.
+async function hubApprove(ctx) {
+  await needUser(ctx);
+  const b = await readBody(ctx.request);
+  const action = b.tap === 'deny' || b.action === 'deny' ? 'deny' : b.tap === 'approve' || b.action === 'approve' ? 'approve' : null;
+  const id = typeof b.id === 'string' ? b.id : '';
+  if (!action || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(id)) throw new HttpError(400, 'bad_approval');
+  const v = await readVault(ctx.env);
+  const needs = needsOf(v.conductor);
+  const item0 = needs ? needs.find((n) => n.id === id) : null;
+  if (!item0 || item0.class !== 'approval' || !item0.approval) throw new HttpError(404, 'not_approval', 'that item is not an approval on the current list');
+  const ap = item0.approval;
+  if (ap.kind === 'merge') {
+    const repo = typeof b.repo === 'string' ? b.repo.trim().split('/').pop() : undefined;
+    const pr = b.pr != null ? Number(b.pr) : b.number != null ? Number(b.number) : undefined;
+    if ((repo !== undefined && repo !== ap.repo) || (pr !== undefined && pr !== ap.pr)) throw new HttpError(400, 'approval_mismatch', 'the tap does not match the approval in state');
+  }
+  let choice = '';
+  if (action === 'approve' && typeof b.choice === 'string' && b.choice) {
+    if (!ap.options || !ap.options.some((o) => o.key === b.choice || o.label === b.choice)) throw new HttpError(400, 'bad_choice', 'that choice is not one of this approval’s options');
+    choice = b.choice;
+  }
+  const wait = sendWait(v.replies, ctx.now, 0);
+  if (wait) return json({ error: 'too_many', wait }, 429, { 'retry-after': String(wait) });
+  const rid = replyId(ctx.now);
+  const text = action === 'deny' ? '✕ Deny' : `✓ Approve${choice ? `: ${choice}` : ''}${ap.kind === 'merge' ? ` · merge ${ap.repo} #${ap.pr}` : ''}`;
+  const reply = { id: rid, at: new Date(ctx.now).toISOString(), item: `hub:approve:${id}`, about: clean(`Muse Hub approval: ${item0.title}`, 400), text, from: 'muselabs.app/feed', state: 'sent', note: '', answeredAt: '' };
+  await putFile(ctx.env, `replies/${reply.id}.json`, `${JSON.stringify(reply, null, 2)}\n`, 'feed: an approval tap from Moo on Muse Hub');
+  const pinged = await pingClaude(ctx.env, fireText(reply));
+  return json({ ok: true, recorded: true, action, id, approval: ap, reply: publicReply({ ...reply, pinged }), pinged });
 }
 
 // ---------- 👍 / 👎 ----------
