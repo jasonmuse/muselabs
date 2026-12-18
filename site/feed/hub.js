@@ -672,13 +672,122 @@
   // ---------- ⭐ Needs you, canonical: the Conductor list, drawn plainly ----------
   // Canonical items are not hub steps: there is no ✓ to send for them. A card shows what Jason must
   // do, what it unblocks, and its link when it has one. Grouped by the list's own groups.
+  // Dec 18, 2026 fixes (Jason's screenshot + ask):
+  // - DUPLICATED DESCRIPTION, root cause: feed-api/live.js (readLive) builds a start_here entry's
+  //   `why` and the same item's `unblocks` from the SAME Decisions rule text (why = rules.why,
+  //   unblocks = rules.why || state unblocks), and startHereCards below printed BOTH fields as two
+  //   hub-line paragraphs, so the same paragraph appeared twice in a row on every Start here card.
+  //   Fix: never print two identical lines on one card (sameWords guard, here and for any pair of
+  //   fields), whatever the state builder put in them.
+  // - APPROVE IN PLACE: items with class "approval" (state field `class`, payload in `approval`)
+  //   get Approve / Deny buttons on the card itself (approvalKids below), not only an Open link.
+  // - PREVIEWS: `preview` (an https image) renders as an image and `preview_link` (an https live
+  //   preview) as a labeled preview block, prominent on approval cards so he can see the thing.
   const NEED_GROUPS = [['taps', '⚡ Quick taps'], ['decisions', '🗳️ Your call'], ['sitting', '🪑 One sitting'], ['judging', '👀 Your look']];
+  const normWords = (v) => str(v).trim().replace(/\s+/g, ' ').toLowerCase();
+  const sameWords = (a, b) => !!normWords(a) && normWords(a) === normWords(b);
+  const isApproval = (x) => !!x && (x.class === 'approval' || (x.approval && typeof x.approval === 'object'));
+  const approvalOf = (x) => (x && x.approval && typeof x.approval === 'object' ? x.approval : {});
+  // A card's preview: an image when `preview` is an https image URL, else a labeled visual block
+  // for `preview_link`. Never a bare text link. `prominent` is for approval cards (a PR's preview
+  // is the thing he is approving, so it leads).
+  function previewKids(x, prominent = false) {
+    if (!x) return [];
+    const img = safeUrl(x.preview); const link = safeUrl(x.preview_link);
+    if (img) return [el('a', { class: `hub-preview${prominent ? ' prominent' : ''}`, href: link || img, target: '_blank', rel: 'noopener' },
+      el('img', { class: 'hub-preview-img', src: img, alt: '', loading: 'lazy' }),
+      link ? el('span', { class: 'hub-preview-label', text: '👀 Preview ›' }) : null)];
+    if (link) {
+      let hostName = link; try { hostName = new URL(link).hostname.replace(/^www\./, ''); } catch { /* keep the URL */ }
+      return [el('a', { class: `hub-preview hub-preview-block${prominent ? ' prominent' : ''}`, href: link, target: '_blank', rel: 'noopener' },
+        el('span', { class: 'hub-preview-label', text: `👀 Preview · ${hostName} ›` }))];
+    }
+    return [];
+  }
+  // The approve tap: POST hub/approve on the feed API with { tap, id, ...approval fields }. The API
+  // re-reads the current Conductor state and only records a tap for an item id that is on it with
+  // class "approval", using the state's own approval payload (a client's repo/pr that does not
+  // match the state's is refused), so this button can never aim a merge or a decision at something
+  // the state did not carry. A MERGE approval merges in place first when it can: host.prAction is
+  // the PR panel's passkey flow (POST pr/merge: sign-in + CSRF + passkey, the PR's live sha checked
+  // server-side), which is the "Merge happens right here with your passkey" the footer promises.
+  // When that flow is not ready, the tap is recorded instead (a queued merge for Muse OS) and the
+  // card says so. If the tap itself fails, the exact payload is printed on the card, so what he
+  // tried to approve is never lost.
+  async function approveTap(x, action, choice, btn) {
+    const a = approvalOf(x);
+    const isMerge = a.kind === 'merge' || a.type === 'merge';
+    const repo = isMerge ? str(a.repo).split('/').pop() : '';
+    const num = isMerge ? Number(a.pr ?? a.number) : 0;
+    const payload = { tap: action, id: x.id, ...(isMerge && repo && num ? { repo, pr: num } : {}), ...(choice ? { choice } : {}) };
+    const h = host();
+    const showPayload = () => {
+      if (!btn || !btn.isConnected) return;
+      const card = btn.closest('.hub-card');
+      if (card && !card.querySelector('.hub-approval-shown')) card.append(el('p', { class: 'faint small hub-approval-payload hub-approval-shown', text: `That tap did not go through. Payload: ${JSON.stringify(payload)}` }));
+    };
+    if (!h || typeof h.api !== 'function') { showPayload(); toast('Approve is not wired on this page yet. The payload is on the card.'); return null; }
+    if (btn) { btn.disabled = true; btn.dataset.was = btn.textContent; btn.textContent = 'Sending…'; }
+    const r = await h.api('hub/approve', { method: 'POST', body: payload });
+    if (r.status === 200 && r.data && r.data.reply) {
+      const item = `hub:approve:${x.id}`;
+      sentHere.set(item, { ...r.data.reply, item, text: r.data.reply.text || '' });
+      if (h.remember) h.remember(r.data.reply);
+      toast(action === 'deny' ? 'Denied. Muse OS has it.' : 'Approved. Muse OS has it.');
+      paint(true);
+      return r.data.reply;
+    }
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = btn.dataset.was || 'Try again'; }
+    const msg = h.sendError ? h.sendError(r) : null; if (msg) toast(msg);
+    showPayload();
+    return null;
+  }
+  // Approve / Deny, in place, for an approval-class item. Decision approvals with options render
+  // one Approve button per option (the choice rides in the tap); merge approvals render one
+  // Approve · Merge button. Deny always records a deny tap the same way. A tap already sent shows
+  // as a chip with its answer line, like every other Hub card.
+  function approvalKids(x) {
+    if (!isApproval(x)) return [];
+    const a = approvalOf(x);
+    const isMerge = a.kind === 'merge' || a.type === 'merge';
+    const repo = isMerge ? str(a.repo).split('/').pop() : '';
+    const num = isMerge ? Number(a.pr ?? a.number) : 0;
+    const tap = tapFor(`hub:approve:${x.id}`);
+    const kids = [];
+    if (isMerge && repo && num) kids.push(el('p', { class: 'faint small hub-approval-payload', text: `Merge ${repo} #${num} · merging happens right here with your passkey` }));
+    if (tap && /^(✓|✕)/.test(str(tap.text))) {
+      kids.push(el('div', { class: 'hub-row' }, el('span', { class: 'chip ok', text: str(tap.text).startsWith('✕') ? '✕ Denied' : '✓ Approved' })));
+      kids.push(answerLine(tap));
+      return kids;
+    }
+    const row = [];
+    if (isMerge && repo && num) {
+      const btn = el('button', { type: 'button', class: 'btn primary small', text: '✓ Approve · Merge' });
+      btn.addEventListener('click', async () => {
+        const h = host();
+        if (h && h.prsReady && h.prsReady() && h.prAction) { h.prAction({ repo, number: num }, 'merge', btn); return; }
+        await approveTap(x, 'approve', '', btn); // passkey merge not ready here: record the tap (queued merge) instead
+      });
+      row.push(btn);
+    } else {
+      const options = arr(a.options).map((o) => (typeof o === 'string' ? { key: o, label: o } : { key: str(o && (o.key || o.label)), label: str(o && (o.label || o.key)) })).filter((o) => o.label);
+      if (options.length) for (const o of options) row.push(el('button', { type: 'button', class: 'btn primary small', text: `✓ ${o.label}`, onclick: (e) => approveTap(x, 'approve', o.key, e.currentTarget) }));
+      else row.push(el('button', { type: 'button', class: 'btn primary small', text: '✓ Approve', onclick: (e) => approveTap(x, 'approve', '', e.currentTarget) }));
+    }
+    row.push(el('button', { type: 'button', class: 'btn small', text: '✕ Deny', onclick: (e) => approveTap(x, 'deny', '', e.currentTarget) }));
+    kids.push(el('div', { class: 'hub-row hub-approval-row' }, row));
+    if (tap) kids.push(answerLine(tap));
+    return kids;
+  }
   function canonCard(x) {
     const kids = [el('span', { class: 'hub-rowtitle' }, inline(x.title))];
     if (x.unblocks) kids.push(el('p', { class: 'hub-line' }, inline(x.unblocks)));
+    kids.push(...previewKids(x, isApproval(x)));
+    kids.push(...approvalKids(x));
     const foot = [];
     if (x.added) foot.push(el('span', { class: 'faint small', text: `since ${x.added}` }));
-    if (x.link) foot.push(el('a', { class: 'btn small', href: x.link, target: '_blank', rel: 'noopener', text: 'Open ›' }));
+    // Open is only a secondary link now, and only where a real destination exists.
+    if (x.link && safeUrl(x.link)) foot.push(el('a', { class: 'btn small ghost', href: x.link, target: '_blank', rel: 'noopener', text: 'Open ›' }));
     if (foot.length) kids.push(el('div', { class: 'hub-row' }, foot));
     return el('div', { class: 'hub-card' }, kids);
   }
@@ -697,12 +806,21 @@
       const kids = [el('span', { class: 'hub-rowtitle' }, el('b', { text: `#${x.rank} ` }), inline(x.title || first.title))];
       if (members.length > 1) kids.push(el('p', { class: 'hub-line', text: members.map((m) => m.title).join(' · ') }));
       else if (first.unblocks) kids.push(el('p', { class: 'hub-line' }, inline(first.unblocks)));
-      if (x.why) kids.push(el('p', { class: 'hub-line' }, inline(x.why)));
+      // The duplicate-description fix: `why` is the same words as the item's `unblocks` whenever
+      // live.js built both from one Decisions rule, so the second copy is dropped. A `why` that
+      // says something different still shows.
+      if (x.why && !(members.length === 1 && sameWords(x.why, first.unblocks))) kids.push(el('p', { class: 'hub-line' }, inline(x.why)));
       const inputs = [x.value, x.sensitivity, x.effort].filter(Boolean).join(' · ');
       if (inputs) kids.push(el('p', { class: 'faint small', text: inputs }));
+      // Preview and Approve/Deny come from the member item that carries them (a grouped entry
+      // approves the approval-class member; the preview shown is the first member that has one).
+      const act = members.find((m) => isApproval(m)) || null;
+      const pv = members.find((m) => m.preview || m.preview_link) || null;
+      if (pv) kids.push(...previewKids(pv, !!act));
+      if (act) kids.push(...approvalKids(act));
       const foot = [];
       if (first.added) foot.push(el('span', { class: 'faint small', text: `since ${first.added}` }));
-      if (first.link) foot.push(el('a', { class: 'btn small', href: first.link, target: '_blank', rel: 'noopener', text: 'Open ›' }));
+      if (first.link && safeUrl(first.link)) foot.push(el('a', { class: 'btn small ghost', href: first.link, target: '_blank', rel: 'noopener', text: 'Open ›' }));
       if (foot.length) kids.push(el('div', { class: 'hub-row' }, foot));
       return el('div', { class: 'hub-card' }, kids);
     };
