@@ -119,6 +119,16 @@
     // (value × time sensitivity) ÷ his effort, the inputs carried in state and drawn on the card).
     // An entry can group several items that are one sitting in his life. Ranked items show once,
     // here; the effort groups below hold the rest, and the section count stays the list's own.
+    // Dec 18, 2026: the same duplicate-description fix as the Hub. live.js can build a start_here
+    // entry's `why` and its item's `unblocks` from one Decisions rule, so identical words print once.
+    const norm = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const sameWords = (a, b) => !!norm(a) && norm(a) === norm(b);
+    const previewSub = (n) => {
+      if (!n) return null;
+      if (n.preview) return el('a', { class: 'hub-preview', href: safeUrl(n.preview_link) || safeUrl(n.preview), target: '_blank', rel: 'noopener' }, el('img', { class: 'hub-preview-img', src: safeUrl(n.preview), alt: '', loading: 'lazy' }), n.preview_link ? el('span', { class: 'hub-preview-label', text: '👀 Preview ›' }) : null);
+      if (n.preview_link) return el('a', { class: 'hub-preview hub-preview-block', href: safeUrl(n.preview_link), target: '_blank', rel: 'noopener' }, el('span', { class: 'hub-preview-label', text: '👀 Preview ›' }));
+      return null;
+    };
     const byId = new Map(items.map((n) => [n.id, n]));
     const startHere = arr(data.start_here).filter((x) => x && arr(x.ids).length && x.ids.every((i) => byId.has(i))).sort((a, b) => a.rank - b.rank).slice(0, 3);
     const startIds = new Set(startHere.flatMap((x) => x.ids));
@@ -129,8 +139,9 @@
         const inputs = [x.value, x.sensitivity, x.effort].filter(Boolean).join(' · ');
         const subs = [
           el('p', { class: 'hub-sub' }, el('b', { text: `#${x.rank}` }), inputs ? el('span', { text: ` · ${inputs}` }) : null),
-          x.why ? el('p', { class: 'hub-sub', text: x.why }) : null,
+          x.why && !(members.length === 1 && sameWords(x.why, first.unblocks)) ? el('p', { class: 'hub-sub', text: x.why }) : null,
           ...(members.length > 1 ? members.map((m) => el('p', { class: 'hub-sub', text: `· ${m.title}` })) : [first.unblocks ? el('p', { class: 'hub-sub', text: first.unblocks }) : null]),
+          previewSub(members.find((m) => m.preview || m.preview_link)),
           first.added ? el('p', { class: 'faint small', text: `Waiting since ${dayOf(first.added)}` }) : null,
         ];
         return card(x.title || first.title, subs, first.link);
@@ -146,6 +157,7 @@
       if (!mine.length) continue;
       const rows = mine.map((n) => card(n.title, [
         n.unblocks ? el('p', { class: 'hub-sub', text: n.unblocks }) : null,
+        previewSub(n),
         n.added ? el('p', { class: 'faint small', text: `Waiting since ${dayOf(n.added)}` }) : null,
       ], n.link));
       kids.push(el('h3', { class: 'proj-group cond-group', text: `${label} · ${mine.length}` }), panel(folded(`cond-needs-${g}`, label, rows, 0)));

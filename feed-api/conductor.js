@@ -55,13 +55,38 @@ function queueOf(q) {
   };
 }
 
+// The payload an approval-class needs item carries (Dec 18, 2026), the same sanitized shape
+// feed-api/index.js passes in the Hub payload: a merge approval's repo (name only) + PR number,
+// or a decision approval's options. Anything else is dropped.
+function approvalOf(a) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  const out = {};
+  const kind = a.kind === 'merge' || a.type === 'merge' ? 'merge' : a.kind === 'decision' || a.type === 'decision' ? 'decision' : '';
+  if (kind) out.kind = kind;
+  const repo = typeof a.repo === 'string' ? a.repo.trim().split('/').pop() : '';
+  if (/^[A-Za-z0-9._-]{1,100}$/.test(repo) && !/^\.+$/.test(repo)) out.repo = repo;
+  const pr = Number(a.pr ?? a.number);
+  if (Number.isInteger(pr) && pr >= 1 && pr <= 999999) out.pr = pr;
+  const options = (Array.isArray(a.options) ? a.options : []).slice(0, 6)
+    .map((o) => (typeof o === 'string' ? { key: s(o, 60), label: s(o, 120) } : o && typeof o === 'object' ? { key: s(o.key || o.label, 60), label: s(o.label || o.key, 120) } : null))
+    .filter((o) => o && o.label);
+  if (options.length) out.options = options;
+  return Object.keys(out).length ? out : null;
+}
+
 function needOf(n) {
   if (!n || typeof n !== 'object' || typeof n.id !== 'string' || !/^[A-Za-z0-9._~-]{1,120}$/.test(n.id)) return null;
   const title = s(n.title, 400);
   if (!title) return null;
-  const out = { id: n.id, group: slug(n.group) || 'taps', title, unblocks: s(n.unblocks, 400), added: day(n.added), source: s(n.source, 200) };
+  const approval = approvalOf(n.approval);
+  const out = { id: n.id, group: slug(n.group) || 'taps', title, unblocks: s(n.unblocks, 400), added: day(n.added), source: s(n.source, 200),
+    class: n.class === 'approval' || approval ? 'approval' : 'his', ...(approval ? { approval } : {}) };
   const link = https(n.link);
   if (link) out.link = link;
+  const preview = https(n.preview);
+  if (preview) out.preview = preview;
+  const previewLink = https(n.preview_link);
+  if (previewLink) out.preview_link = previewLink;
   return out;
 }
 

@@ -926,6 +926,14 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hub-top h3 { margin: 0; font-size: 16.5px; line-height: 1.3; font-weight: 700; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .hub-kind { font-size: 18px; line-height: 1.2; }
 .hub-line { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+/* Needs-you previews + approve-in-place (Dec 18, 2026): a preview is a picture or a labeled
+   preview block, never a bare link; on an approval card it is outlined so it leads. */
+.hub-preview { display: block; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); text-decoration: none; }
+.hub-preview.prominent { border-color: color-mix(in srgb, var(--amber) 55%, var(--line)); }
+.hub-preview-img { display: block; width: 100%; max-height: 260px; object-fit: cover; }
+.hub-preview-label { display: block; padding: 8px 10px; font-weight: 600; font-size: 13.5px; color: var(--link); }
+.hub-preview-block { padding: 4px 2px; }
+.hub-approval-payload { overflow-wrap: anywhere; }
 .hub-md { color: var(--muted); font-size: 14.5px; overflow-wrap: anywhere; }
 .hub-md p { margin: 0 0 6px; } .hub-md p:last-child { margin-bottom: 0; }
 .hub-md ul { margin: 4px 0 0; padding-left: 18px; } .hub-md li { margin: 2px 0; }
