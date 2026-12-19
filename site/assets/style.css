@@ -18,8 +18,14 @@
 
 body {
   margin: 0;
+  /* Fill at least the viewport: the body background is painted across the
+     whole window, sized to the body's box, so on a short page (like the 404)
+     the glow gradient otherwise tiles down the screen in horizontal bands.
+     no-repeat keeps the glow a single backdrop at any page height. */
+  min-height: 100vh;
+  min-height: 100svh;
   background:
-    radial-gradient(1100px 600px at 50% -120px, rgba(125, 107, 255, 0.28), transparent 70%),
+    radial-gradient(1100px 600px at 50% -120px, rgba(125, 107, 255, 0.28), transparent 70%) no-repeat,
     var(--bg);
   color: var(--text);
   line-height: 1.55;
