@@ -33,6 +33,7 @@ import { makeGlanceRoutes } from './glance.js';
 import { parseBoard } from './projects.js';
 import { makeSocialRoutes, socialPing } from './social.js';
 import { makeConductorRoutes } from './conductor.js';
+import { makePosterRoutes } from './poster.js';
 
 export const CONFIG = {
   owner: 'jasonmuse',
@@ -116,6 +117,9 @@ Object.assign(ROUTES, makeSocialRoutes({ HttpError, needUser, apiBase, ghHeaders
 // 🎛️ Conductor (conductor.js): Muse Conductor's home on this site — the vault's Conductor state
 // (Notes/Muse OS/Conductor state.json), read when its tab opens. Read-only: it never writes back.
 Object.assign(ROUTES, makeConductorRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch }));
+// 📮 Poster (poster.js): Muse Poster's own queue and log (Notes/Poster/queue.json + posted.jsonl),
+// read when its tab opens. Read-only: it never writes back.
+Object.assign(ROUTES, makePosterRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
