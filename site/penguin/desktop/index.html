@@ -31,13 +31,21 @@
       .sky { position: relative; isolation: isolate; margin: 0 auto; max-width: 980px; aspect-ratio: 1200 / 630; border-radius: 26px; overflow: hidden; border: 1px solid var(--border); background: linear-gradient(180deg, #1c1830 0%, #1f204a 10%, #2d2c5d 50%, #483969 72%, #4f3e71 86%, #384a83 86.5%, #384a83 88.6%, #94a8db 88.9%, #8aa0d8 100%); box-shadow: 0 30px 80px -30px rgba(125, 107, 255, 0.45); }
       .sky .world { position: absolute; left: 0; top: -32px; display: block; width: 100%; height: calc(100% + 64px); border: 0; pointer-events: none; opacity: 0; }
       .sky .world.on { opacity: 1; transition: opacity 560ms var(--ease-out); }
+      /* only he waits for the world: hidden until it's drawn (the script adds .ready), then he pops in.
+         The title and blurb are up from the first paint over the sky, so the frame never loads in empty
+         (Jason, Dec 17: the background should be loaded in; the penguin can pop up on a first visit). */
+      .sky .front { opacity: 0; }
+      .sky.ready .front { opacity: 1; transition: opacity 560ms var(--ease-out); }
       .sky .front, .sky noscript img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       .sky noscript img { object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; }
-      /* the title sits just above his head: the top of his head is 350/630 = 55.55% down the card at every size,
-         so its bottom edge is pinned there plus a small gap, whether it takes one line or two */
-      .sky figcaption { position: absolute; left: 0; right: 0; bottom: calc(44.45% + clamp(22px, 4.6vw, 48px)); padding: 0 20px; text-align: center; }
-      .sky h1 { margin: 0; font-size: clamp(34px, 6.2vw, 66px); line-height: 1.04; text-shadow: 0 2px 24px rgba(14, 13, 19, 0.85); }
-      .bio { max-width: 30em; margin: 16px auto 0; color: var(--dim); font-size: 18px; line-height: 1.5; text-wrap: balance; }
+      /* the caption fills the sky above him: the top of his head is 350/630 = 55.55% down the card at
+         every size, so the caption box ends there. Inside it the title sits low in the upper part of
+         the sky, and the little bio floats centred in what's left between the title and his head (its
+         auto margins split that space evenly), so the two never crowd each other or him, whether the
+         title takes one line or two */
+      .sky figcaption { position: absolute; left: 0; right: 0; top: 0; height: 55.55%; display: flex; flex-direction: column; align-items: center; padding: 0 20px; text-align: center; }
+      .sky h1 { margin: clamp(18px, 9%, 46px) 0 0; font-size: clamp(34px, 6.2vw, 66px); line-height: 1.04; text-shadow: 0 2px 24px rgba(14, 13, 19, 0.85); }
+      .sky .sky-sub { max-width: 30em; margin: auto 0; color: var(--text); opacity: 0.85; font-size: 20px; line-height: 1.45; text-wrap: balance; text-shadow: 0 1px 14px rgba(14, 13, 19, 0.9); }
 
       /* one button for the computer you're on, the others as small links under it */
       .get { margin-top: 26px; }
@@ -71,13 +79,15 @@
       @media (max-width: 640px) {
         .hero.welcome { padding: 0 16px; }
         .sky { aspect-ratio: 1 / 0.95; border-radius: 22px; }
-        .bio { margin-top: 12px; font-size: 16px; }
+        /* smaller type up top, so the title and the bio still fit the sky above him on a narrow phone */
+        .sky h1 { font-size: 26px; }
+        .sky .sky-sub { font-size: 15px; line-height: 1.35; }
         .dl { min-width: 0; width: 100%; max-width: 320px; }
         main { padding-bottom: 56px; }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .sky .world.on { transition-duration: 160ms; }
+        .sky .world.on, .sky.ready .front { transition-duration: 160ms; }
       }
 
       @media (prefers-reduced-motion: no-preference) {
@@ -92,6 +102,7 @@
         @media (hover: hover) { .dl:hover { translate: 0 -2px; box-shadow: 0 16px 34px -12px rgba(125, 107, 255, 0.8); } }
       }
     </style>
+    <noscript><style>.sky .front { opacity: 1; }</style></noscript>
   </head>
   <body>
     <header class="nav">
@@ -103,9 +114,11 @@
         <figure class="sky">
           <canvas class="front" role="img" aria-label="A pixel penguin peeking up in the snow"></canvas>
           <noscript><img src="/assets/penguin/desktop-og.png" alt="A pixel penguin peeking up under the stars" width="1200" height="630" /></noscript>
-          <figcaption><h1>Welcome to <span class="grad">Muse Penguin</span></h1></figcaption>
+          <figcaption>
+            <h1>Welcome to <span class="grad">Muse Penguin</span></h1>
+            <p class="sky-sub">A tiny pixel penguin who moves onto your desktop. Carry on with your day, and see what they get up to.</p>
+          </figcaption>
         </figure>
-        <p class="bio">A tiny pixel penguin who moves onto your desktop. Carry on with your day, and see what they get up to.</p>
         <div class="phone-note" id="phone" hidden>
           <p><b>It's for your computer.</b> Open this page on your Mac or PC to get it.</p>
           <div class="row">
@@ -206,7 +219,13 @@
       //    nearer and faster, that land on his head and sit a moment before they melt.
       // It all lines up at every size, stops when it's off screen, and Reduce Motion holds it still.
       (() => {
-        const sky = document.querySelector(".sky"), cv = sky && sky.querySelector(".front");
+        const sky = document.querySelector(".sky");
+        if (!sky) return;
+        // he waits for the world (below), but never for long: this timer is set before
+        // anything else can bail, so a failed canvas or a world that never answers can't hide him
+        const wait = setTimeout(() => sky.classList.add("ready"), 2500);
+        const reveal = () => { clearTimeout(wait); sky.classList.add("ready"); };
+        const cv = sky.querySelector(".front");
         if (!cv || !cv.getContext) return;
         const ctx = cv.getContext("2d");
         const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -270,9 +289,10 @@
         world.className = "world"; world.title = "Muse Penguin's world"; world.tabIndex = -1;
         world.setAttribute("aria-hidden", "true");
         let strips = null, near = null;
+        world.addEventListener("error", reveal);
         window.__penguinWorld = {
           fit: () => ({ px: P, bottom: H + M - (y0 + FLOOR * s) }), // (its pixel size, and how far up from its bottom the snow starts)
-          ready: () => { world.classList.add("on"); strips = null; },
+          ready: () => { world.classList.add("on"); strips = null; reveal(); },
         };
         const inWorld = () => { try { return world.contentWindow; } catch (e) { return null; } };
 
