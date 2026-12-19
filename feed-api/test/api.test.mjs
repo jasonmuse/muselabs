@@ -992,8 +992,8 @@ test('the Hub carries the canonical needs list from Conductor state.json, field 
   ], other: 'nope' }), sha: 'c1' });
   r = await call('GET', 'feed', { cookies: { mf_s: s } });
   assert.deepEqual(r.json.hub.needs, [
-    { id: 'reboot-muse-pro', group: 'taps', title: 'Sign in to muse-pro', unblocks: 'The queued jobs start', link: null, added: '2026-12-15' },
-    { id: 'odd-group', group: 'sitting', title: 'Odd group lands as sitting', unblocks: '', link: null, added: '' },
+    { id: 'reboot-muse-pro', group: 'taps', title: 'Sign in to muse-pro', unblocks: 'The queued jobs start', link: null, added: '2026-12-15', class: 'his', preview: null, preview_link: null },
+    { id: 'odd-group', group: 'sitting', title: 'Odd group lands as sitting', unblocks: '', link: null, added: '', class: 'his', preview: null, preview_link: null },
   ]);
 });
 
