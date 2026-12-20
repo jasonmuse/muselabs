@@ -343,6 +343,7 @@ async function readVault(env) {
     saved: parseJSON(repo.saved && repo.saved.text),
     hub: parseJSON(repo.hub && repo.hub.text),
     conductor: readLive(parseJSON(repo.conductor && repo.conductor.text), repo),
+    decisions: parseJSON(repo.decisions && repo.decisions.text), // the overlay live.js applies; hubOf uses it too
     board: repo.board && typeof repo.board.text === 'string' ? repo.board.text : null,
     done: parseJSON(repo.done && repo.done.text),
     working: parseJSON(repo.working && repo.working.text),
@@ -480,13 +481,45 @@ async function picture(ctx) {
 // anywhere"): hub.json is Muse OS's mirror of the claude.ai Muse Hub (scripts/hub_sync.py site in the vault).
 // Only its known lists pass, so a stray field never reaches the page; the page draws every word as plain text.
 const HUB_LISTS = ['steps', 'questions', 'prs', 'ship', 'open', 'notes'];
-function hubOf(v) {
+// `rules` is the decisions overlay (Notes/Muse OS/Decisions.json, parsed), the same one live.js applies to the
+// Conductor list: an ask it marks resolved, delegated or blocked is answered or not his, so it leaves hub.json's own
+// asks (steps and questions) here too, and a card Moo already answered in a chat never waits for the page's next sweep.
+function hubOf(v, rules) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = { at: clean(v.at, 40), by: clean(v.by, 120) };
-  for (const k of HUB_LISTS) out[k] = Array.isArray(v[k]) ? v[k].filter((x) => x && typeof x === 'object').slice(0, 60) : [];
+  const answered = (x) => { const r = rules && rules.items && typeof rules.items === 'object' ? rules.items[x.id] : null; return !!(r && typeof r === 'object' && (r.resolved || r.delegated || r.blocked)); };
+  for (const k of HUB_LISTS) {
+    const rows = Array.isArray(v[k]) ? v[k].filter((x) => x && typeof x === 'object').slice(0, 60) : [];
+    out[k] = k === 'steps' || k === 'questions' ? rows.filter((x) => !answered(x)) : rows;
+  }
   for (const k of ['jobs', 'sessions', 'stuck']) out[k] = v[k] && typeof v[k] === 'object' && !Array.isArray(v[k]) ? v[k] : null;
   out.money = moneyOf(v.money);
+  // The data says when it was checked (scripts/hub_asks.py, the Dec 20, 2026 overhaul): `as_of` is the time the
+  // reconciler last checked every ask, and `asks` carries what it found, so the page can print "Checked 2 min ago"
+  // and fold what has aged. Each is passed field by field; an old hub.json without them gives '' and null.
+  out.as_of = isoOf(v.as_of);
+  out.asks = asksOf(v.asks);
   return out;
+}
+const isoOf = (t) => (typeof t === 'string' && Number.isFinite(Date.parse(t)) ? t.trim().slice(0, 40) : '');
+function asksOf(a) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  const ids = (list, max = 100) => (Array.isArray(list) ? list : []).filter((i) => typeof i === 'string' && /^[A-Za-z0-9][A-Za-z0-9._~@-]{0,99}$/.test(i)).slice(0, max);
+  const none = a.no_thing && typeof a.no_thing === 'object' && !Array.isArray(a.no_thing) ? a.no_thing : {};
+  return {
+    as_of: isoOf(a.as_of),
+    count: Number.isInteger(a.count) && a.count >= 0 ? a.count : null,
+    canonical_at: isoOf(a.canonical_at), // how old the Conductor list was when it was counted
+    hub_only: ids(a.hub_only), // asks only hub.json holds (the Conductor list has no row for them)
+    canonical_old: ids(a.canonical_old, 200), // on the Conductor list, untouched for 48 hours
+    checking: ids(a.checking), // hub.json asks that are asking "still need this?"
+    later: ids(a.later), // hub.json asks that went to Later by themselves
+    no_thing: { no_link: ids(none.no_link, 200), paperwork: ids(none.paperwork, 200) },
+    closed: (Array.isArray(a.closed) ? a.closed : [])
+      .filter((c) => c && typeof c === 'object' && typeof c.id === 'string' && isoOf(c.at))
+      .slice(-20)
+      .map((c) => ({ id: clean(c.id, 100), title: clean(c.title, 120), why: clean(c.why, 200), at: isoOf(c.at), source: clean(c.source, 20) })),
+  };
 }
 // ⭐ Needs you, canonical (Dec 16, 2026): Conductor state.json's needs_jason is the one "needs Jason"
 // list (vault Notes/Muse OS/One needs-Jason list.md). It rides inside the hub payload as `needs`, so
@@ -689,7 +722,7 @@ async function getFeed(ctx) {
     replies: v.replies.slice(0, 60).map(publicReply),
     saved: savedList(v.saved),
     stream: { interests: interestsOf(v.stream) },
-    hub: (() => { const h = hubOf(v.hub); if (h) { h.needs = needsOf(v.conductor); h.startHere = startHereOf(v.conductor); h.activity = activityOf(v.conductor); } return h; })(),
+    hub: (() => { const h = hubOf(v.hub, v.decisions); if (h) { h.needs = needsOf(v.conductor); h.startHere = startHereOf(v.conductor); h.activity = activityOf(v.conductor); } return h; })(),
     working: { sessions: workingOf(v.working), jobs: v.running || [] },
     projects: parseBoard(v.board),
     done: doneOf(v.done),
