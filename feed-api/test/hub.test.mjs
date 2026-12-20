@@ -1,7 +1,7 @@
-// Tests for the Hub tab's headline branching (site/feed/hub.js), run in a pretend browser with a
-// pretend DOM: just enough of the document for hub.js to build the page, so build()'s canonical
-// list vs null branching is covered by a test and not only by node --check (PR #62 review
-// follow-through, Dec 17, 2026). Run: node --test feed-api/test/
+// Tests for the Hub tab (site/feed/hub.js), run in a pretend browser with a pretend DOM: just enough of the document for
+// hub.js to build the page, so what the Hub shows is covered by a test and not only by node --check (PR #62 review
+// follow-through, Dec 17, 2026; the Dec 20, 2026 look: Stack and One at a time). Run: node --test feed-api/test/
+// The pretend browser says "Reduce Motion", so every change here is instant: the motion itself is checked by eye (the PR's GIF).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -40,7 +40,8 @@ class El extends FakeNode {
   get firstElementChild() { return this.children.find((c) => c instanceof El) || null; }
   get textContent() { return this._text + this.children.map((c) => c.textContent || '').join(''); }
   set textContent(v) { this.children = []; this._text = String(v); }
-  append(...kids) { for (const k of kids.flat(Infinity)) { if (k == null || k === false) continue; const n = k instanceof FakeNode ? k : Object.assign(Object.create(FakeNode.prototype), { nodeType: 3, textContent: String(k) }); n.parent = this; this.children.push(n); } }
+  // Like the browser's own append(): anything that is not a node becomes text, so a stray null prints the word "null" (and the tests below catch it).
+  append(...kids) { for (const k of kids) { const n = k instanceof FakeNode ? k : Object.assign(Object.create(FakeNode.prototype), { nodeType: 3, textContent: String(k) }); n.parent = this; this.children.push(n); } }
   appendChild(k) { this.append(k); return k; }
   replaceChildren(...kids) { this.children = []; this._text = ''; this.append(...kids); }
   setAttribute(k, v) { this.attributes[k] = String(v); if (k === 'id') this.id = String(v); }
@@ -63,7 +64,7 @@ class El extends FakeNode {
   scrollIntoView() {}
 }
 
-function browser() {
+function browser({ look } = {}) {
   const view = new El('div');
   view.id = 'view-hub';
   const document = {
@@ -76,6 +77,9 @@ function browser() {
     hidden: false,
   };
   const store = new Map();
+  if (look) store.set('musehub.look', look);
+  const toasts = [];
+  const sent = [];
   const context = vm.createContext({
     Node: FakeNode,
     document,
@@ -85,45 +89,60 @@ function browser() {
     requestAnimationFrame: (fn) => { fn(); return 0; },
     setInterval: () => 0,
     clearInterval: () => {},
-    setTimeout: (fn) => 0,
+    setTimeout: () => 0,
     clearTimeout: () => {},
     addEventListener: () => {},
     URL,
     navigator: {},
   });
   context.window = context;
+  // What the page host (app.js) gives the Hub: enough for a tap to go out and come back.
+  context.window.MuseHost = {
+    api: async (path, o) => { sent.push({ path, body: o && o.body }); return { status: 200, data: { reply: { id: `r${sent.length}`, at: new Date().toISOString(), state: 'sent', text: o.body.text }, pinged: true } }; },
+    remember: () => {}, toast: (t) => toasts.push(t), nextCheck: () => 'soon', sendError: () => '', prsReady: () => false, livePrs: () => null, liveBuilds: () => [], refreshPrs: () => {}, check: () => {},
+  };
   vm.runInContext(SOURCE, context, { filename: 'hub.js' });
-  return { context, view };
+  return { context, view, store, toasts, sent };
 }
 
+const iso = (minsAgo) => new Date(Date.now() - minsAgo * 60e3).toISOString();
+const day = (daysAhead) => new Date(Date.now() + daysAhead * 864e5).toLocaleDateString('en-CA');
 const NEEDS = [
   { id: 'reboot-muse-pro', group: 'taps', title: 'Sign in to muse-pro', unblocks: 'The queued jobs start', link: null, added: '2026-12-15' },
   { id: 'florabella-reply-send', group: 'decisions', title: 'Send the Florabella reply, or not', unblocks: 'The shop thread closes', link: 'https://example.com/florabella', added: '2026-12-15' },
 ];
+const START = [{ ids: ['reboot-muse-pro'], rank: 1 }, { ids: ['florabella-reply-send'], rank: 2 }];
 const baseHub = { at: '2026-12-17T11:00:00Z', steps: [], questions: [], ship: [], prs: [], jobs: { running: [] } };
+const asks = (view) => view.querySelectorAll('.hx-ask');
+const count = (view, text) => view.querySelectorAll('button').filter((b) => b.textContent === text).length;
+const press = (view, text) => { const b = view.querySelectorAll('button').find((x) => x.textContent === text); assert.ok(b, `a "${text}" button`); b.listeners.click[0]({ currentTarget: b }); return b; };
+const later = async () => { await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r)); };
 
-test('hub.js build(): with the canonical list, the headline is exactly its count and the cards are its items', () => {
+test('hub.js build(): with the canonical list, the headline is exactly the list under it and the cards are its items', () => {
   const { context, view } = browser();
-  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS }, []);
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS, startHere: START }, []);
   const text = view.textContent;
-  assert.match(text, /2 things need you/, 'the headline counts the canonical list, nothing else');
+  assert.match(text, /2 need you/, 'the headline counts the asks under it, nothing else');
+  assert.equal(asks(view).length, 2);
   assert.match(text, /Sign in to muse-pro/);
   assert.match(text, /Send the Florabella reply, or not/);
-  assert.match(text, /2 need you ·/, 'the count line agrees with the headline');
 });
 
-test('hub.js build(): with one canonical item, the headline reads One thing', () => {
+test('hub.js build(): with one ask, the headline reads 1 needs you and there is nothing to unstack', () => {
   const { context, view } = browser();
-  context.window.MuseHub.apply({ ...baseHub, needs: [NEEDS[0]] }, []);
-  assert.match(view.textContent, /One thing needs you/);
+  context.window.MuseHub.apply({ ...baseHub, needs: [NEEDS[0]], startHere: [START[0]] }, []);
+  assert.match(view.textContent, /1 needs you/);
+  assert.equal(view.querySelectorAll('.hx-seg').length, 0, 'one ask has nothing to unstack');
 });
 
-test('hub.js build(): with an empty canonical list, the headline says Nothing needs you', () => {
+test('hub.js build(): with an empty canonical list, the headline says Nothing needs you, calmly', () => {
   const { context, view } = browser();
   context.window.MuseHub.apply({ ...baseHub, needs: [] }, []);
   const text = view.textContent;
   assert.match(text, /Nothing needs you/);
+  assert.match(text, /Rest counts too/);
   assert.ok(!/count not checked/.test(text), 'an empty list is a real answer, not an unchecked count');
+  assert.equal(asks(view).length, 0);
 });
 
 test('hub.js build(): with needs null (the state file could not be read), the headline carries no number and the hub.json pool is the fallback', () => {
@@ -131,6 +150,145 @@ test('hub.js build(): with needs null (the state file could not be read), the he
   context.window.MuseHub.apply({ ...baseHub, needs: null, steps: [{ id: 'muse-os~x', title: 'Pool step from hub.json', updated: '2026-12-17T10:00:00Z' }] }, []);
   const text = view.textContent;
   assert.match(text, /Things need you · count not checked/, 'no number is invented when the canonical list is missing');
-  assert.ok(!/\d+ things need you/.test(text), 'the fallback never presents the pool count as the headline');
+  assert.ok(!/\d+ need you/.test(text), 'the fallback never presents the pool count as the headline');
   assert.match(text, /Pool step from hub.json/, 'the fallback still shows the hub.json pool');
+});
+
+test('Needs you holds three at most; the rest wait in Later, and the headline is the length of the list', () => {
+  const { context, view } = browser();
+  const steps = [1, 2, 3, 4, 5].map((n) => ({ id: `muse-os~due-${n}`, title: `Due soon ${n}`, due: day(1), updated: iso(30 - n) }));
+  context.window.MuseHub.apply({ ...baseHub, needs: [], steps }, []);
+  assert.equal(asks(view).length, 3);
+  assert.match(view.textContent, /3 need you/);
+  assert.match(view.textContent, /Later: 2 more/);
+});
+
+test('an ask only hub.json holds shows up beside the Conductor list, and an id on both places shows once', () => {
+  const { context, view } = browser();
+  const questions = [{ id: 'muse-roblox~first-two-minutes', title: 'Approve the first two minutes?', due: day(1), options: [{ key: 'A', label: 'Approve both', star: true }, { key: 'B', label: 'Ask for changes' }, { key: 'C', label: 'Deny' }] }];
+  const steps = [{ id: 'reboot-muse-pro', title: 'Sign in to muse-pro', due: day(1) }];
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS, startHere: START, questions, steps }, []);
+  const text = view.textContent;
+  assert.match(text, /Approve the first two minutes\?/, 'the hub-only question is on the page');
+  assert.equal(text.split('Sign in to muse-pro').length - 1, 1, 'one card for an id that lives in both places');
+  assert.equal(count(view, '⭐ Approve both'), 1, 'its real answers are buttons');
+});
+
+test('asks nobody touched for 48 hours wait in Later and ask "still need this?", never at the top', () => {
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS, startHere: START, asks: { canonical_old: ['reboot-muse-pro'] } }, []);
+  assert.equal(asks(view).length, 1, 'only the fresh one is up top');
+  assert.match(view.textContent, /1 needs you/);
+  assert.match(view.textContent, /Later: 1 more/);
+});
+
+test('the top says when it was checked, and the dot goes amber, then grey', () => {
+  const view = (minsAgo, extra = {}) => { const b = browser(); b.context.window.MuseHub.apply({ ...baseHub, needs: [], as_of: iso(minsAgo), ...extra }, []); return b.view; };
+  assert.match(view(2).textContent, /Checked 2 min ago/);
+  assert.ok(view(2).querySelector('.hx-live.ok'));
+  assert.ok(view(12).querySelector('.hx-live.warn'));
+  assert.match(view(45).textContent, /Not checked lately/);
+  assert.ok(view(45).querySelector('.hx-live.old'));
+  assert.equal(view(2, { as_of: '' }).querySelectorAll('.hx-live').length, 1, 'without as_of the mirror\'s own stamp is used');
+  const b = browser(); b.context.window.MuseHub.apply({ steps: [], questions: [], needs: [] }, []);
+  assert.equal(b.view.querySelectorAll('.hx-live').length, 0, 'no stamp at all: no claim of being checked');
+});
+
+test('Stack is the default look; the one word DEFAULT_LOOK decides it and a saved choice wins', () => {
+  assert.match(SOURCE, /const DEFAULT_LOOK = 'stack'/);
+  const hub = { ...baseHub, needs: NEEDS, startHere: START };
+  const a = browser(); a.context.window.MuseHub.apply(hub, []);
+  assert.ok(a.view.querySelector('.hx-stack') && !a.view.querySelector('.hx-deck'), 'a first visit shows the stack');
+  const b = browser({ look: 'one' }); b.context.window.MuseHub.apply(hub, []);
+  assert.ok(b.view.querySelector('.hx-deck') && !b.view.querySelector('.hx-stack'), 'a saved "one at a time" shows the deck');
+  assert.match(b.view.textContent, /1 of 2/);
+  const c = browser({ look: 'nonsense' }); c.context.window.MuseHub.apply(hub, []);
+  assert.ok(c.view.querySelector('.hx-stack'), 'a stray saved word falls back to the default');
+});
+
+test('the unstack control flips the same asks to One at a time and back, and remembers it', () => {
+  const { context, view, store } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS, startHere: START }, []);
+  press(view, 'One at a time');
+  assert.equal(store.get('musehub.look'), 'one');
+  assert.ok(view.querySelector('.hx-deck'), 'now a deck');
+  assert.equal(asks(view).length, 1, 'one big ask on top');
+  assert.equal(view.querySelectorAll('.hx-peek').length, 1, 'the next one peeks behind');
+  assert.match(view.textContent, /Working now/); assert.match(view.textContent, /Done today/, 'both small tiles are there');
+  press(view, 'Stack');
+  assert.equal(store.get('musehub.look'), 'stack');
+  assert.equal(asks(view).length, 2, 'and back to every ask, stacked');
+});
+
+test('One at a time: a tap on the next dot or peek brings that ask to the top', () => {
+  const { context, view } = browser({ look: 'one' });
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS, startHere: START }, []);
+  assert.match(asks(view)[0].textContent, /Sign in to muse-pro/);
+  const peek = view.querySelector('.hx-peek'); peek.listeners.click[0]();
+  assert.match(asks(view)[0].textContent, /Send the Florabella reply/);
+  assert.match(view.textContent, /2 of 2/);
+});
+
+test('answering an ask sends the tap the way it always went, takes the ask off the top and lists it in Done today', async () => {
+  const { context, view, sent } = browser();
+  const steps = [{ id: 'muse-os~a', title: 'Send the reply', due: day(1) }, { id: 'muse-os~b', title: 'Pick the colour', due: day(1) }];
+  context.window.MuseHub.apply({ ...baseHub, needs: [], steps }, []);
+  assert.match(view.textContent, /2 need you/);
+  press(view, '✓ Done');
+  await later();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, 'send', 'the existing write path');
+  assert.match(sent[0].body.item, /^hub:step:muse-os~/);
+  assert.equal(sent[0].body.text, '✓ Off my list');
+  assert.match(view.textContent, /1 needs you/, 'the header number went down by one');
+  assert.match(view.textContent, /Done today1/);
+  assert.match(view.textContent, /you said OK/);
+});
+
+test('an ask he already answered in the vault does not come back, and "still needed" is not an answer', () => {
+  const { context, view } = browser();
+  const steps = [{ id: 'muse-os~a', title: 'Send the reply', due: day(1) }, { id: 'muse-os~b', title: 'Pick the colour', due: day(1) }];
+  const replies = [{ id: 'r1', item: 'hub:step:muse-os~a', text: '✓ Off my list', at: iso(5), state: 'done' }, { id: 'r2', item: 'hub:step:muse-os~b', text: '👍 Still needed', at: iso(4), state: 'done' }];
+  context.window.MuseHub.apply({ ...baseHub, needs: [], steps }, replies);
+  assert.equal(asks(view).length, 1);
+  assert.match(view.textContent, /Pick the colour/);
+  assert.ok(!/Send the reply/.test(asks(view)[0].textContent));
+});
+
+test('Done today lists what the vault closed today, newest first, and the count is the length of the list', () => {
+  const { context, view } = browser();
+  const closed = [{ id: 'a', title: 'Capsule art', why: 'you said OK', at: iso(90), source: 'tap' }, { id: 'b', title: 'Reel staged', why: 'done', at: iso(20), source: 'tap' }];
+  context.window.MuseHub.apply({ ...baseHub, needs: [], asks: { closed } }, []);
+  const text = view.textContent;
+  assert.match(text, /Done today2/);
+  assert.ok(text.indexOf('Reel staged') < text.indexOf('Capsule art'), 'newest first');
+});
+
+test('a hub.json from before the overhaul still draws: no as_of, no asks block, no startHere', () => {
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS }, []);
+  assert.match(view.textContent, /Nothing needs you/);
+  assert.match(view.textContent, /Later: 2 more/);
+});
+
+test('no state ever prints a stray null, undefined or NaN (a missing field just leaves its piece out)', () => {
+  const full = { id: 'muse-os~full', title: 'A step with everything', line: 'One plain line.', due: day(1), minutes: 3, where: 'phone', updated: iso(20), by: 'Claude', how: ['`cmd` one'], poster: 'pictures/x.jpg', clip: 'done/x.mp4' };
+  const bare = { id: 'muse-os~bare' }; // nothing but an id
+  const q = { id: 'pond~pick', title: 'Pick one', options: [{ key: 'A', label: 'First' }, { key: 'B' }, 'Third'], updated: iso(15), due: day(1) };
+  const states = {
+    'three asks': { ...baseHub, needs: [...NEEDS, { id: 'third', group: 'sitting', title: 'A third', unblocks: '', link: null, added: null }], startHere: START, as_of: iso(2) },
+    'one ask': { ...baseHub, needs: [NEEDS[0]], startHere: [START[0]], as_of: iso(2) },
+    'no asks': { ...baseHub, needs: [], as_of: iso(2) },
+    'needs null': { ...baseHub, needs: null },
+    'no as_of': { ...baseHub, needs: NEEDS, startHere: START },
+    'bare and odd rows': { ...baseHub, needs: null, steps: [bare, full], questions: [q, { id: 'q2', options: null }], prs: [{ repo: 'x', n: undefined }], as_of: iso(2), asks: { later: [{ id: 'z' }], closed: [{ id: 'c' }, { id: 'd', title: 'Done thing', at: 'not a date' }] } },
+  };
+  for (const look of ['stack', 'one']) {
+    for (const [name, hub] of Object.entries(states)) {
+      const { context, view } = browser({ look });
+      context.window.MuseHub.apply({ ...hub, working: { sessions: [{ id: 's' }], jobs: [{}] }, doneCards: [{ id: 'dc', title: undefined, at: undefined }] }, []);
+      const stray = /\b(null|undefined|NaN|Invalid Date|\[object)\b/.exec(view.textContent);
+      assert.equal(stray, null, `${look} / ${name}: printed "${stray && stray[0]}"`);
+    }
+  }
 });
