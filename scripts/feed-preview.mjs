@@ -8,6 +8,8 @@
 // What the stand-in does: you're signed in; the feed has a few cards of every kind; the Stream has stories in every
 // topic, and a new one arrives every 15 seconds (so it flows); anything you send is answered 12 seconds later (so
 // the inbox badge lights up); saving works until you stop it; the PRs panel has three made-up PRs. Add ?empty=1 to the page's address for a first visit.
+// The Hub shows the Dec 20, 2026 look (Stack, or One at a time) with made-up asks. For its other states: ?hub=none (nothing needs you),
+// ?hub=one (a single ask), ?hub=unchecked (the Conductor list could not be read), ?hub=old (the data was checked a while ago).
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -39,19 +41,46 @@ const iso = (t) => new Date(t).toISOString();
 // A made-up Hub: one thing due tonight, a pile that can wait, and things working now. A session finishes after
 // 40 seconds (so its row shows ✓ and fades out) and a new one starts at 20.
 const ahead = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-const HUB = () => {
+// The Conductor list (the one "needs you" list), made up: a merge, a pick, and a few things that can wait. `startHere` is its ranked top.
+const SAMPLE_NEEDS = () => [
+  { id: 'sample-merge-tiny-game-7', group: 'taps', title: '🔀 Merge Tiny Game #7: the new level select', unblocks: 'Level 3 goes out to the sample testers.', link: 'https://example.com/tiny-game/pull/7', added: ahead(-1), class: 'approval', approval: { kind: 'merge', repo: 'tiny-game', pr: 7 }, preview: null, preview_link: 'https://example.com/tiny-game/preview' },
+  { id: 'sample-name-pick', group: 'decisions', title: '🏷️ Pick a name for the pretend radio station', unblocks: 'The station page and its first two posts.', link: null, added: ahead(-2), class: 'approval', approval: { kind: 'decision', options: [{ key: 'A', label: 'Pond FM' }, { key: 'B', label: 'Lantern Radio' }, { key: 'C', label: 'Slow Hour' }] }, preview: null, preview_link: null },
+  { id: 'sample-sign-in', group: 'sitting', title: 'Sign the sample uploader in on the laptop (~2 min)', unblocks: 'Three queued sample uploads start by themselves.', link: null, added: ahead(-3), class: 'his', preview: null, preview_link: null },
+  { id: 'sample-try-build', group: 'taps', title: '📱 Try the new Sample App build on your phone (~3 min)', unblocks: 'It is in TestFlight. Tell me if the widget looks right.', link: 'https://example.com/testflight', added: ahead(-1), class: 'his', preview: null, preview_link: null },
+  { id: 'sample-old-terms', group: 'sitting', title: 'Look over the pretend terms page (~6 min)', unblocks: 'The sample shop page can go live.', link: 'https://example.com/terms', added: ahead(-9), class: 'his', preview: null, preview_link: null },
+  { id: 'sample-old-handle', group: 'judging', title: 'Pick a made-up handle for the new account', unblocks: 'The account page can be set up.', link: null, added: ahead(-12), class: 'his', preview: null, preview_link: null },
+];
+const SAMPLE_START = () => [{ ids: ['sample-merge-tiny-game-7'], rank: 1, title: 'Merge Tiny Game #7', value: 'Level 3 reaches the testers', sensitivity: 'None yet', effort: 'one tap', effort_min: 1, why: 'The only thing Level 3 waits on.' }];
+// What the "checked" stamp, the aging lists and Done today are made of (scripts/hub_asks.py writes the real ones).
+const SAMPLE_ASKS = () => ({
+  as_of: min(2), count: 0, canonical_at: min(4),
+  hub_only: ['pond-quest~blurb', 'reel~no007'], canonical_old: ['sample-old-terms', 'sample-old-handle'], checking: ['pond-radio~paste-key'], later: [],
+  no_thing: { no_link: [], paperwork: [] },
+  closed: [
+    { id: 'sample-sticker-art', title: 'Sticker art for the pretend shop', why: 'you said OK', at: min(35), source: 'tap' },
+    { id: 'sample-banner-pick', title: 'The sample banner colour', why: 'you picked B', at: min(95), source: 'tap' },
+    { id: 'sample-old-key', title: 'Paste the pretend stream key', why: 'done', at: min(190), source: 'tap' },
+  ],
+});
+// ?hub=… trims the sample to one of the Hub's other states, for looking at them.
+// The feed sends no referrer, so the page address itself decides: loading /feed/?hub=none sets the state the API shows from then on
+// (until the next load with a ?hub=, such as ?hub=main).
+let hubNow = '';
+const hubMode = (referer) => { const m = /[?&]hub=(\w+)/.exec(referer || ''); return m ? m[1] : hubNow; };
+const HUB = (mode = '') => {
   const t = (Date.now() - START) / 1000;
   const sessions = [
-    { id: 'session_demo1', title: '🎨 Sample app: new icons', task: 'draw 6 icons and open a draft PR', state: 'working', started: min(26), url: 'https://claude.ai/code/session_demo1' },
+    { id: 'session_demo1', title: '🎨 Sample app: new icons', task: 'draw 6 icons and open a draft PR', state: 'working', started: min(26), step: 5, steps: 7, url: 'https://claude.ai/code/session_demo1' },
     { id: 'session_demo2', title: '🐛 Tiny game: fix the jump', task: 'the jump sticks on slopes', state: t > 40 ? 'done' : 'working', started: min(9), finished: t > 40 ? iso(START + 40e3) : '', note: t > 40 ? 'merged #8' : '', url: 'https://claude.ai/code/session_demo2' },
   ];
   if (t > 20) sessions.push({ id: 'session_demo3', title: '📣 Posts for the week', task: 'write 5 captions', state: 'working', started: iso(START + 20e3), url: 'https://claude.ai/code/session_demo3' });
-  return {
+  const out = {
     hub: {
-      at: min(3), by: 'preview',
+      at: min(3), by: 'preview', as_of: min(2), needs: SAMPLE_NEEDS(), startHere: SAMPLE_START(), asks: SAMPLE_ASKS(),
+      activity: { generated_at: min(4), next_check_at: iso(Date.now() + 16 * 60e3), running_now: [], recent: [], runs_last_hour: 0, last_run_at: min(14), last_run_title: 'Resize sample pictures', queues: { mac: { waiting: 1, running: 0, parked_later: 1, waiting_titles: ['Back up sample files'] } }, waiting_total: 1, running_total: 0, parked_total: 1 },
       steps: [
-        { id: 'demo~tonight', title: 'Make the sample channel (~5 min, your login)', line: 'A made-up step that is due today.', how: ['Open the site', 'Pick a name', 'Tap ✓'], due: ahead(0), where: 'phone', minutes: 5, by: 'a sample chat' },
-        { id: 'demo~pro', title: 'Sign the sample tool in on the laptop', line: 'A made-up step a running job waits on.', how: ['In the sample folder run `python sample/auth.py --page demo`', 'Pick the account'], blocking: true, where: 'muse-pro', minutes: 2, by: 'a sample chat' },
+        { id: 'demo~tonight', title: 'Make the sample channel (~5 min, your login)', line: 'A made-up step with a date a few days out.', how: ['Open the site', 'Pick a name', 'Tap ✓'], due: ahead(5), where: 'phone', minutes: 5, by: 'a sample chat' },
+        { id: 'demo~pro', title: 'Sign the sample tool in on the laptop', line: 'A made-up step a running job waits on.', how: ['In the sample folder run `python sample/auth.py --page demo`', 'Pick the account'], where: 'muse-pro', minutes: 2, by: 'a sample chat' },
         { id: 'money~sample-match', title: '📈 Set the pretend savings match (~5 min)', line: 'A made-up money step with a date.', due: ahead(6), where: 'phone', minutes: 5, by: 'a sample chat' },
         { id: 'money~sample-shop', title: '🛍️ Put 3 made-up things up for sale (~20 min)', line: 'A made-up money step that can wait.', noRush: true, where: 'anywhere', minutes: 20, by: 'a sample chat' },
         { id: 'money~sample-survey', title: '🧾 Answer a pretend paid survey (~10 min)', line: 'A made-up money step that can wait.', noRush: true, where: 'phone', minutes: 10, by: 'a sample chat' },
@@ -59,12 +88,18 @@ const HUB = () => {
         { id: 'sample-app~old', title: 'A made-up step from last month that never happened', line: 'Its date went by.', due: ahead(-9), by: 'a sample chat', updated: min(60 * 24 * 12) },
         { id: 'pond-radio~old', title: 'Another pretend step whose night has passed', line: 'Its date went by.', due: ahead(-4), by: 'a sample chat', updated: min(60 * 24 * 6) },
       ],
-      questions: [{ id: 'demo-q', title: 'Which sample color?', line: 'No rush.', options: [{ key: 'A', label: 'Teal', star: true }, { key: 'B', label: 'Violet' }], noRush: true, by: 'a sample chat' }],
+      questions: [
+        { id: 'pond-quest~blurb', title: '🛒 Pick the store-page words for Pond Quest', line: 'Three made-up blurbs. B is my pick: it says what you do in its first line.', due: ahead(1), where: 'phone', minutes: 1, by: 'a sample chat', updated: min(50),
+          options: [{ key: 'A', label: 'A cozy pond-hopping puzzle. Free, no ads, no rush.' }, { key: 'B', label: 'Hop between lily pads and solve tiny puzzles. Free, no ads.', star: true }, { key: 'C', label: 'Frogs, lanterns and one very small flood.' }] },
+        { id: 'reel~no007', title: '🎬 OK the sample reel No.007?', line: 'A 24-second made-up reel about a glowing pixel critter. It posts tomorrow at 9pm if you say OK.', due: ahead(1), where: 'phone', minutes: 2, by: 'a sample chat', updated: min(20),
+          poster: 'pictures/sample-story-2.jpg', clip: 'done/sample-pr.mp4', options: [{ key: 'A', label: 'Post it', star: true }, { key: 'B', label: 'Ask for changes' }, { key: 'C', label: 'Hold it' }] },
+        { id: 'demo-q', title: 'Which sample color?', line: 'No rush.', options: [{ key: 'A', label: 'Teal', star: true }, { key: 'B', label: 'Violet' }], noRush: true, by: 'a sample chat', updated: min(60 * 30) },
+      ],
       prs: [
-        { id: 'sample-app~42', repo: 'you/sample-app', n: 42, title: 'A made-up fix for a made-up bug', needsYou: 'Look at the preview: a pretend new home screen.', url: 'https://github.com/' },
+        { id: 'sample-app~42', repo: 'you/sample-app', n: 42, title: 'A made-up fix for a made-up bug', url: 'https://github.com/' },
         { id: 'tiny-game~7', repo: 'you/tiny-game', n: 7, title: 'A pretend level select screen', needsYou: 'Watch the GIF, then merge.', url: 'https://github.com/' },
-        { id: 'pond-radio~3', repo: 'you/pond-radio', n: 3, title: 'A made-up second channel', needsYou: 'Watch the GIF, then merge.', url: 'https://github.com/' },
-        { id: 'sample-site~12', repo: 'you/sample-site', n: 12, title: 'Pretend shop page', needsYou: 'Look at the preview.', url: 'https://github.com/' },
+        { id: 'pond-radio~3', repo: 'you/pond-radio', n: 3, title: 'A made-up second channel', url: 'https://github.com/' },
+        { id: 'sample-site~12', repo: 'you/sample-site', n: 12, title: 'Pretend shop page', url: 'https://github.com/' },
       ],
       ship: [], open: [],
       notes: [
@@ -97,8 +132,15 @@ const HUB = () => {
       },
       sessions: null, stuck: { count: 1, items: [{ days: 4, title: 'A made-up ask from last week' }] },
     },
-    working: { sessions, jobs: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'muse-pro' }] },
+    working: { sessions, jobs: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'muse-pro', started: min(4), eta: '~4 min', progress: 0.3 }] },
   };
+  // The Hub's other states (the page's address says which: ?hub=none | one | unchecked | old).
+  const h = out.hub;
+  if (mode === 'none') { h.needs = []; h.startHere = []; h.steps = []; h.questions = []; h.prs = []; h.asks = { ...h.asks, hub_only: [], canonical_old: [], checking: [] }; }
+  if (mode === 'one') { h.needs = []; h.startHere = []; h.steps = []; h.questions = h.questions.filter((q) => q.id === 'reel~no007'); h.prs = []; h.asks = { ...h.asks, hub_only: ['reel~no007'], canonical_old: [], checking: [] }; }
+  if (mode === 'unchecked') { h.needs = null; h.startHere = null; h.activity = null; h.asks = null; }
+  if (mode === 'old') { h.as_of = min(52); h.asks = { ...h.asks, as_of: min(52), canonical_at: min(70) }; }
+  return out;
 };
 const BUILDS = [{ repo: 'sample-app', title: 'Deploy: new icons', what: 'Deploy', started: min(2), url: 'https://github.com/' }];
 
@@ -349,8 +391,8 @@ async function api(req, res, path, url) {
   if (req.method === 'GET' && path === 'feed') {
     await new Promise((done) => { setTimeout(done, 700); }); // about as long as the real one takes to ask GitHub
     for (const r of replies) if (r.state !== 'done' && r.dueAt && Date.now() >= r.dueAt) Object.assign(r, { state: 'done', note: r.item === 'refresh' ? 'Your fresh feed is in: 4 old cards pruned, 6 new ones. (A made-up answer.)' : 'Yes: it checks every time you come back now. (A made-up answer, so the inbox badge has something to show.)', answeredAt: iso(Date.now()) });
-    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] }, projects: empty ? null : parseBoard(BOARD()), done: empty ? null : DONE(), home: empty ? null : HOME(), ...(empty ? {} : HUB()) };
-    const etag = tag([out.replies, out.saved, out.feed && out.feed.items.length, out.working]);
+    const out = { user: { login: 'you' }, feed: empty ? null : feed(), prefs: { weights: {} }, replies: replies.map(({ dueAt, ...r }) => r).sort((a, b) => b.at.localeCompare(a.at)), saved, stream: { interests: ['Godot', 'synth', 'Boston'] }, projects: empty ? null : parseBoard(BOARD()), done: empty ? null : DONE(), home: empty ? null : HOME(), ...(empty ? {} : HUB(hubMode(req.headers.referer))) };
+    const etag = tag([out.replies, out.saved, out.feed && out.feed.items.length, out.working, hubMode(req.headers.referer)]);
     if (req.headers['if-none-match'] === etag) return json(res, 304, null, { etag });
     return json(res, 200, out, { etag });
   }
@@ -453,6 +495,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname.startsWith('/feed/api/')) return api(req, res, url.pathname.slice('/feed/api/'.length).replace(/\/+$/, ''), url);
   let path = decodeURIComponent(url.pathname);
   if (path.endsWith('/')) path += 'index.html';
+  if (/^\/feed\/(index\.html)?$/.test(url.pathname) && url.searchParams.has('hub')) hubNow = /^\w+$/.test(url.searchParams.get('hub')) && url.searchParams.get('hub') !== 'main' ? url.searchParams.get('hub') : ''; // (?hub=main goes back to the full sample)
   const file = normalize(join(ROOT, path));
   if (!file.startsWith(normalize(ROOT))) { res.writeHead(403); return res.end(); }
   try {

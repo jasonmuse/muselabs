@@ -74,6 +74,7 @@ function fakeWorld() {
             saved: files.has('saved.json') ? { text: files.get('saved.json').text } : null,
             hub: files.has('hub.json') ? { text: files.get('hub.json').text } : null,
             conductor: files.has('conductor.json') ? { text: files.get('conductor.json').text } : null,
+            decisions: files.has('decisions.json') ? { text: files.get('decisions.json').text } : null,
             working: files.has('working.json') ? { text: files.get('working.json').text } : null,
             home: files.has('home.json') ? { text: files.get('home.json').text } : null,
             jobs: files.has('jobs-running') ? { entries: JSON.parse(files.get('jobs-running').text) } : null,
@@ -977,6 +978,60 @@ test('the feed brings the Hub mirror with only its known lists, and a Hub tap pi
   await call('POST', 'send', { cookies: { mf_s: s }, body: { item: 'hub:step:muse-os~x', about: 'Muse Hub step: Do it', text: '✓ Off my list' } });
   assert.match(pings()[0], /^📥 Muse Hub · [^ ]+ · step: Moo tapped something on Muse Hub/);
   assert.doesNotMatch(pings()[0], /Off my list/, 'the ping never carries his words');
+});
+
+test('the Hub carries as_of and the asks block field by field, and an ask the decisions overlay answered leaves hub.json’s own lists', async () => {
+  const s = await signIn();
+  world.files.set('hub.json', { text: JSON.stringify({
+    at: '2026-12-20T19:51:54Z',
+    as_of: '2026-12-20T19:51:54Z',
+    steps: [{ id: 'sample~open-step', title: 'Still open' }, { id: 'sample~answered-step', title: 'Answered in a chat' }],
+    questions: [
+      { id: 'sample~open-q', title: 'Pick one', options: [{ key: 'A', label: 'Yes' }], due: '2026-12-21', aging: 'check' },
+      { id: 'sample~delegated-q', title: 'Someone else has it' },
+      { id: 'sample~blocked-q', title: 'Waiting on something else' },
+    ],
+    asks: {
+      as_of: '2026-12-20T19:51:54Z', count: 36, canonical_at: '2026-12-20T19:43:00Z',
+      hub_only: ['sample~open-q', 'bad id!', 7], canonical_old: ['old-one', 'old-two'], checking: ['sample~open-q'], later: ['sample-later'],
+      no_thing: { no_link: ['no-link-one'], paperwork: ['paper-one'], extra: ['nope'] },
+      start_here: [{ id: 'not-passed', rank: 1 }],
+      closed: [
+        { id: 'sample-closed', title: 'A closed ask', why: 'Moo via chat: "OK"', at: '2026-12-20T16:12:41Z', source: 'ledger', secret: 'nope' },
+        { id: 'no-time', title: 'dropped: no time' },
+        'junk',
+      ],
+      secret: 'nope',
+    },
+    secret: 'nope',
+  }), sha: 'ha1' });
+  world.files.set('decisions.json', { text: JSON.stringify({ version: 1, items: {
+    'sample~answered-step': { resolved: { at: '2026-12-20T18:00:00Z', why: 'answered in chat' } },
+    'sample~delegated-q': { delegated: true },
+    'sample~blocked-q': { blocked: true },
+    'sample~open-step': { value: 3 },
+  } }), sha: 'd1' });
+  const r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.equal(r.json.hub.as_of, '2026-12-20T19:51:54Z');
+  assert.deepEqual(r.json.hub.steps.map((x) => x.id), ['sample~open-step'], 'resolved in the overlay: gone from the steps');
+  assert.deepEqual(r.json.hub.questions.map((x) => x.id), ['sample~open-q'], 'delegated and blocked: gone from the questions');
+  assert.equal(r.json.hub.questions[0].aging, 'check', 'a row’s own extra fields still pass');
+  assert.deepEqual(r.json.hub.asks, {
+    as_of: '2026-12-20T19:51:54Z', count: 36, canonical_at: '2026-12-20T19:43:00Z',
+    hub_only: ['sample~open-q'], canonical_old: ['old-one', 'old-two'], checking: ['sample~open-q'], later: ['sample-later'],
+    no_thing: { no_link: ['no-link-one'], paperwork: ['paper-one'] },
+    closed: [{ id: 'sample-closed', title: 'A closed ask', why: 'Moo via chat: "OK"', at: '2026-12-20T16:12:41Z', source: 'ledger' }],
+  });
+  assert.equal(r.json.hub.secret, undefined);
+});
+
+test('a hub.json from before the overhaul still loads: no as_of, no asks, nothing dropped', async () => {
+  const s = await signIn();
+  world.files.set('hub.json', { text: JSON.stringify({ at: '2026-12-09T13:00:00Z', steps: [{ id: 'muse-os~x', title: 'Do it' }], as_of: 'yesterday-ish', asks: 'nope' }), sha: 'ha2' });
+  const r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.equal(r.json.hub.as_of, '', 'a time that is not a time never passes');
+  assert.equal(r.json.hub.asks, null);
+  assert.deepEqual(r.json.hub.steps.map((x) => x.id), ['muse-os~x'], 'with no decisions file nothing is dropped');
 });
 
 test('the Hub carries the canonical needs list from Conductor state.json, field by field, or null without it', async () => {
