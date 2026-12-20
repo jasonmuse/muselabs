@@ -134,12 +134,6 @@
     const h = Math.round(m / 60); if (h < 24) return `${h}h ago`;
     return `${Math.round(h / 24)}d ago`;
   }
-  function dueText(d) {
-    const t = Date.parse(`${str(d).slice(0, 10)}T12:00:00`); if (!t) return ''; // a day, or a full time: the day is what shows
-    const days = Math.round((t - Date.parse(`${new Date().toLocaleDateString('en-CA')}T12:00:00`)) / 864e5);
-    if (days === 0) return 'today'; if (days === 1) return 'tomorrow'; if (days < 0) return 'overdue';
-    return `by ${new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
-  }
 
   // ---------- 🏠 Home mode: where he'll be and how long it takes ----------
   // Moo, Dec 9 12:25pm: "Everytime I get home I'm like all of a sudden overwhelmed and don't even know what to do where to
@@ -878,7 +872,6 @@
   }
 
   // ---------- the top of the page: header, Needs you, Working now, Done today, Later ----------
-  const MACHINE_NAME = (m) => (MACHINE[m] || ['', str(m)])[1];
   function header(m) {
     const c = m.checked;
     return el('div', { class: 'hx-top' },
