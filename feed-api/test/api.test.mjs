@@ -1677,7 +1677,10 @@ test('the canonical needs list passes the real Conductor state shape intact: eve
   world.files.set('conductor.json', { text: JSON.stringify({ generated_at: '2026-12-17T06:30:00-05:00', needs_jason: REAL_NEEDS }), sha: 'c2' });
   const r = await call('GET', 'feed', { cookies: { mf_s: s } });
   assert.equal(r.json.hub.needs.length, REAL_NEEDS.length, 'no live canonical item is dropped');
-  assert.deepEqual(r.json.hub.needs, REAL_NEEDS_EXPECTED);
+  // needsOf has grown fields since Dec 17 (class, preview, preview_link). This pin is about the live ids, groups,
+  // titles, links and dates coming through intact and in order, so compare those six and let new fields grow.
+  const pinned = ({ id, group, title, unblocks, link, added }) => ({ id, group, title, unblocks, link, added });
+  assert.deepEqual(r.json.hub.needs.map(pinned), REAL_NEEDS_EXPECTED);
 });
 
 test('the Hub brings 💸 Money: perks and lines field by field, a bad date or link dropped, and a perk tap pings', async () => {
