@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daily Games — Muse Labs</title>
+    <meta name="description" content="One quick puzzle a day from Muse Labs. Geography, word chains and more, free in your browser." />
+    <link rel="canonical" href="https://muselabs.app/games/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Muse Labs" />
+    <meta property="og:url" content="https://muselabs.app/games/" />
+    <meta property="og:title" content="Daily Games — Muse Labs" />
+    <meta property="og:description" content="One quick puzzle a day from Muse Labs. Geography, word chains and more, free in your browser." />
+    <meta property="og:image" content="https://muselabs.app/assets/og-muselabs.jpg" />
+    <meta name="theme-color" content="#0E0D13" />
+    <link rel="icon" href="/assets/penguin/muse-labs-favicon.png" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <link rel="stylesheet" href="/games/games.css" />
+    <script src="/assets/motion.js" defer></script>
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/games/">Daily Games</a>
+      <nav><a href="/">Muse Labs</a></nav>
+    </header>
+    <main class="g-wrap">
+      <section class="hero">
+        <h1>Daily Games</h1>
+        <p class="lede">One quick puzzle each, every day. Same puzzle for everyone, resets at midnight.</p>
+      </section>
+      <!-- To add a game: copy one <a class="g-card"> below, point it at the new /games/<name>/ route. -->
+      <div class="g-grid">
+        <a class="g-card" href="/games/borderline/">
+          <h3>🌍 Borderline</h3>
+          <p>Guess the country from the neighbors it touches.</p>
+          <span class="tag">Geography · 6 guesses</span>
+        </a>
+        <a class="g-card" href="/games/daisychain/">
+          <h3>🌼 Daisychain</h3>
+          <p>Fill the gaps so every neighboring pair makes a word.</p>
+          <span class="tag">Words · 4 tries</span>
+        </a>
+        <div class="g-card soon" aria-disabled="true">
+          <h3>🔢 DAILYGAME</h3>
+          <p>A daily estimation game. Name still to come.</p>
+          <span class="tag">Coming soon</span>
+        </div>
+      </div>
+    </main>
+    <footer class="footer">
+      <span>© 2026 Jason Muse</span>
+      <a href="/games/">All daily games</a>
+      <a href="/">Muse Labs</a>
+    </footer>
+  </body>
+</html>
