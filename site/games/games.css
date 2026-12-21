@@ -1,0 +1,34 @@
+/* Daily Games: shared look for the hub and each game. Uses the site palette from /assets/style.css. */
+.g-wrap{max-width:640px;margin:0 auto;padding:0 20px 64px}
+.g-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:24px}
+.g-card{display:block;text-decoration:none;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:20px;transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s,background .25s}
+.g-card:hover{transform:translateY(-3px);border-color:var(--primary);background:var(--raised)}
+.g-card:active{transform:scale(.98)}
+.g-card h3{margin:0 0 6px;font-size:1.2rem}
+.g-card p{margin:0;color:var(--dim)}
+.g-card .tag{display:inline-block;margin-top:12px;font-size:.8rem;color:var(--ai)}
+.g-card.soon{opacity:.6;pointer-events:none}
+.g-panel{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:20px;margin-top:20px}
+.g-clues{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.g-clues li{background:var(--raised);border-radius:12px;padding:10px 14px;animation:g-in .4s cubic-bezier(.2,.8,.2,1) both}
+.g-clues li.locked{opacity:.35}
+.g-row{display:flex;gap:10px;margin-top:16px}
+.g-row input{flex:1;min-width:0;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.g-row input:focus{outline:2px solid var(--primary);outline-offset:1px}
+.g-btn{font:inherit;font-weight:600;color:#0e0d13;background:var(--primary);border:0;border-radius:12px;padding:12px 18px;cursor:pointer;transition:transform .15s}
+.g-btn:active{transform:scale(.95)}
+.g-wrong{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}
+.g-wrong li{background:var(--raised);border-radius:999px;padding:4px 12px;color:var(--dim);animation:g-in .3s both}
+.g-msg{min-height:1.6em;margin:14px 0 0;font-weight:600}
+.g-msg.win{color:var(--ai)}
+.g-slots{display:grid;gap:10px;margin-top:8px}
+.g-slot{display:flex;align-items:center;gap:10px}
+.g-slot .fixed{flex:1;text-align:center;font-weight:700;letter-spacing:.08em;background:var(--raised);border-radius:12px;padding:12px}
+.g-slot input{flex:1;text-transform:uppercase;text-align:center;font-weight:700;letter-spacing:.08em}
+.g-slot input{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px 14px;min-width:0}
+.g-slot input.ok{border-color:var(--ai);color:var(--ai)}
+.g-slot input.bad{animation:g-shake .35s}
+.g-link{text-align:center;color:var(--dim);margin:6px 0}
+@keyframes g-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes g-shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media (prefers-reduced-motion:reduce){.g-card,.g-btn,.g-clues li,.g-wrong li,.g-slot input.bad{animation:none;transition:none}}
