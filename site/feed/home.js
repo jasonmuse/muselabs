@@ -36,7 +36,7 @@
       home = r.data.home && typeof r.data.home === 'object' ? r.data.home : {};
       paint(); return;
     }
-    loadProblem = r.status === 401 ? 'Sign in again to see Home.' : r.offline ? 'You look offline. It tries again by itself.' : 'The vault didn’t answer. It tries again by itself.';
+    loadProblem = r.status === 401 ? 'Sign in again to see Home.' : r.offline ? 'You look offline. It tries again by itself.' : 'Your data didn’t answer just now. It tries again by itself.';
     paint();
   }
 
@@ -164,7 +164,7 @@
   audio.addEventListener('ended', () => { showTrack(trackBtn(playing), ''); playing = ''; });
 
   // ---------- pieces ----------
-  const goTab = (tab) => { const b = document.getElementById(`tab-${tab}`); if (b) b.click(); };
+  const goTab = (tab) => { if (window.MuseNav) window.MuseNav.go(tab); };
   const HUB = /^https:\/\/muselabs\.app\/feed\/?(#home)?$/;
   // A link is [label, url]. One that points back at this site's Hub is a door to the Hub tab instead of a new page.
   function go(link, primary = false) {
@@ -291,16 +291,16 @@
   function taps() {
     const { el } = window.MuseUI;
     return sec('taps', '🙋', 'Your taps', 'one place now',
-      el('p', { class: 'hub-sub', text: 'Everything waiting on you lives in one place: the Hub tab, grouped by how long it takes. Nothing waits here anymore, so there is only one list to check.' }),
+      el('p', { class: 'hub-sub', text: 'Everything waiting on you lives in one place: Hub › Today, grouped by how long it takes. Nothing waits here anymore, so there is only one list to check.' }),
       el('button', { type: 'button', class: 'btn small hub-door', text: 'Open the Hub ›', onclick: () => goTab('hub') }));
   }
 
   function build() {
     const ui = window.MuseUI; const { el } = ui;
     const box = el('div', { class: 'hub-in home-in' });
-    if (!home) { box.append(ui.skeleton()); if (loadProblem) box.append(el('p', { class: 'faint proj-none', text: loadProblem })); return box; }
+    if (!home) { if (loadProblem) box.append(ui.empty('🔌', 'Can’t load Home right now', loadProblem)); else box.append(ui.skeleton()); return box; }
     const parts = [['ready', '▶️ Ready', ready()], ['gameplay', '🎮 Gameplay', gameplay()], ['money', '💸 Money', money()], ['learned', '💡 Learned', learned()], ['taps', '🙋 Taps', taps()]].filter((p) => p[2]);
-    if (!parts.length) { box.append(el('p', { class: 'faint proj-none', text: loadProblem || 'Home is empty for now. Muse OS fills it from your vault.' })); return box; }
+    if (!parts.length) { box.append(el('p', { class: 'faint proj-none', text: loadProblem || 'Home is empty for now. It fills in as things ship.' })); return box; }
     const updatedDate = home.updated ? new Date(home.updated) : null;
     const updatedLabel = updatedDate && !isNaN(updatedDate) ? `Updated ${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }).format(updatedDate)}` : '';
     box.append(el('div', { class: 'hub-calm home-calm' },
@@ -315,7 +315,7 @@
       onclick: () => { const s = document.getElementById(`home-${id}`); if (s) s.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' }); },
     }))));
     for (const p of parts) box.append(p[2]);
-    box.append(el('p', { class: 'foot', text: 'Read from one file in your vault each time you open this tab. Clips play as you scroll; tap one to watch it big. Grades and ship or hold calls come from the quality passes. Pictures, clips and numbers stay private to you.' }));
+    box.append(el('p', { class: 'foot', text: 'Read fresh each time you open this view. Clips play as you scroll; tap one to watch it big. Grades and ship or hold calls come from the quality passes. Pictures, clips and numbers stay private to you.' }));
     return box;
   }
 

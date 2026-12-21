@@ -301,7 +301,12 @@
   // tabs that carry his other pages over (Dec 9: "I want everything consolidated on a site I can use anywhere"). The
   // tabs are whatever the bar in index.html holds: a tab's script registers itself in window.MuseTabs[name] with
   // apply(data, replies, instant) (each load) and shown() (each time he opens it).
-  const TABS = [...document.querySelectorAll('#tabs .seg-tab')].map((b) => b.id.replace(/^tab-/, ''));
+  // Dec 20 (overhaul round 2): the bar holds four tabs, and the nine pages it used to hold are views inside them: the
+  // Hub (Today, Agents, Done, Home), Social (Posts, Queue), Projects, and Feed (For you, News). `tab` is still the page
+  // he's on, by its old name, so every old link (#tab-done, #tab-conductor…) and every saved place still opens it.
+  const TABS = ['hub', 'conductor', 'done', 'home', 'social', 'poster', 'projects', 'feed', 'stream']; // (their order is the glide's direction)
+  const PARENT = { hub: 'hub', conductor: 'hub', done: 'hub', home: 'hub', social: 'social', poster: 'social', projects: 'projects', feed: 'feed', stream: 'feed' };
+  const BAR = [...document.querySelectorAll('#tabs .seg-tab')].map((b) => b.id.replace(/^tab-/, ''));
   const seg = $('#tabs .seg'); // the bar the tabs sit in (placeThumb)
   let pillSet = false; // has the pill been put under its tab yet (placeThumb)
   let goingTo = ''; // the tab a switch is heading for (`tab` itself only changes once the page has turned)
@@ -2093,7 +2098,10 @@
       tab = next; store.set('musefeed.tab', tab);
       for (const t of TABS) $(`#view-${t}`).hidden = tab !== t;
       $('#tabs').dataset.tab = tab;
-      for (const t of TABS) { const on = tab === t; $(`#tab-${t}`).setAttribute('aria-selected', String(on)); $(`#tab-${t}`).tabIndex = on ? 0 : -1; }
+      for (const t of BAR) { const on = PARENT[tab] === t; $(`#tab-${t}`).setAttribute('aria-selected', String(on)); $(`#tab-${t}`).tabIndex = on ? 0 : -1; }
+      for (const g of document.querySelectorAll('#subnav .subseg')) g.hidden = g.dataset.parent !== PARENT[tab];
+      for (const b of document.querySelectorAll('#subnav .sub-tab')) { const on = b.dataset.view === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+      $('#subnav').hidden = !document.querySelector(`#subnav .subseg[data-parent="${PARENT[tab]}"]`);
       if (tab === 'stream') { paintTopics(); openStream(); } else { stopDrip(); if (!opening) scrollTo({ top: tab === 'feed' ? feedY : 0, behavior: 'instant' }); }
       if (tab === 'hub' && window.MuseHub) window.MuseHub.shown();
       const extra = window.MuseTabs && window.MuseTabs[tab]; if (extra && extra.shown) extra.shown();
@@ -2126,11 +2134,21 @@
   // A press must not focus the tab by itself: the browser scrolls a half-hidden tab into view the instant it's focused,
   // and that jump pops the bar before its glide (placeThumb) starts. The tab takes focus on the tap instead, without
   // scrolling and without a keyboard ring (so the arrow keys still work from it).
-  for (const t of TABS) {
+  for (const t of BAR) { // (a tab on the bar opens its first view; the views inside it have their own little bar, #subnav)
     const b = $(`#tab-${t}`);
     b.addEventListener('mousedown', (e) => e.preventDefault());
     b.addEventListener('click', () => { setTab(t); b.focus({ preventScroll: true, focusVisible: false }); });
   }
+  for (const b of document.querySelectorAll('#subnav .sub-tab')) {
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', () => { setTab(b.dataset.view); b.focus({ preventScroll: true, focusVisible: false }); });
+  }
+  $('#subnav').addEventListener('keydown', (e) => { // arrow keys move between the views inside a tab
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const mine = [...document.querySelectorAll(`#subnav .subseg[data-parent="${PARENT[tab]}"] .sub-tab`)];
+    const i = (mine.findIndex((b) => b.dataset.view === (goingTo || tab)) + (e.key === 'ArrowRight' ? 1 : mine.length - 1)) % mine.length;
+    e.preventDefault(); setTab(mine[i].dataset.view); mine[i].focus({ preventScroll: true });
+  });
   // The bar's pill sits exactly behind the tab he's on and glides to the next one. It's read from the tabs' layout
   // (their widths to a fraction of a pixel, never where an animation has them painted) and read again whenever the bar
   // or a tab changes size (a late font, a turn of the phone, a zoom): it was measured once, so a change after that left
@@ -2138,7 +2156,7 @@
   // jumps there. The tab he's on is kept in view: centered when he picks it, only brought in when something else
   // moved it (`how`: 'center' or 'near').
   function placeThumb(how = 'center') {
-    const b = $(`#tab-${tab}`); if (!b || !seg.clientWidth) return; // (a hidden bar has no size yet: the observer calls again when it has)
+    const b = $(`#tab-${PARENT[tab]}`); if (!b || !seg.clientWidth) return; // (a hidden bar has no size yet: the observer calls again when it has)
     let x = parseFloat(getComputedStyle(seg).paddingLeft) || 0;
     for (const t of seg.querySelectorAll('.seg-tab')) { if (t === b) break; x += parseFloat(getComputedStyle(t).width); } // the tabs sit side by side
     const w = parseFloat(getComputedStyle(b).width);
@@ -2170,8 +2188,8 @@
   $('#tabs').addEventListener('keydown', (e) => { // arrow keys move between the tabs
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    const i = (TABS.indexOf(goingTo || tab) + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
-    setTab(TABS[i]); $(`#tab-${TABS[i]}`).focus({ preventScroll: true }); // (the focus goes with the pill, not a step behind it)
+    const i = (BAR.indexOf(PARENT[goingTo || tab]) + (e.key === 'ArrowRight' ? 1 : BAR.length - 1)) % BAR.length;
+    setTab(BAR[i]); $(`#tab-${BAR[i]}`).focus({ preventScroll: true }); // (the focus goes with the pill, not a step behind it)
   });
   // Once the header has scrolled away, a small 📥 rides on the tab bar so the inbox is always one tap away.
   if ('IntersectionObserver' in window) {
@@ -2574,10 +2592,12 @@
     if (tab === 'feed' && feedAbove && riverNearTop()) { feedAbove = 0; paintNewPill(); }
   }, { passive: true });
   // While he's on the Feed, a small number on the Stream tab says how many new stories are waiting there.
-  function paintStreamDot() {
-    const d = $('#stream-new');
+  function paintStreamDot() { // (the count shows on the News view, and on the Feed tab that holds it while he's elsewhere)
     const n = tab === 'stream' || !streamOpened ? 0 : [...stream.values()].filter((s) => topicOn(s.topic) && !streamSeen.has(s.id) && (s.got || 0) > streamOpened).length;
-    if (n) { d.textContent = n > 9 ? '9+' : String(n); if (d.hidden) showSoftly(d); } else if (!d.hidden) hideSoftly(d);
+    for (const d of [$('#stream-new'), $('#feed-new')]) {
+      if (!d) continue;
+      if (n) { d.textContent = n > 9 ? '9+' : String(n); if (d.hidden) showSoftly(d); } else if (!d.hidden) hideSoftly(d);
+    }
   }
   function paintStreamFoot() {
     const sites = new Set([...stream.values()].map((s) => s.src)).size;
@@ -2841,6 +2861,7 @@
   // What the Hub tab (hub.js) borrows from here: the API, the toast, the inbox and the PRs panel's passkey merge.
   // muselabs.app/feed#home (🏠 Home mode, the heads-up text links here): the Hub, scrolled to Unblock.
   addEventListener('hashchange', () => { if (!signedIn) return; if (location.hash === '#home') setTab('hub'); else if (hashTab() && hashTab() !== tab) setTab(hashTab()); });
+  window.MuseNav = { go: (name) => { if (TABS.includes(name)) setTab(name); } }; // (what the pages use to open another: a door button, never a tab's own button)
   window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), liveBuilds: () => builds, refreshPrs: () => loadPrs(), check: () => load() };
   setStatus(); boot();
   if (back) { // boot() has put the saved feed on screen by now: back to the same place, with the same words up top

@@ -62,14 +62,9 @@
         <div class="seg" role="tablist" aria-label="Views">
           <span class="seg-thumb" id="seg-thumb" aria-hidden="true"></span>
           <button type="button" role="tab" class="seg-tab" id="tab-hub" aria-selected="true" aria-controls="view-hub"><span class="seg-l">Hub</span></button>
-          <button type="button" role="tab" class="seg-tab" id="tab-home" aria-selected="false" aria-controls="view-home" tabindex="-1"><span class="seg-l">Home</span></button>
-          <button type="button" role="tab" class="seg-tab" id="tab-feed" aria-selected="false" aria-controls="view-feed" tabindex="-1"><span class="seg-l">Feed</span></button>
           <button type="button" role="tab" class="seg-tab" id="tab-social" aria-selected="false" aria-controls="view-social" tabindex="-1"><span class="seg-l">Social<span class="seg-new" id="social-new" hidden></span></span></button>
-          <button type="button" role="tab" class="seg-tab" id="tab-stream" aria-selected="false" aria-controls="view-stream" tabindex="-1"><span class="seg-l">Stream<span class="seg-new" id="stream-new" hidden></span></span></button>
           <button type="button" role="tab" class="seg-tab" id="tab-projects" aria-selected="false" aria-controls="view-projects" tabindex="-1"><span class="seg-l">Projects</span></button>
-          <button type="button" role="tab" class="seg-tab" id="tab-done" aria-selected="false" aria-controls="view-done" tabindex="-1"><span class="seg-l">Done</span></button>
-          <button type="button" role="tab" class="seg-tab" id="tab-conductor" aria-selected="false" aria-controls="view-conductor" tabindex="-1"><span class="seg-l">Conductor</span></button>
-          <button type="button" role="tab" class="seg-tab" id="tab-poster" aria-selected="false" aria-controls="view-poster" tabindex="-1"><span class="seg-l">Poster</span></button>
+          <button type="button" role="tab" class="seg-tab" id="tab-feed" aria-selected="false" aria-controls="view-feed" tabindex="-1"><span class="seg-l">Feed<span class="seg-new" id="feed-new" hidden></span></span></button>
         </div>
         <button type="button" class="hbtn mode-btn" id="mode-btn" title="Work mode: a calmer, news-desk look (stays on this device)" aria-label="Work mode" aria-pressed="false"><svg class="i-work" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3.5 12.5h17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor"/></svg></button>
         <button type="button" class="hbtn mini-inbox" id="mini-inbox" title="Inbox" aria-label="Inbox" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 13.4 6.4 7a2 2 0 0 1 1.9-1.4h7.4A2 2 0 0 1 17.6 7l2.2 6.4V17a2 2 0 0 1-2 2H6.2a2 2 0 0 1-2-2v-3.6ZM4.4 13.4h4l1.4 2.3h4.4l1.4-2.3h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="badge" id="mini-badge" hidden></span></button>
@@ -99,17 +94,33 @@
       </section>
 
       <main id="app" hidden>
+        <nav class="subnav" id="subnav" aria-label="Inside this tab" hidden>
+          <div class="subseg" data-parent="hub" role="tablist" aria-label="Hub views" hidden>
+            <button type="button" role="tab" class="sub-tab" id="sub-hub" data-view="hub" aria-selected="true" aria-controls="view-hub">Today</button>
+            <button type="button" role="tab" class="sub-tab" id="sub-conductor" data-view="conductor" aria-selected="false" tabindex="-1" aria-controls="view-conductor">Agents</button>
+            <button type="button" role="tab" class="sub-tab" id="sub-done" data-view="done" aria-selected="false" tabindex="-1" aria-controls="view-done">Done</button>
+            <button type="button" role="tab" class="sub-tab" id="sub-home" data-view="home" aria-selected="false" tabindex="-1" aria-controls="view-home">Home</button>
+          </div>
+          <div class="subseg" data-parent="social" role="tablist" aria-label="Social views" hidden>
+            <button type="button" role="tab" class="sub-tab" id="sub-social" data-view="social" aria-selected="true" aria-controls="view-social">Posts</button>
+            <button type="button" role="tab" class="sub-tab" id="sub-poster" data-view="poster" aria-selected="false" tabindex="-1" aria-controls="view-poster">Queue</button>
+          </div>
+          <div class="subseg" data-parent="feed" role="tablist" aria-label="Feed views" hidden>
+            <button type="button" role="tab" class="sub-tab" id="sub-feed" data-view="feed" aria-selected="true" aria-controls="view-feed">For you</button>
+            <button type="button" role="tab" class="sub-tab" id="sub-stream" data-view="stream" aria-selected="false" tabindex="-1" aria-controls="view-stream">News<span class="seg-new" id="stream-new" hidden></span></button>
+          </div>
+        </nav>
         <div class="reveal" id="stale-wrap"><div><p class="banner stale-banner" id="stale-banner" role="alert"></p></div></div>
         <div class="reveal" id="banner-wrap"><div><p class="banner" id="banner"></p></div></div>
 
-        <div class="view hub" id="view-hub" role="tabpanel" aria-labelledby="tab-hub"></div>
-        <div class="view hub" id="view-home" role="tabpanel" aria-labelledby="tab-home" hidden></div>
+        <div class="view hub" id="view-hub" role="tabpanel" aria-labelledby="sub-hub"></div>
+        <div class="view hub" id="view-home" role="tabpanel" aria-labelledby="sub-home" hidden></div>
         <div class="view hub" id="view-projects" role="tabpanel" aria-labelledby="tab-projects" hidden></div>
-        <div class="view hub" id="view-done" role="tabpanel" aria-labelledby="tab-done" hidden></div>
-      <div class="view hub" id="view-conductor" role="tabpanel" aria-labelledby="tab-conductor" hidden></div>
-        <div class="view hub" id="view-poster" role="tabpanel" aria-labelledby="tab-poster" hidden></div>
+        <div class="view hub" id="view-done" role="tabpanel" aria-labelledby="sub-done" hidden></div>
+      <div class="view hub" id="view-conductor" role="tabpanel" aria-labelledby="sub-conductor" hidden></div>
+        <div class="view hub" id="view-poster" role="tabpanel" aria-labelledby="sub-poster" hidden></div>
 
-        <div class="view" id="view-feed" role="tabpanel" aria-labelledby="tab-feed" hidden>
+        <div class="view" id="view-feed" role="tabpanel" aria-labelledby="sub-feed" hidden>
           <section class="say" id="say" aria-label="Say something to Muse OS">
             <div class="say-box" id="say-box">
               <textarea id="say-text" rows="1" maxlength="4000" placeholder="Say something to Muse OS…" aria-label="Say something to Muse OS"></textarea>
@@ -144,9 +155,9 @@
           <p class="foot foot-row"><span id="who"></span><button type="button" class="linkbtn" id="install" hidden>📲 Install</button><button type="button" class="linkbtn" id="penguin" title="Give Muse Penguin on this phone a key of its own: the penguin's sign and Live Activity" hidden>🐧 Muse Penguin</button><button type="button" class="linkbtn" id="signout">Sign out</button></p>
         </div>
 
-        <div class="view social" id="view-social" role="tabpanel" aria-labelledby="tab-social" hidden></div>
+        <div class="view social" id="view-social" role="tabpanel" aria-labelledby="sub-social" hidden></div>
 
-        <div class="view" id="view-stream" role="tabpanel" aria-labelledby="tab-stream" hidden>
+        <div class="view" id="view-stream" role="tabpanel" aria-labelledby="sub-stream" hidden>
           <nav class="topics" id="topics" aria-label="Topics"></nav>
           <div class="streambox" id="streambox">
             <ol class="stream" id="stream" aria-label="The Stream, newest first"></ol>

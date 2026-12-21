@@ -107,7 +107,7 @@
         onclick: () => { filter = k; store.set('museprojects.filter', k); paintList(true); },
       })))));
     box.append(el('div', { class: 'proj-list' }, list(shown, groups)));
-    box.append(el('p', { class: 'foot', text: 'Straight from your Projects board in the vault, fresh every time you look. Agents keep it current; tap a project for everything.' }));
+    box.append(el('p', { class: 'foot', text: 'Straight from your project board, fresh every time you look. Agents keep it current; tap a project for everything.' }));
     return box;
   }
   function list(shown, groups) {

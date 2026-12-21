@@ -333,7 +333,7 @@
   const sec = (emoji, title, side, ...kids) => el('section', { class: 'hub-sec', 'aria-label': title },
     el('div', { class: 'hub-head' }, el('h2', { class: 'hub-h2' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: emoji }), title), side ? el('span', { class: 'faint small', text: side }) : null),
     kids);
-  const goTab = (tab) => { const b = document.getElementById(`tab-${tab}`); if (b) b.click(); };
+  const goTab = (tab) => { if (window.MuseNav) window.MuseNav.go(tab); };
 
   // A date that went by more than 2 days ago, or an ask nobody touched in 3 weeks, has gone quiet: it waits in Later, never at the top.
   const QUIET_DUE_MS = 2 * 864e5; const QUIET_IDLE_MS = 21 * 864e5;
@@ -984,7 +984,7 @@
     const row = (r) => el('div', { class: 'hx-drow', style: `${vtn(`d-${vt(r.id)}`)}; view-transition-class: hx-row` }, el('span', { class: 'tick', 'aria-hidden': 'true', text: '✓' }),
       el('span', { class: 't' }, str(r.title), r.why ? el('span', { class: 'why', text: `: ${r.why}` }) : null), el('span', { class: 'when', text: hm(r.at) }));
     const shownRows = all ? rows : rows.slice(0, 3);
-    const door = el('button', { type: 'button', class: 'hx-textbtn', text: 'See the Done tab ›', onclick: () => goTab('done') });
+    const door = el('button', { type: 'button', class: 'hx-textbtn', text: 'See everything done ›', onclick: () => goTab('done') });
     sec_.append(el('div', { class: 'hx-panel' }, rows.length ? shownRows.map(row) : el('p', { class: 'hx-quiet pad', text: 'Nothing finished yet today. It lands here when you answer something.' }),
       rows.length > 3 ? el('button', { type: 'button', class: 'hx-more-rows', text: all ? 'Show fewer' : `+ ${rows.length - 3} more`, onclick: () => { if (all) open.delete('hx-done-more'); else open.add('hx-done-more'); store.set('musehub.open', JSON.stringify([...open])); swapTop('flip'); } }) : null), door);
     return sec_;
@@ -1132,7 +1132,11 @@
   }
 
   // The pieces other tabs share (Projects, Done, Social), so every tab looks and moves the same.
-  window.MuseUI = { el, str, arr, safeUrl, inline, md, ago, freshness, freshTag, staleNote, fold, vt, skeleton, pictureField };
+  // A real empty state (Dec 20): a card that says what's missing and what happens next, never a bare line under shimmer.
+  function empty(icon, title, body) {
+    return el('div', { class: 'empty-card', role: 'status' }, el('span', { class: 'empty-i', 'aria-hidden': 'true', text: icon }), el('h3', { text: title }), body ? el('p', { text: body }) : null);
+  }
+  window.MuseUI = { el, str, arr, safeUrl, inline, md, ago, freshness, freshTag, staleNote, fold, vt, skeleton, empty, pictureField };
 
   window.MuseHub = {
     apply(data, allReplies) {

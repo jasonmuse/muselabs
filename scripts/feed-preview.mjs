@@ -15,6 +15,8 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseBoard } from '../feed-api/projects.js';
+import { conductorOf } from '../feed-api/conductor.js';
+import { posterOf } from '../feed-api/poster.js';
 
 const ROOT = fileURLToPath(new URL('../site/', import.meta.url));
 const PORT = Number(process.env.PORT) || 8788;
@@ -51,6 +53,25 @@ const SAMPLE_NEEDS = () => [
   { id: 'sample-old-handle', group: 'judging', title: 'Pick a made-up handle for the new account', unblocks: 'The account page can be set up.', link: null, added: ahead(-12), class: 'his', preview: null, preview_link: null },
 ];
 const SAMPLE_START = () => [{ ids: ['sample-merge-tiny-game-7'], rank: 1, title: 'Merge Tiny Game #7', value: 'Level 3 reaches the testers', sensitivity: 'None yet', effort: 'one tap', effort_min: 1, why: 'The only thing Level 3 waits on.' }];
+// A made-up Conductor state and Poster queue (the real parsers cut them down, as they do the vault's).
+const SAMPLE_CONDUCTOR = () => ({
+  generated_at: min(5), generated_by: 'the sample lane',
+  machines: [{ id: 'mac', name: 'Mac', status: 'active', last_activity: min(3), evidence: 'Two made-up jobs waiting.' }, { id: 'studio-pc', name: 'Studio PC', status: 'active', last_activity: min(12), evidence: 'One made-up render running.' }],
+  agents: [{ id: 'claude', name: 'Claude', role: 'Builder', status: 'working', detail: 'Drawing six pretend icons.' }, { id: 'helper', name: 'Helper', role: 'Checker', status: 'idle', detail: 'Nothing queued.' }],
+  queues: { mac: { waiting: 2, running: 1, parked_later: 4, waiting_titles: ['Pretend icon pack', 'Sample trailer cut'] }, 'studio-pc': { waiting: 0, running: 1, parked_later: null, waiting_titles: [] } },
+  running_now: [{ job: 'Jobs/running/mac--icons.md', machine: 'mac', title: 'Sample app: new icons' }, { job: 'Jobs/running/studio-pc--render.md', machine: 'studio-pc', title: 'Render the pretend trailer' }],
+  needs_jason: SAMPLE_NEEDS().map(({ id, group, title, unblocks, link, added, approval }) => ({ id, group, title, unblocks, link, added, approval })),
+  posting_health: { today: [{ account: '@sample.pixels', item: 'A pixel critter', slot: min(-90), state: 'queued', detail: 'Goes out by itself.' }, { account: '@sample.shelf', item: 'Week post 1', slot: min(300), state: 'posted', detail: 'Posted on time.' }], last_48h: 'Nothing missed in the last two days.', source: 'the sample queue' },
+  live_changes: [{ date: ahead(0), what: 'Sample App 1.4 went to TestFlight', where: 'TestFlight', state: 'live' }],
+  done_today: [{ machine: 'mac', time: min(40), title: 'Sticker art for the pretend shop' }],
+  scoreboard: { jobs_done_total: 128, muse_shelf: '1.0 live', source: 'the sample lane' },
+});
+const SAMPLE_POSTER = () => [{ items: [
+  { id: 'q1', card: 'c1', page: '8bitbestiary', platform: 'instagram', at: min(-120), status: 'queued', caption: 'No.001 A pixel critter\nmade up', ok: { by: 'you' } },
+  { id: 'q2', card: 'c1', page: '8bitbestiary', platform: 'tiktok', at: min(-125), status: 'queued', caption: 'No.001 A pixel critter\nmade up', ok: { by: 'you' } },
+  { id: 'q3', card: 'c2', page: 'musepenguin', platform: 'instagram', at: min(-1500), status: 'held', caption: 'A pretend penguin clip', ok: { by: 'you' } },
+  { id: 'q4', card: 'c3', page: 'zodiacderby', platform: 'youtube', at: min(-2900), status: 'queued', caption: 'Race 2 final (sample)' },
+] }, JSON.stringify({ id: 'p1', card: 'c0', page: '8bitaquarium', platform: 'instagram', url: 'https://example.com/p/1', postedAt: min(300) }) + '\n'];
 // What the "checked" stamp, the aging lists and Done today are made of (scripts/hub_asks.py writes the real ones).
 const SAMPLE_ASKS = () => ({
   as_of: min(2), count: 0, canonical_at: min(4),
@@ -484,6 +505,14 @@ async function api(req, res, path, url) {
     const data = await readFile(fileURLToPath(new URL(`./preview/${name[1]}`, import.meta.url)));
     res.writeHead(200, { 'content-type': name[2] === 'mp4' ? 'video/mp4' : 'image/jpeg', 'cache-control': 'no-cache' });
     return res.end(data);
+  }
+  // The Conductor and Poster lists, and Home at request time, made up and read by the real parsers (so the tabs have something to draw).
+  if (req.method === 'GET' && (path === 'conductor' || path === 'poster' || path === 'home')) {
+    await new Promise((done) => { setTimeout(done, 250); });
+    const out = path === 'home' ? { home: empty ? null : { ...HOME(), updated: min(4) } } : path === 'conductor' ? { conductor: empty ? null : conductorOf(SAMPLE_CONDUCTOR()) } : { poster: empty ? null : posterOf(...SAMPLE_POSTER()) };
+    const etag = tag([path, START, empty, Math.floor(Date.now() / 60e3)]);
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag }); return res.end(); }
+    return json(res, 200, out, { etag });
   }
   if (req.method === 'POST' && path === 'prefs') return json(res, 200, { ok: true });
   if (req.method === 'POST' && path === 'auth/out') return json(res, 200, { ok: true });
