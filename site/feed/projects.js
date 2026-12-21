@@ -95,7 +95,9 @@
 
     box.append(el('div', { class: 'hub-head' },
       el('h2', { class: 'hub-h2', text: `Projects · ${all.length}` }),
-      el('span', { class: 'faint small', text: board.at ? `board ${ui.ago(board.at)}` : '' })));
+      ui.freshTag(board.at)));
+    const boardStale = ui.staleNote(board.at, 'The board');
+    if (boardStale) box.append(boardStale);
     box.append(todoFold(ui.arr(board.todo)));
     const search = el('input', { type: 'search', class: 'proj-search', placeholder: 'Find a project…', 'aria-label': 'Find a project', value: query, enterkeyhint: 'search' });
     search.addEventListener('input', () => { query = search.value.trim(); paintList(); });
@@ -153,5 +155,5 @@
     },
     shown() { paint(); },
   };
-  setInterval(() => { if (!document.hidden && !$('#view-projects')?.hidden) { painted = ''; paint(); } }, 5 * 60e3); // "2d ago" stays right
+  setInterval(() => { if (!document.hidden && !$('#view-projects')?.hidden) { painted = ''; paint(); } }, 60e3); // the freshness label stays right
 })();

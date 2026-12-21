@@ -38,7 +38,7 @@
   async function load() {
     const h = host(); if (!h) return;
     const r = await h.api('conductor', { headers: etag ? { 'if-none-match': etag } : {} });
-    if (r.status === 304) return;
+    if (r.status === 304) { if (loadProblem) { loadProblem = ''; } paint(); return; } // (nothing new, but its age label keeps counting)
     if (r.status === 200 && r.data) {
       etag = r.etag || '';
       loadProblem = '';
@@ -47,15 +47,14 @@
       paint();
       return;
     }
-    if (!data) {
-      loadProblem = r.status === 401 ? 'Sign in again to see the Conductor.' : r.offline ? 'You look offline. It tries again by itself.' : 'The vault didn’t answer. It tries again by itself.';
-      paint();
-    }
+    // A failed read always says so; last-good content stays only beside this line and its own age label.
+    loadProblem = r.status === 401 ? 'Sign in again to see the Conductor.' : r.offline ? 'You look offline. It tries again by itself.' : 'The vault didn’t answer. It tries again by itself.';
+    paint();
   }
 
   function paint() {
     const view = $('#view-conductor'); if (!view || !window.MuseUI) return;
-    const sig = JSON.stringify([data && data.generated_at, loadProblem, etag]);
+    const sig = JSON.stringify([data && data.generated_at, loadProblem, etag, window.MuseUI.freshness(data && data.generated_at).label]);
     if (sig === painted && view.firstElementChild) return;
     painted = sig;
     const swap = () => view.replaceChildren(build());
@@ -278,7 +277,9 @@
     box.append(el('div', { class: 'hub-calm' },
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: '🎛️' }),
       el('p', {}, el('b', { text: 'Conductor' }), ' · every machine, agent and queue, from your vault'),
-      stamp ? el('span', { class: 'small' }, el('b', { text: stamp })) : null));
+      el('span', { class: 'small' }, stamp ? el('b', { text: stamp }) : null, stamp ? ' · ' : null, ui.freshTag(data.generated_at))));
+    if (loadProblem) box.append(el('p', { class: 'fresh-banner', role: 'alert', text: loadProblem }));
+    const stale = ui.staleNote(data.generated_at, 'The Conductor state'); if (stale) box.append(stale);
     if (missed.length) box.append(el('p', { class: 'cond-miss', role: 'alert', text: `⚠️ ${missed.length} of today’s posts missed their slot: ${missed.map((p) => p.item).join(', ')}.` }));
     const parts = [needs(), queues(), doneToday(), posting(), machines(), agents(), changes(), usage(), scoreboard()].filter(Boolean);
     if (!parts.length) box.append(el('p', { class: 'faint proj-none', text: 'The state file is there, but it is empty right now.' }));

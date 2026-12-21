@@ -182,16 +182,23 @@ test('asks nobody touched for 48 hours wait in Later and ask "still need this?",
   assert.match(view.textContent, /Later: 1 more/);
 });
 
-test('the top says when it was checked, and the dot goes amber, then grey', () => {
-  const view = (minsAgo, extra = {}) => { const b = browser(); b.context.window.MuseHub.apply({ ...baseHub, needs: [], as_of: iso(minsAgo), ...extra }, []); return b.view; };
-  assert.match(view(2).textContent, /Checked 2 min ago/);
+test('the top says how old the DATA is in bands: LIVE under 5 min, "data N min old" to 30, STALE over 30', () => {
+  // (Dec 20, 2026, Hub live pull Phase 2.) The label is the band label for the Conductor state's own generated_at.
+  const view = (minsAgo, extra = {}) => { const b = browser(); b.context.window.MuseHub.apply({ ...baseHub, needs: [], activity: { generated_at: iso(minsAgo) }, as_of: iso(1), ...extra }, []); return b.view; };
+  const chip = (v) => v.querySelector('.hx-live-t').textContent;
+  assert.equal(chip(view(2)), 'LIVE, data 2 min old');
   assert.ok(view(2).querySelector('.hx-live.ok'));
+  assert.equal(chip(view(12)), 'data 12 min old');
+  assert.ok(!/LIVE/.test(chip(view(12))));
   assert.ok(view(12).querySelector('.hx-live.warn'));
-  assert.match(view(45).textContent, /Not checked lately/);
+  assert.equal(chip(view(45)), 'STALE, data 45 min old');
   assert.ok(view(45).querySelector('.hx-live.old'));
-  assert.equal(view(2, { as_of: '' }).querySelectorAll('.hx-live').length, 1, 'without as_of the mirror\'s own stamp is used');
+  // The data's generated_at wins over the page's own as_of: a fresh as_of never makes old state read LIVE.
+  assert.equal(chip(view(45, { as_of: iso(0) })), 'STALE, data 45 min old');
+  // With no generated_at, hub.json's own stamps never stand in for it: unknown, not LIVE.
+  assert.equal(chip(view(2, { activity: null })), 'freshness unknown');
   const b = browser(); b.context.window.MuseHub.apply({ steps: [], questions: [], needs: [] }, []);
-  assert.equal(b.view.querySelectorAll('.hx-live').length, 0, 'no stamp at all: no claim of being checked');
+  assert.equal(b.view.querySelector('.hx-live-t').textContent, 'freshness unknown', 'no stamp at all: said so, never LIVE');
 });
 
 test('Stack is the default look; the one word DEFAULT_LOOK decides it and a saved choice wins', () => {

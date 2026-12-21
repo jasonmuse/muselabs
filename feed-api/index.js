@@ -33,6 +33,7 @@ import { makeGlanceRoutes } from './glance.js';
 import { parseBoard } from './projects.js';
 import { makeSocialRoutes, socialPing } from './social.js';
 import { makeConductorRoutes } from './conductor.js';
+import { makeHomeRoutes } from './home.js';
 import { makePosterRoutes } from './poster.js';
 
 export const CONFIG = {
@@ -117,6 +118,8 @@ Object.assign(ROUTES, makeSocialRoutes({ HttpError, needUser, apiBase, ghHeaders
 // 🎛️ Conductor (conductor.js): Muse Conductor's home on this site — the vault's Conductor state
 // (Notes/Muse OS/Conductor state.json), read when its tab opens. Read-only: it never writes back.
 Object.assign(ROUTES, makeConductorRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch }));
+// 🏠 Home (home.js): home.json read at request time, so Home is as fresh as the vault, not as the feed's morning copy.
+Object.assign(ROUTES, makeHomeRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch, homeOf }));
 // 📮 Poster (poster.js): Muse Poster's own queue and log (Notes/Poster/queue.json + posted.jsonl),
 // read when its tab opens. Read-only: it never writes back.
 Object.assign(ROUTES, makePosterRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch }));
