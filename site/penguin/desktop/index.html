@@ -18,6 +18,19 @@
     <link rel="icon" href="/assets/work/muse-penguin-icon.png" />
     <link rel="apple-touch-icon" href="/assets/work/muse-penguin-touch.png" />
     <link rel="stylesheet" href="/assets/style.css" />
+    <script>
+      // The page is held, a dark page and nothing else, until its picture is ready, and then it all comes in together
+      // (Moo, Dec 21: "the web page shouldn't load unless the whole panel is already ready to go"): no empty sky with
+      // everything popping in over it. The picture's script lets it go (the script at the bottom); this timer lets it go
+      // after 3 s at the most, so a slow connection or a broken picture can never keep the page away. With no script at
+      // all nothing is held.
+      (() => {
+        const root = document.documentElement;
+        root.classList.add("wait");
+        window.__letGo = () => { root.classList.remove("wait"); };
+        setTimeout(window.__letGo, 3000);
+      })();
+    </script>
     <script src="/assets/motion.js" defer></script>
     <style>
       /* Dec 12: just the picture, a welcome and a little bio (Moo: "don't give any info", then "at least have a little bio") */
@@ -27,15 +40,25 @@
       main { padding-bottom: 76px; }
 
       /* the picture: the game's own world behind the penguin, in a frame of its own (world/), with his snow and his blink
-         drawn over it (the script at the bottom). Until the world's ready, the card is its sky's colours, then it fades in. */
+         drawn over it (the script at the bottom). The card's own sky colours are only what it's drawn on, and what shows if
+         the picture never comes. */
       .sky { position: relative; isolation: isolate; margin: 0 auto; max-width: 980px; aspect-ratio: 1200 / 630; border-radius: 26px; overflow: hidden; border: 1px solid var(--border); background: linear-gradient(180deg, #1c1830 0%, #1f204a 10%, #2d2c5d 50%, #483969 72%, #4f3e71 86%, #384a83 86.5%, #384a83 88.6%, #94a8db 88.9%, #8aa0d8 100%); box-shadow: 0 30px 80px -30px rgba(125, 107, 255, 0.45); }
       .sky .world { position: absolute; left: 0; top: -32px; display: block; width: 100%; height: calc(100% + 64px); border: 0; pointer-events: none; opacity: 0; }
-      .sky .world.on { opacity: 1; transition: opacity 560ms var(--ease-out); }
-      /* only he waits for the world: hidden until it's drawn (the script adds .ready), then he pops in.
-         The title and blurb are up from the first paint over the sky, so the frame never loads in empty
-         (Jason, Dec 17: the background should be loaded in; the penguin can pop up on a first visit). */
+      /* The whole page waits for the picture (.wait, set by the script in the head) and then comes in together: the hero on the
+         site's own rise, the nav and footer on a fade. Nothing shows before then, so there's never an empty sky with the world,
+         him and the snow popping in over it (Moo, Dec 21; Dec 17 had the title up over an empty sky and only him waiting).
+         The world is .pic and he is .he. A resize takes the world away for a moment (.pic off) and brings it back once it's built
+         for the new size, because its sky is rebuilt a moment after the card changes size and showed stale, with a white edge;
+         he and his snow are cheap, so they follow the card at every step and never go. The first time, .first lets the page's
+         own entrance do all the fading, so the picture isn't fading a second time inside it. */
+      html.wait .nav, html.wait .footer, html.wait .hero > * { opacity: 0; }
+      html.wait .hero > * { animation: none; }
+      .nav, .footer { transition: opacity 480ms var(--ease-out); }
+      .sky .world, .sky .front { transition: opacity 120ms var(--ease-in); }
       .sky .front { opacity: 0; }
-      .sky.ready .front { opacity: 1; transition: opacity 560ms var(--ease-out); }
+      .sky.pic .world.on { opacity: 1; transition: opacity 460ms var(--ease-out); }
+      .sky.he .front { opacity: 1; transition: opacity 460ms var(--ease-out); }
+      .sky.first.pic .world.on, .sky.first.he .front { transition: none; }
       .sky .front, .sky noscript img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       .sky noscript img { object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; }
       /* the caption fills the sky above him: the top of his head is 350/630 = 55.55% down the card at
@@ -87,7 +110,9 @@
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .sky .world.on, .sky.ready .front { transition-duration: 160ms; }
+        /* a plain fade, no rise */
+        .nav, .footer, .hero > *, .sky .world, .sky .front, .sky.pic .world.on, .sky.he .front { transition: opacity 160ms linear; }
+        .sky.first.pic .world.on, .sky.first.he .front { transition: none; }
       }
 
       @media (prefers-reduced-motion: no-preference) {
@@ -221,10 +246,22 @@
       (() => {
         const sky = document.querySelector(".sky");
         if (!sky) return;
-        // he waits for the world (below), but never for long: this timer is set before
-        // anything else can bail, so a failed canvas or a world that never answers can't hide him
-        const wait = setTimeout(() => sky.classList.add("ready"), 2500);
-        const reveal = () => { clearTimeout(wait); sky.classList.add("ready"); };
+        // The page is held until the picture's ready (the script in the head), then it all comes in together: the world's
+        // sky is drawn and he's loaded and painted. 2.5 s at the most, so a failed canvas or a world that never answers
+        // can't keep the page away (this timer is set before anything else can bail; the head's own lets go at 3 s).
+        let worldOk = false, pipOk = false, revealed = false, refit = null;
+        const wait = setTimeout(() => show(), 2500);
+        const check = () => { if (worldOk && pipOk) show(); };
+        function show() {
+          if (revealed) return;
+          revealed = true; clearTimeout(wait);
+          if (refit) refit(); // (the right size, the world's sky built for it, him painted: all of it before anyone sees it)
+          if (worldOk && pipOk) sky.classList.add("first"); // (a world or a penguin that comes late fades in on its own)
+          sky.classList.add("pic");
+          if (pipOk) sky.classList.add("he");
+          if (window.__letGo) window.__letGo();
+          setTimeout(() => sky.classList.remove("first"), 900);
+        }
         const cv = sky.querySelector(".front");
         if (!cv || !cv.getContext) return;
         const ctx = cv.getContext("2d");
@@ -253,7 +290,7 @@
           const c = document.createElement("canvas"); c.width = c.height = 16;
           const g = c.getContext("2d", { willReadFrequently: true });
           g.drawImage(pip, 0, 0);
-          let d; try { d = g.getImageData(0, 0, 16, 16).data; } catch (e) { return; }
+          let d; try { d = g.getImageData(0, 0, 16, 16).data; } catch (e) { pipOk = true; check(); return; }
           px = []; tops = []; eyes = [];
           let dark = Infinity;
           for (let i = 0; i < 16; i++) tops[i] = 16;
@@ -266,7 +303,9 @@
             if (L < 48) { if (y < 5) eyes.push([x, y]); } else if (L < dark) { dark = L; shut = col; }
           }
           drawPip();
+          pipOk = true; if (revealed) sky.classList.add("he"); check();
         };
+        pip.onerror = () => { pipOk = true; check(); }; // (no penguin: the page still comes in, with just the world)
         pip.src = "world/pip.png";
         const drawPip = () => {
           if (!px || !W) return;
@@ -289,10 +328,10 @@
         world.className = "world"; world.title = "Muse Penguin's world"; world.tabIndex = -1;
         world.setAttribute("aria-hidden", "true");
         let strips = null, near = null;
-        world.addEventListener("error", reveal);
+        world.addEventListener("error", () => { worldOk = true; check(); }); // (no world: the page still comes in, over the card's own sky)
         window.__penguinWorld = {
           fit: () => ({ px: P, bottom: H + M - (y0 + FLOOR * s) }), // (its pixel size, and how far up from its bottom the snow starts)
-          ready: () => { world.classList.add("on"); strips = null; reveal(); },
+          ready: () => { worldOk = true; world.classList.add("on"); strips = null; check(); },
         };
         const inWorld = () => { try { return world.contentWindow; } catch (e) { return null; } };
 
@@ -387,6 +426,7 @@
           if (T && raw !== shown.raw) { shown.raw = raw; T.raw = raw; }
         };
 
+        let away = false; // (the world's put away while the page is changing size: see below)
         const frame = (ms) => {
           raf = requestAnimationFrame(frame);
           const t = ms / 1000, dt = Math.min(0.05, last ? t - last : 0); last = t;
@@ -410,14 +450,52 @@
         const start = () => {
           if (on || still) return;
           on = true; last = 0; raf = requestAnimationFrame(frame);
-          const w = inWorld(); if (w && w.__pause) w.__pause(false);
+          const w = inWorld(); if (w && w.__pause) w.__pause(away);
         };
         const stop = () => {
           on = false; cancelAnimationFrame(raf);
           const w = inWorld(); if (w && w.__pause) w.__pause(true);
         };
-        if (window.ResizeObserver) new ResizeObserver(fit).observe(sky);
-        else addEventListener("resize", fit);
+
+        // ---- a resize (the window, a side panel opening): the snow and he are cheap, so they follow the card at every step
+        // (painted in the same frame: a canvas that's resized is blank until it's drawn). The world's sky isn't: it's
+        // built a moment after the card changes size (a window dragged bigger had it built at every step), and till then
+        // it's the old sky at the old size, with the frame it sits in opaque white where it doesn't reach; it showed as a
+        // garbled picture with a white edge. So the world fades out, waits for the size to hold still, is built for it in
+        // one go while nobody's looking, and fades back in.
+        let size = "", settleT = 0;
+        const sizeKey = () => { const r = sky.getBoundingClientRect(); return Math.round(r.width) + "x" + Math.round(r.height); };
+        refit = () => {
+          fit();
+          const w = inWorld();
+          if (w && w.__rebuild) { try { w.__rebuild(); } catch (e) { /* its own slices will do it */ } }
+          paint(last);
+          size = sizeKey();
+        };
+        const settle = () => {
+          settleT = 0;
+          refit();
+          // (two frames, so what's been drawn is on screen before it fades in)
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            away = false;
+            const w = inWorld(); if (w && w.__pause) w.__pause(!on);
+            sky.classList.add("pic");
+          }));
+        };
+        const moved = () => {
+          if (!revealed) { fit(); return; } // (still on its way in: keep it the right size, nothing's showing)
+          const key = sizeKey();
+          if (key === size) return;
+          size = key;
+          fit(); paint(last);
+          if (!away) {
+            away = true; sky.classList.remove("pic", "first");
+            const w = inWorld(); if (w && w.__pause) w.__pause(true);
+          }
+          clearTimeout(settleT); settleT = setTimeout(settle, 180);
+        };
+        if (window.ResizeObserver) new ResizeObserver(moved).observe(sky);
+        else addEventListener("resize", moved);
         if (still) { paint(0); return; }
         if (window.IntersectionObserver) new IntersectionObserver(([e]) => (e.isIntersecting ? start() : stop())).observe(sky);
         else start();
