@@ -26,6 +26,12 @@
     const d = iso ? new Date(iso) : null;
     return d && !isNaN(d) ? `Updated ${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }).format(d)}` : '';
   };
+  // Honest freshness (Dec 20, 2026, tap infra seq 20711): the header shows the data's own age, from
+  // generated_at, never the page's sync time. LIVE only under 5 minutes; the age in words from 5 to 30;
+  // a STALE banner over 30 (in build()). The bands, labels and banner come from the one shared helper on
+  // window.MuseUI (hub.js freshness/freshTag/staleNote), so every surface says it the same way. The label's
+  // text is part of paint()'s signature and the minute re-check calls paint() too, so it ages even when the
+  // data itself does not change.
   const timeOf = (iso) => {
     const d = iso ? new Date(iso) : null;
     return d && !isNaN(d) ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).format(d) : '';
@@ -221,7 +227,9 @@
       el('p', {}, el('b', { text: 'Agents' }), ' · what every machine and assistant is doing'),
       el('span', { class: 'small' }, stamp ? el('b', { text: stamp }) : null, stamp ? ' · ' : null, ui.freshTag(data.generated_at))));
     if (loadProblem) box.append(el('p', { class: 'fresh-banner', role: 'alert', text: loadProblem }));
-    const stale = ui.staleNote(data.generated_at, 'The Conductor state'); if (stale) box.append(stale);
+    // The stale banner is the shared one; #79's Conductor-specific line (what a lingering banner means) rides along on it.
+    const stale = ui.staleNote(data.generated_at, 'The Conductor state');
+    if (stale) { stale.append(' The lane rebuilds it about every 20 minutes; if this banner stays, the refresh itself is stuck, not the page.'); box.append(stale); }
     if (missed.length) box.append(el('p', { class: 'cond-miss', role: 'alert', text: `⚠️ ${missed.length} of today’s posts missed their slot: ${missed.map((p) => p.item).join(', ')}.` }));
     const parts = [queues(), doneToday(), posting(), machines(), agents(), changes(), usage(), scoreboard()].filter(Boolean);
     if (!parts.length) box.append(el('p', { class: 'faint proj-none', text: 'The state file is there, but it is empty right now.' }));
@@ -236,5 +244,5 @@
     shown() { load(); paint(); },
   };
   // While it is open: re-check every minute (an ETag, so usually nothing comes back).
-  setInterval(() => { const v = $('#view-conductor'); if (v && !v.hidden && !document.hidden) load(); }, 60e3);
+  setInterval(() => { const v = $('#view-conductor'); if (v && !v.hidden && !document.hidden) { load(); paint(); } }, 60e3);
 })();

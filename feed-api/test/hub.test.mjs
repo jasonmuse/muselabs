@@ -299,3 +299,30 @@ test('no state ever prints a stray null, undefined or NaN (a missing field just 
     }
   }
 });
+
+const titlesOf = (view) => asks(view).map((c) => (c.querySelectorAll('h3')[0] || {}).textContent);
+
+test('hub.js Needs you: Stack starts in priority order, Skip moves a card to the back, and One at a time serves that order', () => {
+  const { context, view, store } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS, startHere: START }, []);
+  assert.deepEqual(titlesOf(view), ['Sign in to muse-pro', 'Send the Florabella reply, or not'], 'Stack starts in priority order');
+  assert.equal(count(view, 'Skip ↓ move to back'), 2, 'every Stack card has a Skip');
+  press(view, 'Skip ↓ move to back');
+  assert.deepEqual(titlesOf(view), ['Send the Florabella reply, or not', 'Sign in to muse-pro'], 'the skipped card went to the back');
+  assert.match(view.textContent, /2 need you/, 'Skip is a defer: both asks still need him');
+  press(view, 'One at a time');
+  assert.equal(store.get('musehub.look'), 'one');
+  assert.equal(titlesOf(view)[0], 'Send the Florabella reply, or not', 'One at a time serves the same order');
+  assert.match(view.textContent, /1 of 2/, 'with a position indicator');
+  assert.equal(count(view, 'Skip ↓ move to back'), 0, 'Skip lives in Stack only');
+});
+
+test('hub.js Needs you: the Stack and One at a time labels match their looks, and the choice is remembered', () => {
+  const { context, view, store } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS, startHere: START }, []);
+  assert.ok(view.querySelectorAll('.hx-stack').length, 'Stack draws the list');
+  press(view, 'One at a time');
+  assert.equal(view.querySelectorAll('.hx-stack').length, 0);
+  assert.ok(view.querySelectorAll('.hx-deck').length, 'One at a time draws the deck');
+  assert.equal(store.get('musehub.look'), 'one');
+});

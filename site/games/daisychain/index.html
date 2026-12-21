@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daisychain — Muse Labs</title>
+    <meta name="description" content="Daisychain: fill the gaps so every neighboring pair of words makes a new word. A free daily word game from Muse Labs." />
+    <link rel="canonical" href="https://muselabs.app/games/daisychain/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Muse Labs" />
+    <meta property="og:url" content="https://muselabs.app/games/daisychain/" />
+    <meta property="og:title" content="Daisychain — Muse Labs" />
+    <meta property="og:description" content="Daisychain: fill the gaps so every neighboring pair of words makes a new word. A free daily word game from Muse Labs." />
+    <meta property="og:image" content="https://muselabs.app/assets/og-muselabs.jpg" />
+    <meta name="theme-color" content="#0E0D13" />
+    <link rel="icon" href="/assets/penguin/muse-labs-favicon.png" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <link rel="stylesheet" href="/games/games.css" />
+    <script src="/assets/motion.js" defer></script>
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/games/">Daily Games</a>
+      <nav><a href="/">Muse Labs</a></nav>
+    </header>
+    <main class="g-wrap">
+      <section class="hero">
+        <h1>🌼 Daisychain</h1>
+        <p class="lede">Each neighboring pair makes a word (SUN + FLOWER = sunflower). Fill the gaps. Four checks.</p>
+      </section>
+      <div class="g-panel">
+        <div class="g-slots" id="slots"></div>
+        <div class="g-row"><button class="g-btn" id="check" type="button">Check</button></div>
+        <p class="g-msg" id="msg" role="status"></p>
+      </div>
+      <p class="g-link"><a href="/games/">← All daily games</a></p>
+    </main>
+    <script src="/games/daily.js"></script>
+    <script src="/games/daisychain/game.js"></script>
+    <footer class="footer">
+      <span>© 2026 Jason Muse</span>
+      <a href="/games/">All daily games</a>
+      <a href="/">Muse Labs</a>
+    </footer>
+  </body>
+</html>

@@ -567,6 +567,7 @@
   const away = new Map(); // asks he answered on this page: key → { id, at, title, text } (hidden at once; the vault confirms later)
   const pending = new Set(); // asks whose tap is on its way
   let deckId = ''; // the ask on top in One at a time
+  const skipped = []; // ids he sent to the back with Skip, oldest first (this page only: a refresh starts over in priority order)
   let dockOpen = ''; // 'work' | 'done' | '' (which small tile is opened out in One at a time)
   let busy = 0; let deferred = false; // while a morph runs, a data repaint waits its turn
 
@@ -663,7 +664,9 @@
     const fresh = (a) => !a.quiet && (a.aging === 'ok' || verdict(a) === 'kept');
     const order = (a, b) => rank(a) - rank(b) || (rank(a) === 4 ? a.start - b.start : rank(a) === 3 ? b.at - a.at : (a.dueAt || 9e15) - (b.dueAt || 9e15) || b.at - a.at);
     // With no Conductor list at all (the state file could not be read) the hub.json pool is all there is, so its top asks show, unverified.
-    const today = live.filter((a) => fresh(a) && (rank(a) < 9 || !canonical)).sort(order).slice(0, SLOTS);
+    // One priority order feeds both looks. Skip (his own tap) is the only thing that moves a card after it: skipped asks go to the back, the rest keep their order.
+    const top = live.filter((a) => fresh(a) && (rank(a) < 9 || !canonical)).sort(order).slice(0, SLOTS);
+    const today = [...top.filter((a) => !skipped.includes(a.id)), ...skipped.map((id) => top.find((a) => a.id === id)).filter(Boolean)];
     const groups = ['taps', 'decisions', 'sitting', 'judging'];
     const gi = (a) => { const i = groups.indexOf(a.group); return i < 0 ? 9 : i; };
     const lr = (a) => (a.aging === 'check' && verdict(a) !== 'kept' ? 0 : a.dueAt ? 1 : 2);
@@ -876,7 +879,11 @@
     const e = a.emoji || KIND_EMOJI[a.kind];
     return el('div', { class: `hx-tile${small ? ' hx-small' : ''}`, 'aria-hidden': 'true' }, e === '🐧' ? el('img', { src: PENGUIN, alt: '', width: '28', height: '28' }) : e);
   }
-  function askCard(a, hero) {
+  // Skip (Stack only): not now. The ask goes to the back of the list, stays due, and is not answered or dropped.
+  function skipBtn(a) {
+    return el('button', { type: 'button', class: 'hx-textbtn hx-skip', 'aria-label': `Skip for now, move to the back: ${a.title}`, text: 'Skip ↓ move to back', onclick: () => { const i = skipped.indexOf(a.id); if (i >= 0) skipped.splice(i, 1); skipped.push(a.id); swapTop('flip'); } });
+  }
+  function askCard(a, hero, skippable) {
     const acc = accentOf(a);
     const card = el('article', { class: `hx-ask${acc ? ` ${acc}` : ''}${hero ? ' hero' : ''}`, style: `${vtn(`a-${vt(a.id)}`)}; view-transition-class: hx-card`, 'data-id': a.id });
     const chips = chipsOf(a, acc || 'violet');
@@ -890,7 +897,7 @@
     put(card,
       el('div', { class: 'hx-head' }, tile(a), el('div', { class: 'hx-htext' }, el('h3', { class: 'hx-title' }, inline(a.title)), hero ? null : meta), due ? el('span', { class: 'hx-due' }, due) : null),
       hero && !corner ? meta : null,
-      stillBanner(a), thingOf(a, hero, corner), acts, !chips.length && moreBtn ? el('div', { class: 'hx-foot-more' }, moreBtn) : null, moreBox, heardLine(a));
+      stillBanner(a), thingOf(a, hero, corner), acts, skippable ? skipBtn(a) : null, !chips.length && moreBtn ? el('div', { class: 'hx-foot-more' }, moreBtn) : null, moreBox, heardLine(a));
     return card;
   }
 
@@ -907,7 +914,7 @@
   }
   function seg(m, L) {
     if (m.today.length < 2) return null; // one ask has nothing to unstack
-    const pick = (v) => { if (v === lookNow()) return; store.set(LOOK_KEY, v); dockOpen = ''; swapTop('flip'); };
+    const pick = (v) => { if (v === lookNow()) return; store.set(LOOK_KEY, v); dockOpen = ''; deckId = ''; swapTop('flip'); }; // each look starts on the top of the same order
     return el('div', { class: 'hx-seg', role: 'radiogroup', 'aria-label': 'Stacked, or one at a time', style: `--i:${L === 'one' ? 1 : 0}` },
       el('i', { class: 'hx-seg-pill', 'aria-hidden': 'true' }),
       el('button', { type: 'button', role: 'radio', 'aria-checked': String(L === 'stack'), text: 'Stack', onclick: () => pick('stack') }),
@@ -956,7 +963,7 @@
   function needs(m, L) {
     const sec_ = el('section', { class: 'hx-sec hx-needs', 'aria-label': 'Needs you' }, el('h2', { class: 'hx-h2', style: vtn('needs-h') }, el('span', { class: 'pix', text: 'Needs you' }), seg(m, L)));
     if (!m.today.length) sec_.append(calmCard(m));
-    else if (L === 'stack') sec_.append(el('div', { class: 'hx-stack' }, m.today.map((a) => askCard(a, false))));
+    else if (L === 'stack') sec_.append(el('div', { class: 'hx-stack' }, m.today.map((a) => askCard(a, false, m.today.length > 1))));
     else put(sec_, pager(m), deck(m));
     return sec_;
   }
