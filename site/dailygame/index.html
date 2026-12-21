@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DAILYGAME (working title) — Muse Labs</title>
+<meta name="robots" content="noindex" />
+<meta name="description" content="One estimate a day. How many orders of magnitude off are you?" />
+<meta name="theme-color" content="#0E0D13" />
+<link rel="icon" href="/assets/penguin/muse-labs-favicon.png" />
+<link rel="stylesheet" href="/assets/style.css" />
+<style>
+.dg [hidden]{display:none!important}
+.dg{max-width:560px;margin:0 auto;padding:24px 20px 64px}
+.dg h1{margin:0 0 4px}
+.dg .sub{color:var(--dim);margin:0 0 20px}
+.dg .panel{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:20px;margin-top:16px}
+.dg .cat{font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--ai)}
+.dg .q{font-size:1.3rem;font-weight:700;margin:6px 0 4px}
+.dg .unit{color:var(--dim);margin:0}
+.dg .row{display:flex;gap:10px;margin-top:16px}
+.dg input{flex:1;min-width:0;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.dg input:focus{outline:2px solid var(--primary);outline-offset:1px}
+.dg button{font:inherit;font-weight:600;color:#0e0d13;background:var(--primary);border:0;border-radius:12px;padding:12px 18px;cursor:pointer;transition:transform .15s}
+.dg button:active{transform:scale(.95)}
+.dg .err{min-height:1.4em;margin:10px 0 0;color:#ff8a8a}
+.dg .reveal{animation:dg-in .4s cubic-bezier(.2,.8,.2,1) both}
+.dg .big{font-size:2.4rem;font-weight:800;margin:0}
+.dg .ruler{position:relative;height:56px;margin:18px 6px 8px}
+.dg .ruler .line{position:absolute;left:0;right:0;top:26px;height:3px;background:var(--border);border-radius:2px}
+.dg .ruler .pin{position:absolute;top:0;transform:translateX(-50%);font-size:.75rem;text-align:center;white-space:nowrap;transition:left .6s cubic-bezier(.2,.8,.2,1)}
+.dg .ruler .pin::after{content:"";display:block;width:3px;height:22px;margin:2px auto 0;border-radius:2px;background:currentColor}
+.dg .ruler .pin.true{color:var(--ai)}
+.dg .ruler .pin.you{color:var(--primary);top:30px}
+.dg .ruler .pin.you::after{order:-1;margin:0 auto 2px}
+.dg .ruler .pin.you{display:flex;flex-direction:column}
+.dg .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.dg .stats b{display:block;font-size:1.5rem}
+.dg .dist{display:grid;gap:4px;margin-top:12px}
+.dg .dist div{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--dim)}
+.dg .dist i{display:block;height:14px;border-radius:4px;background:var(--primary);min-width:3px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.dg .src{font-size:.85rem;color:var(--dim)}
+.dg a{color:var(--ai)}
+.dg .toast{min-height:1.4em;color:var(--ai);margin:8px 0 0}
+@keyframes dg-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.dg .reveal{animation:none}.dg button,.dg .ruler .pin,.dg .dist i{transition:none}}
+</style>
+</head>
+<body>
+<main class="dg">
+  <h1>DAILYGAME</h1>
+  <p class="sub">Working title. One question a day, one guess. You're scored on how many orders of magnitude off you are, so ten times too high costs the same as ten times too low.</p>
+
+  <section class="panel" id="ask">
+    <div class="cat" id="cat"></div>
+    <p class="q" id="prompt"></p>
+    <p class="unit" id="unit"></p>
+    <form class="row" id="form" autocomplete="off">
+      <input id="guess" inputmode="decimal" aria-label="Your estimate" placeholder="Your guess, e.g. 2500 or 3e6" />
+      <button type="submit">Lock it in</button>
+    </form>
+    <p class="err" id="err" role="alert"></p>
+  </section>
+
+  <section class="panel reveal" id="end" hidden>
+    <p class="cat" id="endcat">Today's result</p>
+    <p class="big" id="score"></p>
+    <p id="offby"></p>
+    <div class="ruler" id="ruler" aria-hidden="true"><div class="line"></div></div>
+    <p id="truth"></p>
+    <p id="blurb"></p>
+    <p class="src" id="src"></p>
+    <button id="share" type="button">Copy result</button>
+    <p class="toast" id="toast" role="status"></p>
+  </section>
+
+  <section class="panel" id="statpanel" hidden>
+    <div class="stats">
+      <div><b id="s-played">0</b>Played</div>
+      <div><b id="s-streak">0</b>Streak</div>
+      <div><b id="s-best">0</b>Best streak</div>
+    </div>
+    <div class="dist" id="dist"></div>
+  </section>
+  <p class="sub" style="margin-top:20px">Next question at midnight, your time.</p>
+</main>
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
