@@ -227,9 +227,9 @@
       el('p', {}, el('b', { text: 'Agents' }), ' · what every machine and assistant is doing'),
       el('span', { class: 'small' }, stamp ? el('b', { text: stamp }) : null, stamp ? ' · ' : null, ui.freshTag(data.generated_at))));
     if (loadProblem) box.append(el('p', { class: 'fresh-banner', role: 'alert', text: loadProblem }));
-    // The stale banner is the shared one; #79's Conductor-specific line (what a lingering banner means) rides along on it.
-    const stale = ui.staleNote(data.generated_at, 'The Conductor state');
-    if (stale) { stale.append(' The lane rebuilds it about every 20 minutes; if this banner stays, the refresh itself is stuck, not the page.'); box.append(stale); }
+    // The stale banner is the shared one, in this view's plain name; #79's line (what a lingering banner means) rides along on it.
+    const stale = ui.staleNote(data.generated_at, 'The agents report');
+    if (stale) { stale.append(' It refreshes about every 20 minutes; if this banner stays, the refresh itself is stuck, not the page.'); box.append(stale); }
     if (missed.length) box.append(el('p', { class: 'cond-miss', role: 'alert', text: `⚠️ ${missed.length} of today’s posts missed their slot: ${missed.map((p) => p.item).join(', ')}.` }));
     const parts = [queues(), doneToday(), posting(), machines(), agents(), changes(), usage(), scoreboard()].filter(Boolean);
     if (!parts.length) box.append(el('p', { class: 'faint proj-none', text: 'The state file is there, but it is empty right now.' }));
