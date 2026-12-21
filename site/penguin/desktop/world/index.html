@@ -5,7 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Muse Penguin: their world</title>
     <meta name="robots" content="noindex" />
+    <!-- the page it sits in is dark: a frame whose scheme differs from its page's is painted opaque white behind its content,
+         and wherever the sky didn't reach (a resize, before it's built for the new size) that white showed (Dec 21) -->
+    <meta name="color-scheme" content="dark" />
     <style>
+      :root { color-scheme: dark; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
       #stage { position: fixed; left: 0; right: 0; top: 0; bottom: 20%; pointer-events: none; }
       .mp-sky { position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; image-rendering: pixelated; }
@@ -80,6 +84,14 @@
         function wake(ms) { wakeT = pnow() + ms; if (!warm && paused) { paused = false; kick(); } }
         window.__pause = (on) => { want = !!on; if (still || warm) return; paused = want; kick(); };
         window.__fit = fit;
+        // The page's say-so once a resize has held still (and on its way in): the sky built for the new size now, in one go,
+        // and painted without its stars, instead of the slices it takes a second to do. Nobody's looking: the page has
+        // put the picture away meanwhile.
+        window.__rebuild = () => {
+          fit();
+          if (window.__museSkyFlat) window.__museSkyFlat();
+          noStars();
+        };
         addEventListener('resize', fit);
         fit();
 
