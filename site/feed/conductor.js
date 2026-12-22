@@ -54,7 +54,7 @@
       return;
     }
     // A failed read always says so; last-good content stays only beside this line and its own age label.
-    loadProblem = r.status === 401 ? 'Sign in again to see the Conductor.' : r.offline ? 'You look offline. It tries again by itself.' : 'The vault didn’t answer. It tries again by itself.';
+    loadProblem = r.status === 401 ? 'Sign in again to see your agents.' : r.offline ? 'You look offline. It tries again by itself.' : 'Your data didn’t answer just now. It tries again by itself.';
     paint();
   }
 
@@ -110,64 +110,6 @@
       ph.last_48h ? el('p', { class: 'hub-sub', text: ph.last_48h }) : null,
       ph.source ? el('p', { class: 'faint small', text: ph.source }) : null,
     ]);
-  }
-
-  function needs() {
-    const { el, arr, safeUrl } = window.MuseUI;
-    const items = arr(data.needs_jason); if (!items.length) return null;
-    const card = (title, subs, link) => row([
-      el('p', { class: 'hub-line', text: title }),
-      ...subs,
-    ], link ? el('a', { class: 'chipbtn small', href: safeUrl(link), target: '_blank', rel: 'noreferrer', text: 'Open' }) : null);
-    const kids = [];
-    // ⭐ Start here (Dec 16, 2026): the ranked top of this same list (state.start_here, ranked by
-    // (value × time sensitivity) ÷ his effort, the inputs carried in state and drawn on the card).
-    // An entry can group several items that are one sitting in his life. Ranked items show once,
-    // here; the effort groups below hold the rest, and the section count stays the list's own.
-    // Dec 18, 2026: the same duplicate-description fix as the Hub. live.js can build a start_here
-    // entry's `why` and its item's `unblocks` from one Decisions rule, so identical words print once.
-    const norm = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
-    const sameWords = (a, b) => !!norm(a) && norm(a) === norm(b);
-    const previewSub = (n) => {
-      if (!n) return null;
-      if (n.preview) return el('a', { class: 'hub-preview', href: safeUrl(n.preview_link) || safeUrl(n.preview), target: '_blank', rel: 'noopener' }, el('img', { class: 'hub-preview-img', src: safeUrl(n.preview), alt: '', loading: 'lazy' }), n.preview_link ? el('span', { class: 'hub-preview-label', text: '👀 Preview ›' }) : null);
-      if (n.preview_link) return el('a', { class: 'hub-preview hub-preview-block', href: safeUrl(n.preview_link), target: '_blank', rel: 'noopener' }, el('span', { class: 'hub-preview-label', text: '👀 Preview ›' }));
-      return null;
-    };
-    const byId = new Map(items.map((n) => [n.id, n]));
-    const startHere = arr(data.start_here).filter((x) => x && arr(x.ids).length && x.ids.every((i) => byId.has(i))).sort((a, b) => a.rank - b.rank).slice(0, 3);
-    const startIds = new Set(startHere.flatMap((x) => x.ids));
-    if (startHere.length) {
-      const rows = startHere.map((x) => {
-        const members = x.ids.map((i) => byId.get(i));
-        const first = members[0];
-        const inputs = [x.value, x.sensitivity, x.effort].filter(Boolean).join(' · ');
-        const subs = [
-          el('p', { class: 'hub-sub' }, el('b', { text: `#${x.rank}` }), inputs ? el('span', { text: ` · ${inputs}` }) : null),
-          x.why && !(members.length === 1 && sameWords(x.why, first.unblocks)) ? el('p', { class: 'hub-sub', text: x.why }) : null,
-          ...(members.length > 1 ? members.map((m) => el('p', { class: 'hub-sub', text: `· ${m.title}` })) : [first.unblocks ? el('p', { class: 'hub-sub', text: first.unblocks }) : null]),
-          previewSub(members.find((m) => m.preview || m.preview_link)),
-          first.added ? el('p', { class: 'faint small', text: `Waiting since ${dayOf(first.added)}` }) : null,
-        ];
-        return card(x.title || first.title, subs, first.link);
-      });
-      kids.push(el('h3', { class: 'proj-group cond-group', text: '⭐ Start here · ranked by what it unlocks ÷ what it asks of you' }), panel(rows));
-    }
-    const rest = items.filter((n) => !startIds.has(n.id));
-    const groups = [['taps', '⚡ Quick taps'], ['sitting', '🪑 One sitting'], ['decisions', '⚖️ Decisions'], ['judging', '👀 Listening & reading']];
-    const seen = new Set(groups.map(([g]) => g));
-    for (const n of rest) if (!seen.has(n.group)) { seen.add(n.group); groups.push([n.group, n.group]); }
-    for (const [g, label] of groups) {
-      const mine = rest.filter((n) => n.group === g);
-      if (!mine.length) continue;
-      const rows = mine.map((n) => card(n.title, [
-        n.unblocks ? el('p', { class: 'hub-sub', text: n.unblocks }) : null,
-        previewSub(n),
-        n.added ? el('p', { class: 'faint small', text: `Waiting since ${dayOf(n.added)}` }) : null,
-      ], n.link));
-      kids.push(el('h3', { class: 'proj-group cond-group', text: `${label} · ${mine.length}` }), panel(folded(`cond-needs-${g}`, label, rows, 0)));
-    }
-    return sec('needs', '🙋', 'Needs you', `${items.length} waiting`, kids);
   }
 
   function machines() {
@@ -273,26 +215,26 @@
     const ui = window.MuseUI; const { el } = ui;
     const box = el('div', { class: 'hub-in cond-in' });
     if (!data) {
-      box.append(ui.skeleton());
-      if (loadProblem) box.append(el('p', { class: 'faint proj-none', text: loadProblem }));
-      else if (loaded) box.append(el('p', { class: 'faint proj-none', text: 'Conductor has no state yet. The lane writes it about every 20 minutes.' }));
+      if (loadProblem) box.append(ui.empty('🔌', 'Can’t load the agents right now', loadProblem));
+      else if (loaded) box.append(ui.empty('🎛️', 'No agent report yet', 'The first one lands within about 20 minutes. Check back soon.'));
+      else box.append(ui.skeleton());
       return box;
     }
     const missed = (data.posting_health && data.posting_health.today || []).filter((p) => p.state === 'missed');
     const stamp = stampOf(data.generated_at);
-    box.append(el('div', { class: 'hub-calm' },
+    box.append(el('div', { class: 'hub-calm home-calm' },
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: '🎛️' }),
-      el('p', {}, el('b', { text: 'Conductor' }), ' · every machine, agent and queue, from your vault'),
+      el('p', {}, el('b', { text: 'Agents' }), ' · what every machine and assistant is doing'),
       el('span', { class: 'small' }, stamp ? el('b', { text: stamp }) : null, stamp ? ' · ' : null, ui.freshTag(data.generated_at))));
     if (loadProblem) box.append(el('p', { class: 'fresh-banner', role: 'alert', text: loadProblem }));
-    // The stale banner is the shared one; #79's Conductor-specific line (what a lingering banner means) rides along on it.
-    const stale = ui.staleNote(data.generated_at, 'The Conductor state');
-    if (stale) { stale.append(' The lane rebuilds it about every 20 minutes; if this banner stays, the refresh itself is stuck, not the page.'); box.append(stale); }
+    // The stale banner is the shared one, in this view's plain name; #79's line (what a lingering banner means) rides along on it.
+    const stale = ui.staleNote(data.generated_at, 'The agents report');
+    if (stale) { stale.append(' It refreshes about every 20 minutes; if this banner stays, the refresh itself is stuck, not the page.'); box.append(stale); }
     if (missed.length) box.append(el('p', { class: 'cond-miss', role: 'alert', text: `⚠️ ${missed.length} of today’s posts missed their slot: ${missed.map((p) => p.item).join(', ')}.` }));
-    const parts = [needs(), queues(), doneToday(), posting(), machines(), agents(), changes(), usage(), scoreboard()].filter(Boolean);
+    const parts = [queues(), doneToday(), posting(), machines(), agents(), changes(), usage(), scoreboard()].filter(Boolean);
     if (!parts.length) box.append(el('p', { class: 'faint proj-none', text: 'The state file is there, but it is empty right now.' }));
     for (const p of parts) box.append(p);
-    box.append(el('p', { class: 'foot', text: 'Read live from Notes/Muse OS/Conductor state.json in your vault, rebuilt by the Onyx lane about every 20 minutes. This page only reads: verdicts and OKs happen in chat, and nothing here sends, posts or changes anything.' }));
+    box.append(el('p', { class: 'foot', text: 'Read live from your data each time you open this view; it refreshes about every 20 minutes. This page only reads: nothing here sends, posts or changes anything. What needs you is on Today.' }));
     return box;
   }
 

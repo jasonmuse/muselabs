@@ -19,19 +19,34 @@ const bar = /<div class="seg"[^>]*>([\s\S]*?)<\/div>\s*<button[^>]*id="mode-btn"
 const tabs = bar ? [...bar[1].matchAll(/<button\b[^>]*\bclass="seg-tab"[^>]*\bid="tab-([a-z]+)"[^>]*>([\s\S]*?)<\/button>/g)].map(([, id, inner]) => ({ id, inner })) : [];
 const rule = (selector) => { const m = new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(CSS); return m ? m[1] : ''; };
 
-test('the bar has a tab for every view, each in the same shape', () => {
+test('the bar holds four tabs, each in the same shape, and every view sits under one of them (Dec 20)', () => {
   assert.ok(bar, 'the tab bar was not found in index.html');
-  const views = [...HTML.matchAll(/\bid="view-([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs.map((t) => t.id).sort(), views.sort(), 'every view has exactly one tab');
+  assert.deepEqual(tabs.map((t) => t.id), ['hub', 'social', 'projects', 'feed']);
   for (const t of tabs) {
     // The label, and at most one count hanging off it; nothing else (no dot, no icon) takes room in the tab.
     assert.match(t.inner.trim(), /^<span class="seg-l">[A-Za-z]+(<span class="seg-new" id="[a-z-]+" hidden><\/span>)?<\/span>$/, `tab ${t.id} holds more than its label`);
   }
+  // Every page keeps its view, and every view is reachable: a bar tab, or a button in the little bar under it. Nothing is a dead tab.
+  const views = [...HTML.matchAll(/\bid="view-([a-z]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(views, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'social', 'stream']);
+  const subs = [...HTML.matchAll(/class="sub-tab"[^>]*data-view="([a-z]+)"/g)].map((m) => m[1]);
+  const reach = new Set([...tabs.map((t) => t.id), ...subs]);
+  for (const v of views) assert.ok(reach.has(v), `view ${v} has no way in`);
 });
 
-test('counts are the Social and Stream tabs only, and sit on the label', () => {
-  assert.deepEqual(tabs.filter((t) => t.inner.includes('seg-new')).map((t) => t.id), ['social', 'stream']);
+test('the app opens every old name: #tab-done, #tab-conductor, #tab-poster, #tab-home, #tab-stream still land on their page', () => {
+  const m = /const TABS = \[([^\]]+)\]/.exec(APP);
+  assert.ok(m, 'app.js lists the views');
+  const names = [...m[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]).sort();
+  assert.deepEqual(names, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'social', 'stream']);
+  assert.match(APP, /const hashTab = \(\) => \{ const m = \/\^#tab-\(\[a-z\]\+\)\$\/\.exec\(location\.hash\); return m && TABS\.includes\(m\[1\]\)/, 'a link can still name any of them');
+  assert.match(APP, /window\.MuseNav = /, 'the pages open each other through MuseNav, not through a tab button');
+});
+
+test('counts sit on the Social and Feed tabs only, and News carries the stream count', () => {
+  assert.deepEqual(tabs.filter((t) => t.inner.includes('seg-new')).map((t) => t.id), ['social', 'feed']);
   assert.ok(!/class="live-dot"/.test(bar[1]), 'no live dot inside the bar');
+  assert.match(HTML, /id="sub-stream"[^>]*>News<span class="seg-new" id="stream-new" hidden><\/span>/);
 });
 
 test('a count takes no room: it hangs off the label, so it never moves a tab or the pill', () => {

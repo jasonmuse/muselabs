@@ -56,7 +56,7 @@
       return;
     }
     if (!data) {
-      loadProblem = r.status === 401 ? 'Sign in again to see the Poster board.' : r.offline ? 'You look offline. It tries again by itself.' : 'The vault didn’t answer. It tries again by itself.';
+      loadProblem = r.status === 401 ? 'Sign in again to see the queue.' : r.offline ? 'You look offline. It tries again by itself.' : 'Your data didn’t answer just now. It tries again by itself.';
       paint();
     }
   }
@@ -181,9 +181,9 @@
     const ui = window.MuseUI; const { el, arr } = ui;
     const box = el('div', { class: 'hub-in cond-in' });
     if (!data) {
-      box.append(ui.skeleton());
-      if (loadProblem) box.append(el('p', { class: 'faint proj-none', text: loadProblem }));
-      else if (loaded) box.append(el('p', { class: 'faint proj-none', text: 'The vault has no Poster queue right now. If the queue is really empty, Muse OS has gone quiet, and that is worth a look in chat.' }));
+      if (loadProblem) box.append(ui.empty('🔌', 'Can’t load the queue right now', loadProblem));
+      else if (loaded) box.append(ui.empty('📮', 'Nothing in the queue', 'When posts are lined up, they show here by account. If this should not be empty, it is worth a look in chat.'));
+      else box.append(ui.skeleton());
       return box;
     }
     const now = Date.now();
@@ -194,14 +194,14 @@
       heldCount ? `${heldCount} held` : '',
       `${arr(data.posted).length} landed on the log`,
     ].filter(Boolean).join(' · ');
-    box.append(el('div', { class: 'hub-calm' },
+    box.append(el('div', { class: 'hub-calm home-calm' },
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: '📮' }),
-      el('p', {}, el('b', { text: 'Poster' }), ' · every post Muse Poster has coming, held, and landed, per account'),
+      el('p', {}, el('b', { text: 'Post queue' }), ' · what is coming, held and live, per account'),
       el('span', { class: 'small', text: counts })));
     const sections = arr(data.accounts).map(accountSection).filter(Boolean);
     if (!sections.length) box.append(el('p', { class: 'faint proj-none', text: 'The queue is there, but it names no accounts right now.' }));
     for (const s of sections) box.append(s);
-    box.append(el('p', { class: 'foot', text: 'Read live from Notes/Poster/queue.json and Notes/Poster/posted.jsonl in your vault: the same files Muse Poster itself runs on, so this board cannot drift from what really goes out. This page only reads: queueing, holding and OKs happen in Muse OS.' }));
+    box.append(el('p', { class: 'foot', text: 'Read live from the queue the poster itself runs on, so this view cannot drift from what really goes out. It only reads: queueing, holding and approving happen elsewhere.' }));
     return box;
   }
 
