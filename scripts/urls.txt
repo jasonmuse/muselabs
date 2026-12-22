@@ -28,5 +28,6 @@
 /assets/links.json     200               the data file behind /links and /shop
 /assets/links.css      200
 /assets/links.js       200
+/radio/songs/         200               Muse Radio's song list (the stream's description links it)
 /feed/                200               Muse Feed, Moo's private feed (its sign-in page; not in the sitemap)
 /feed/api/ping        200               Muse Feed's API is deployed (says only whether its keys are set)

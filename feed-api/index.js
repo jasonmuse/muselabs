@@ -68,7 +68,7 @@ class HttpError extends Error {
 // (a repo of its own, so the key here opens nothing else). A value that isn't a repo or folder name stops the
 // API with a setup error, rather than quietly reading and writing somewhere he didn't mean.
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/;
-function place(env) {
+export function place(env) {
   const [owner, repo, ...more] = String(env.FEED_DATA_REPO || `${CONFIG.owner}/${CONFIG.repo}`).split('/');
   const dir = String(env.FEED_DATA_DIR || CONFIG.dir).split('/').filter(Boolean); // "/" is the top of the repo
   const ok = !more.length && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(owner || '') && /^[A-Za-z0-9._-]{1,100}$/.test(repo || '') && !/^\.+$/.test(repo)
