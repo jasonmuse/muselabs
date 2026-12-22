@@ -51,6 +51,7 @@
         <div class="hello">
           <h1><span class="morph" id="greet"><span class="mt">&nbsp;</span></span></h1>
           <button type="button" class="status" id="statusline" data-mode="off" title="Check for new things now (this never wakes Muse OS)"><span class="pulse off" id="pulse" aria-hidden="true"></span><span class="morph" id="status">Waking up</span></button>
+          <p class="fresh-line" id="fresh-line" data-band="unknown" role="status"></p>
         </div>
         <button type="button" class="hbtn inbox-btn" id="inbox-btn" title="Inbox: what you sent Muse OS, and its answers" aria-label="Inbox" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 13.4 6.4 7a2 2 0 0 1 1.9-1.4h7.4A2 2 0 0 1 17.6 7l2.2 6.4V17a2 2 0 0 1-2 2H6.2a2 2 0 0 1-2-2v-3.6ZM4.4 13.4h4l1.4 2.3h4.4l1.4-2.3h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="badge" id="inbox-badge" hidden></span></button>
         <button type="button" class="hbtn prs-btn" id="prs-btn" title="Your pull requests: ready and merge, straight from here" aria-label="Pull requests" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="5.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="18.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="18.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6.5 7.7v8.6M17.5 16.3V10a3.5 3.5 0 0 0-3.5-3.5h-3.2m0 0 2.2-2.2m-2.2 2.2 2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="badge" id="prs-badge" hidden></span></button>
@@ -98,6 +99,7 @@
       </section>
 
       <main id="app" hidden>
+        <div class="reveal" id="stale-wrap"><div><p class="banner stale-banner" id="stale-banner" role="alert"></p></div></div>
         <div class="reveal" id="banner-wrap"><div><p class="banner" id="banner"></p></div></div>
 
         <div class="view hub" id="view-hub" role="tabpanel" aria-labelledby="tab-hub"></div>

@@ -1813,3 +1813,13 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
   .hx-dot, .hx-check, .hx-play { animation: none !important; }
   .hx-btn:active, .hx-tilebox:active, .hx-play:active { transform: none !important; }
 }
+
+/* Honest freshness (Dec 20, 2026): one label for every place the page says how old its data is. LIVE only under 5 min. */
+.fresh-line { margin: 2px 0 0; font: 700 11px/1.3 var(--font-body); letter-spacing: .02em; color: var(--aqua); transition: color .45s var(--ease); min-height: 14px; }
+.fresh-line[data-band="aging"] { color: var(--amber); }
+.fresh-line[data-band="stale"], .fresh-line[data-band="unknown"] { color: var(--amber); }
+.fresh-line[data-band="none"] { color: var(--faint); }
+.fresh-tag { font: 700 12px var(--font-body); color: var(--aqua); transition: color .45s var(--ease); }
+.fresh-tag.aging, .fresh-tag.stale, .fresh-tag.unknown { color: var(--amber); }
+.stale-banner { margin-top: 0; margin-bottom: 12px; }
+.fresh-banner { margin: 10px 0 0; padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--amber) 13%, transparent); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent); color: var(--amber); font-weight: 600; font-size: 14px; }

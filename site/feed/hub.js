@@ -135,6 +135,27 @@
     return `${Math.round(h / 24)}d ago`;
   }
 
+  // ---------- honest freshness (Dec 20, 2026: Hub live pull, Phase 2) ----------
+  // One helper for every place the page says how fresh its data is, judged by the DATA's own stamp (its generated_at /
+  // updated / at), never by when this page last asked. Bands: live under 5 min, aging 5 to 30 min, stale over 30 min,
+  // unknown when there is no readable stamp (treated as stale, never LIVE). N is floored; 0 reads "under a minute".
+  // freshness:start
+  function freshness(iso, now = Date.now()) {
+    const t = ms(iso);
+    if (!t) return { ageMin: null, band: 'unknown', label: 'freshness unknown' };
+    const ageMin = Math.max(0, Math.floor((now - t) / 60e3));
+    const old = ageMin < 1 ? 'data under a minute old' : `data ${ageMin} min old`;
+    if (ageMin < 5) return { ageMin, band: 'live', label: `LIVE, ${old}` };
+    if (ageMin <= 30) return { ageMin, band: 'aging', label: old };
+    return { ageMin, band: 'stale', label: `STALE, ${old}` };
+  }
+  // freshness:end
+  const isStale = (f) => f.band === 'stale' || f.band === 'unknown';
+  // The small label every surface prints (the band is its class, so the colour is the same everywhere).
+  const freshTag = (iso, now) => { const f = freshness(iso, now); return el('span', { class: `fresh-tag ${f.band}`, 'data-at': str(iso), text: f.label }); };
+  // The visible banner a surface shows over data that is stale or has no stamp: plain words, never a silent render.
+  const staleNote = (iso, what, now) => { const f = freshness(iso, now); return isStale(f) ? el('p', { class: 'fresh-banner', role: 'alert', text: f.band === 'unknown' ? `${what} has no update time, so it may be old.` : `${what} is ${f.ageMin} minutes old, so some of it may have moved.` }) : null; };
+
   // ---------- 🏠 Home mode: where he'll be and how long it takes ----------
   // Moo, Dec 9 12:25pm: "Everytime I get home I'm like all of a sudden overwhelmed and don't even know what to do where to
   // start". Each step says `where` (muse-pro / Mac / phone / anywhere) and `minutes`; older steps get a guess from their words.
@@ -600,10 +621,12 @@
 
   // When the data was last checked: the dot breathes aqua, goes amber past 5 minutes, grey ("not checked lately") past 30.
   function checkedInfo() {
-    const t = ms(hub.as_of) || ms(hub.asks && hub.asks.as_of) || ms(hub.at); if (!t) return null;
-    const mins = Math.max(0, Math.round((Date.now() - t) / 60e3));
-    const band = mins > 30 ? 'old' : mins > 5 ? 'warn' : 'ok';
-    return { t, band, text: band === 'old' ? 'Not checked lately' : mins < 1 ? 'Checked just now' : `Checked ${mins} min ago`, clock: new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) };
+    // The Conductor state's own generated_at, the data the Hub draws. hub.json's as_of / at say when the page's copy was
+    // made, not how old the state is, so they never stand in for it: with no generated_at the label says "freshness unknown".
+    const t = ms(hub.activity && hub.activity.generated_at);
+    const f = freshness(t ? new Date(t).toISOString() : '');
+    const band = f.band === 'live' ? 'ok' : f.band === 'aging' ? 'warn' : 'old';
+    return { t, band, fresh: f.band, text: f.label, clock: t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '' };
   }
 
   // Working now: what is live (his chats, the runners' jobs, builds), then the next jobs in line.
@@ -885,7 +908,7 @@
       el('div', { class: 'hx-toprow' },
         el('h1', { class: 'hx-h1' }, el('span', { class: 'hx-count' }, headNodes(m)), m.canonical ? null : el('span', { class: 'hx-unsure', text: ' · count not checked' })),
         c ? el('div', { class: `hx-live ${c.band}`, role: 'status', 'data-at': String(c.t) }, el('i', { class: 'hx-dot', 'aria-hidden': 'true' }), el('span', { class: 'hx-live-t', text: c.text })) : null),
-      el('p', { class: 'hx-asof' }, el('span', { text: 'Muse Hub' }), c ? el('span', { class: 'faint', 'aria-hidden': 'true', text: '·' }) : null, c ? el('span', { class: 'hx-asof-t', text: `as of ${c.clock}` }) : null,
+      el('p', { class: 'hx-asof' }, el('span', { text: 'Muse Hub' }), c && c.clock ? el('span', { class: 'faint', 'aria-hidden': 'true', text: '·' }) : null, c && c.clock ? el('span', { class: 'hx-asof-t', text: `as of ${c.clock}` }) : null,
         el('span', { class: 'hx-date', text: new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') })),
       m.stale ? el('p', { class: 'hx-note', text: m.stale }) : null);
   }
@@ -1116,7 +1139,7 @@
   }
 
   // The pieces other tabs share (Projects, Done, Social), so every tab looks and moves the same.
-  window.MuseUI = { el, str, arr, safeUrl, inline, md, ago, fold, vt, skeleton, pictureField };
+  window.MuseUI = { el, str, arr, safeUrl, inline, md, ago, freshness, freshTag, staleNote, fold, vt, skeleton, pictureField };
 
   window.MuseHub = {
     apply(data, allReplies) {

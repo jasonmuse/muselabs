@@ -28,11 +28,10 @@
   };
   // Honest freshness (Dec 20, 2026, tap infra seq 20711): the header shows the data's own age, from
   // generated_at, never the page's sync time. LIVE only under 5 minutes; the age in words from 5 to 30;
-  // a STALE banner over 30 (in build()). The band is part of paint()'s signature and the minute re-check
-  // calls paint() too, so the label ages even when the data itself does not change.
-  const ageMin = (iso) => { const t = iso ? Date.parse(iso) : NaN; return isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 60e3)); };
-  const freshBand = (iso) => { const m = ageMin(iso); return m === null ? '' : m < 5 ? 'live' : m <= 30 ? 'aging' : 'stale'; };
-  const freshLabel = (iso) => { const m = ageMin(iso); if (m === null) return ''; return m < 1 ? 'LIVE \u00b7 data just generated' : m < 5 ? `LIVE \u00b7 data ${m} min old` : m <= 30 ? `Data ${m} min old` : `STALE \u00b7 data ${m} min old`; };
+  // a STALE banner over 30 (in build()). The bands, labels and banner come from the one shared helper on
+  // window.MuseUI (hub.js freshness/freshTag/staleNote), so every surface says it the same way. The label's
+  // text is part of paint()'s signature and the minute re-check calls paint() too, so it ages even when the
+  // data itself does not change.
   const timeOf = (iso) => {
     const d = iso ? new Date(iso) : null;
     return d && !isNaN(d) ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).format(d) : '';
@@ -45,7 +44,7 @@
   async function load() {
     const h = host(); if (!h) return;
     const r = await h.api('conductor', { headers: etag ? { 'if-none-match': etag } : {} });
-    if (r.status === 304) return;
+    if (r.status === 304) { if (loadProblem) { loadProblem = ''; } paint(); return; } // (nothing new, but its age label keeps counting)
     if (r.status === 200 && r.data) {
       etag = r.etag || '';
       loadProblem = '';
@@ -54,15 +53,14 @@
       paint();
       return;
     }
-    if (!data) {
-      loadProblem = r.status === 401 ? 'Sign in again to see the Conductor.' : r.offline ? 'You look offline. It tries again by itself.' : 'The vault didn’t answer. It tries again by itself.';
-      paint();
-    }
+    // A failed read always says so; last-good content stays only beside this line and its own age label.
+    loadProblem = r.status === 401 ? 'Sign in again to see the Conductor.' : r.offline ? 'You look offline. It tries again by itself.' : 'The vault didn’t answer. It tries again by itself.';
+    paint();
   }
 
   function paint() {
     const view = $('#view-conductor'); if (!view || !window.MuseUI) return;
-    const sig = JSON.stringify([data && data.generated_at, loadProblem, etag, data ? freshBand(data.generated_at) : '']);
+    const sig = JSON.stringify([data && data.generated_at, loadProblem, etag, window.MuseUI.freshness(data && data.generated_at).label]);
     if (sig === painted && view.firstElementChild) return;
     painted = sig;
     const swap = () => view.replaceChildren(build());
@@ -285,9 +283,11 @@
     box.append(el('div', { class: 'hub-calm' },
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: '🎛️' }),
       el('p', {}, el('b', { text: 'Conductor' }), ' · every machine, agent and queue, from your vault'),
-      stamp ? el('span', { class: 'small' }, el('b', { text: stamp })) : null,
-      freshLabel(data.generated_at) ? el('span', { class: 'small' }, el('b', { text: freshLabel(data.generated_at) })) : null));
-    if (freshBand(data.generated_at) === 'stale') box.append(el('p', { class: 'cond-miss', role: 'alert', text: `\u26a0\ufe0f This data is ${ageMin(data.generated_at)} min old. The lane rebuilds it about every 20 minutes; if this banner stays, the refresh itself is stuck, not the page.` }));
+      el('span', { class: 'small' }, stamp ? el('b', { text: stamp }) : null, stamp ? ' · ' : null, ui.freshTag(data.generated_at))));
+    if (loadProblem) box.append(el('p', { class: 'fresh-banner', role: 'alert', text: loadProblem }));
+    // The stale banner is the shared one; #79's Conductor-specific line (what a lingering banner means) rides along on it.
+    const stale = ui.staleNote(data.generated_at, 'The Conductor state');
+    if (stale) { stale.append(' The lane rebuilds it about every 20 minutes; if this banner stays, the refresh itself is stuck, not the page.'); box.append(stale); }
     if (missed.length) box.append(el('p', { class: 'cond-miss', role: 'alert', text: `⚠️ ${missed.length} of today’s posts missed their slot: ${missed.map((p) => p.item).join(', ')}.` }));
     const parts = [needs(), queues(), doneToday(), posting(), machines(), agents(), changes(), usage(), scoreboard()].filter(Boolean);
     if (!parts.length) box.append(el('p', { class: 'faint proj-none', text: 'The state file is there, but it is empty right now.' }));

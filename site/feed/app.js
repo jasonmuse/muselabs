@@ -707,6 +707,7 @@
     setInterests(data.stream && Array.isArray(data.stream.interests) ? data.stream.interests : interests);
     if (window.MuseHub) window.MuseHub.apply(data.hub || data.working ? { ...(data.hub || {}), working: data.working || null, doneCards: data.done && Array.isArray(data.done.cards) ? data.done.cards.slice(0, 40).map((c) => ({ id: c.id, emoji: c.emoji, title: c.title, project: c.project, at: c.at })) : [] } : null, replies, instant);
     for (const t of Object.values(window.MuseTabs || {})) if (t && t.apply) t.apply(data, replies, instant);
+    stateAt = str(data.hub && data.hub.activity && data.hub.activity.generated_at); paintFresh(); setStatus();
     const arrived = first ? [] : [...items.keys()].filter((id) => !had.has(id));
     lastNew = arrived.length;
     if (lastNew) newSince = { n: lastNew, at: now() };
@@ -752,6 +753,20 @@
   let statusNote = ''; let wordTimer = null;
   const refreshing = () => replies.some((r) => r.item === 'refresh' && r.state !== 'done' && r.atMs > now() - 15 * 60e3 && r.atMs > updatedAt);
   const inApp = () => signedIn && !$('#app').hidden;
+  // Honest freshness (Dec 20, 2026): the header says how old the DATA is (the Conductor state's own generated_at), in bands:
+  // LIVE under 5 min, "data N min old" to 30, STALE over 30 with a visible banner. No stamp reads "freshness unknown", never LIVE.
+  let stateAt = '';
+  function paintFresh() {
+    const ui = window.MuseUI; const line = $('#fresh-line'); const wrap = $('#stale-wrap');
+    if (!ui || !ui.freshness || !line || !wrap) return;
+    const f = ui.freshness(everLoaded ? stateAt : '');
+    const bad = everLoaded && (f.band === 'stale' || f.band === 'unknown');
+    line.textContent = everLoaded ? f.label : '';
+    line.dataset.band = everLoaded ? f.band : 'none';
+    if (bad) $('#stale-banner').textContent = f.band === 'unknown' ? 'The Muse OS data has no update time, so it may be old.' : `The Muse OS data is ${f.ageMin} minutes old, so some of this may have moved.`;
+    reveal(wrap, bad);
+  }
+  setInterval(() => { paintFresh(); setStatus(); }, 20e3);
   function setStatus() {
     if (morphing) { const vt = morphing; vt.finished.then(() => setStatus(), () => setStatus()); return; } // after the cards land
     let mode = 'off'; let label = statusNote;
@@ -761,7 +776,10 @@
       else {
         mode = 'live';
         const brought = newSince.n && now() - newSince.at < 90e3;
-        label = syncing ? 'Live · checking…' : refreshing() ? 'Live · fresh one coming' : brought ? `Live · ${newSince.n} new` : !syncedAt || now() - syncedAt < 60e3 ? 'Live · just now' : `Live · ${ago(syncedAt)}`;
+        // "Live" is the data's claim, not the connection's: when the state behind the page isn't under 5 minutes old the
+        // line says "Synced" (the page did reach the API), so it never says LIVE above a STALE label (Dec 20, 2026).
+        const lead = window.MuseUI && window.MuseUI.freshness && window.MuseUI.freshness(stateAt).band === 'live' ? 'Live' : 'Synced';
+        label = syncing ? `${lead} · checking…` : refreshing() ? `${lead} · fresh one coming` : brought ? `${lead} · ${newSince.n} new` : !syncedAt || now() - syncedAt < 60e3 ? `${lead} · just now` : `${lead} · ${ago(syncedAt)}`;
       }
     }
     $('#statusline').dataset.mode = mode;
@@ -822,7 +840,7 @@
   const shortForms = (label) => {
     const [head, ...rest] = label.split(' · '); const tail = rest.join(' · ');
     const out = [label];
-    if (tail && head === 'Live' && !/^just now$|ago$|^yesterday$/.test(tail)) out.push(tail.charAt(0).toUpperCase() + tail.slice(1));
+    if (tail && (head === 'Live' || head === 'Synced') && !/^just now$|ago$|^yesterday$/.test(tail)) out.push(tail.charAt(0).toUpperCase() + tail.slice(1));
     if (tail) out.push(head);
     if (label === 'Opening your feed') out.push('Opening');
     return out;

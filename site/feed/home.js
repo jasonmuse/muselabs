@@ -6,8 +6,10 @@
 //   💸 Money Lab       the scoreboard in plain words, what's ready to sell (grades, prices, music previews), ventures
 //   💡 What we learned short lessons and where each one lives now
 //   🙋 Your taps       only what truly waits on him, and a door to the Hub
-// - It comes with the feed (GET /feed/api/feed › home): home.json in the vault's feed folder, which Muse OS refreshes
-//   every morning. No Claude turn to look at it.
+// - Dec 20, 2026 (Hub live pull, Phase 2): Home is read from the vault when the tab opens (GET /feed/api/home, one blob
+//   read of home.json with an ETag) and re-checked every minute while it is open, the Conductor's way. The copy that
+//   rides in the feed payload (GET /feed/api/feed › home) is a first-paint fallback only, and it always carries its own
+//   age label. A read that fails says so in a plain line and tries again by itself; content is never drawn without its age.
 // - Pictures, clips and music previews are the vault's "done/<file>" media, from the signed-in picture route. A clip is
 //   fetched as a blob when its screen scrolls into view and plays silently on a loop (Safari won't stream a video
 //   without byte ranges, and a blob needs none); off screen it pauses. Reduce Motion: clips wait for a tap.
@@ -20,6 +22,23 @@
   const isVid = (p) => /\.mp4$/.test(p || '');
   let home = null;
   let painted = '';
+  let etag = '';
+  let routed = false; // true once the route has answered: from then on the feed payload's copy is ignored
+  let loadProblem = '';
+  const host = () => window.MuseHost || null;
+
+  async function load() {
+    const h = host(); if (!h) return;
+    const r = await h.api('home', { headers: etag ? { 'if-none-match': etag } : {} });
+    if (r.status === 304) { loadProblem = ''; paint(); return; } // (nothing new, but its age label keeps counting)
+    if (r.status === 200 && r.data) {
+      etag = r.etag || ''; loadProblem = ''; routed = true;
+      home = r.data.home && typeof r.data.home === 'object' ? r.data.home : {};
+      paint(); return;
+    }
+    loadProblem = r.status === 401 ? 'Sign in again to see Home.' : r.offline ? 'You look offline. It tries again by itself.' : 'The vault didn’t answer. It tries again by itself.';
+    paint();
+  }
 
   // A title's leading emoji and the words after it ("🏀 Sports" → ["🏀", "Sports"]).
   const EMOJI = /^(\p{Extended_Pictographic}️?(?:‍\p{Extended_Pictographic}️?)*)\s+(.+)$/u;
@@ -279,28 +298,30 @@
   function build() {
     const ui = window.MuseUI; const { el } = ui;
     const box = el('div', { class: 'hub-in home-in' });
-    if (!home) { box.append(ui.skeleton()); return box; }
+    if (!home) { box.append(ui.skeleton()); if (loadProblem) box.append(el('p', { class: 'faint proj-none', text: loadProblem })); return box; }
     const parts = [['ready', '▶️ Ready', ready()], ['gameplay', '🎮 Gameplay', gameplay()], ['money', '💸 Money', money()], ['learned', '💡 Learned', learned()], ['taps', '🙋 Taps', taps()]].filter((p) => p[2]);
-    if (!parts.length) { box.append(el('p', { class: 'faint proj-none', text: 'Home is empty for now. Muse OS fills it every morning.' })); return box; }
+    if (!parts.length) { box.append(el('p', { class: 'faint proj-none', text: loadProblem || 'Home is empty for now. Muse OS fills it from your vault.' })); return box; }
     const updatedDate = home.updated ? new Date(home.updated) : null;
     const updatedLabel = updatedDate && !isNaN(updatedDate) ? `Updated ${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }).format(updatedDate)}` : '';
     box.append(el('div', { class: 'hub-calm home-calm' },
       el('span', { class: 'hub-calm-icon', 'aria-hidden': 'true', text: '🏠' }),
       el('p', {}, el('b', { text: 'Home' }), ' · everything in one calm place'),
-      el('span', { class: 'small' }, el('b', { text: updatedLabel }))));
+      el('span', { class: 'small' }, updatedLabel ? el('b', { text: updatedLabel }) : null, updatedLabel ? ' · ' : null, ui.freshTag(home.updated), routed ? null : ' · from the feed’s copy')));
+    if (loadProblem) box.append(el('p', { class: 'fresh-banner', role: 'alert', text: loadProblem }));
+    const stale = ui.staleNote(home.updated, 'Home'); if (stale) box.append(stale);
     if (home.intro) box.append(el('p', { class: 'hub-sub home-intro', text: home.intro }));
     box.append(el('nav', { class: 'filters home-jump', 'aria-label': 'Jump to' }, parts.map(([id, label]) => el('button', {
       type: 'button', text: label,
       onclick: () => { const s = document.getElementById(`home-${id}`); if (s) s.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' }); },
     }))));
     for (const p of parts) box.append(p[2]);
-    box.append(el('p', { class: 'foot', text: 'Kept fresh every morning from one file in your vault. Clips play as you scroll; tap one to watch it big. Grades and ship or hold calls come from the quality passes. Pictures, clips and numbers stay private to you.' }));
+    box.append(el('p', { class: 'foot', text: 'Read from one file in your vault each time you open this tab. Clips play as you scroll; tap one to watch it big. Grades and ship or hold calls come from the quality passes. Pictures, clips and numbers stay private to you.' }));
     return box;
   }
 
   function paint(morph = false) {
     const view = $('#view-home'); if (!view || !window.MuseUI) return;
-    const sig = JSON.stringify([home, home && home.updated ? window.MuseUI.ago(home.updated) : '']);
+    const sig = JSON.stringify([home, loadProblem, routed, window.MuseUI.freshness(home && home.updated).label]);
     if (sig === painted && view.firstElementChild) return;
     painted = sig;
     const swap = () => view.replaceChildren(build());
@@ -311,12 +332,15 @@
   window.MuseTabs = window.MuseTabs || {};
   window.MuseTabs.home = {
     apply(data) {
+      if (routed) return; // the route has answered: its copy is the live one
       if (data && data.home && typeof data.home === 'object') home = data.home;
       else if (data && data.home === null && !home) home = {};
       if (!$('#view-home')?.hidden) requestAnimationFrame(() => paint());
     },
-    shown() { paint(); },
+    shown() { paint(); load(); },
   };
+  // While it is open: re-check every minute (an ETag, so usually nothing comes back).
+  setInterval(() => { const v = $('#view-home'); if (v && !v.hidden && !document.hidden) load(); }, 60e3);
   // A preview stops when he leaves the tab (nothing plays where he can't see its button).
   document.addEventListener('DOMContentLoaded', () => {
     const tabs = $('#tabs'); if (tabs) tabs.addEventListener('click', () => requestAnimationFrame(() => { if ($('#view-home')?.hidden) stopAudio(); }));
