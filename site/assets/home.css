@@ -206,6 +206,11 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: c
 .screen-tile::before { content: ""; position: absolute; inset: auto 0 0 0; height: 34%; background: repeating-linear-gradient(90deg, #1b1430 0 14px, #241a3e 14px 28px); }
 .screen-tile::after { content: ""; position: absolute; top: 14%; left: 14%; width: 34px; height: 34px; border-radius: 50%; background: #ffd98a; box-shadow: 0 0 24px 4px rgba(255, 217, 138, 0.55); }
 .screen-tile-label { position: relative; z-index: 1; align-self: end; margin-bottom: 12px; padding: 4px 8px 3px; border-radius: 3px; background: rgba(10, 9, 16, 0.82); color: var(--ink); font-family: var(--font-pixel); font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; }
+/* Muse Radio: a little screen with the live roof on it */
+.tv { position: relative; width: 212px; aspect-ratio: 16 / 9; border-radius: 12px 12px 6px 6px; overflow: hidden; border: 3px solid #2b273d; border-bottom-width: 9px; background: #0a0910; box-shadow: 0 18px 28px -14px rgba(0, 0, 0, 0.9); box-sizing: content-box; }
+.tv img { width: 100%; height: 100%; object-fit: cover; }
+.tv-live { position: absolute; left: 8px; top: 8px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 2px; border-radius: 3px; background: rgba(10, 9, 16, 0.8); color: #ff8a8a; font-family: var(--font-pixel); font-size: 9.5px; letter-spacing: 0.04em; text-transform: uppercase; }
+.tv-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #ff5a5a; box-shadow: 0 0 8px rgba(255, 90, 90, 0.7); }
 
 /* ---------- Muse HQ ---------- */
 .hq { background: var(--wall-2); border-block: 1px solid #1d1a2b; }
@@ -325,14 +330,15 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
   /* pictures fade in as they arrive, over a soft shimmer where there'd be an empty frame */
   .motion img { opacity: 0; transition: opacity 420ms var(--ease-out); }
   .motion img.loaded { opacity: 1; }
-  .motion :is(.phone, .cart, .sleeve)::before {
+  .motion :is(.phone, .cart, .sleeve, .tv)::before {
     content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
     background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.08) 50%, transparent 65%) 100% 0 / 250% 100% no-repeat, #16141f;
     animation: shimmer 1400ms linear infinite paused;
     transition: opacity 420ms var(--ease-out);
   }
   .motion .phone::before { inset: 7px; border-radius: 23px; }
-  .motion :is(.phone, .cart, .sleeve):has(img:not(.loaded))::before { opacity: 1; animation-play-state: running; }
+  .motion :is(.phone, .cart, .sleeve, .tv):has(img:not(.loaded))::before { opacity: 1; animation-play-state: running; }
+  .tv-live::before { animation: on-air 2.4s ease-in-out infinite; } /* the live dot breathes */
 
   /* everything you can press gives a little, and springs back */
   .pill, .store, .links a {
@@ -365,6 +371,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
   }
 
   @keyframes rise { from { opacity: 0; translate: 0 20px; } }
+  @keyframes on-air { 50% { opacity: 0.4; } }
   @keyframes drop { from { opacity: 0; translate: 0 -18px; } }
   @keyframes fan { from { opacity: 0; transform: translateX(-50%) rotate(0deg) scale(0.8); } }
   @keyframes draw { from { scale: 0 1; } }
