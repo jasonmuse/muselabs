@@ -11,7 +11,3 @@
 # anyway, and the page's scripts and style carry a version made at deploy time: scripts/stamp-feed.mjs.)
 /feed/sw.js
   Cache-Control: no-cache
-# Muse Radio's page (/radio/) is unlisted until it launches (its page says noindex too). To list it, drop this rule and the
-# page's robots line, and add it to sitemap.xml.
-/radio/
-  X-Robots-Tag: noindex
