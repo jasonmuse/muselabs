@@ -481,12 +481,16 @@
           if (released) return;
           requestAnimationFrame(() => requestAnimationFrame(() => { released = true; if (window.__letGo) window.__letGo(); }));
         };
+        // A link straight to an ask (/radio/songs/#request-removal or #request-song, from the radio's own page) opens its
+        // sheet once the page is in.
+        const linked = { "#request-removal": "removal", "#request-song": "song" }[location.hash];
         let settled = false;
         const settle = (d) => {
           if (settled) return;
           settled = true;
           if (good(d)) draw(d, false); else draw(SAMPLE, true);
           show();
+          if (linked) setTimeout(() => openAsk(linked), still.matches ? 120 : 420);
         };
         live.then(settle, () => settle(null));
         setTimeout(() => settle(null), 2400); // (a list slower than this comes in later, gliding over the sample)
