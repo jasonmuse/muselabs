@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Muse Radio songs · Muse Labs</title>
+    <meta name="description" content="Every song on Muse Radio, with the artists who made them. Request a song, or ask for one to come off." />
+    <!-- Unlisted while the stream is: no sitemap, no search engines. To list it, drop this line and add it to sitemap.xml. -->
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href="https://muselabs.app/radio/songs/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Muse Labs" />
+    <meta property="og:url" content="https://muselabs.app/radio/songs/" />
+    <meta property="og:title" content="Muse Radio songs" />
+    <meta property="og:description" content="Every song on Muse Radio, with the artists who made them." />
+    <meta property="og:image" content="https://muselabs.app/assets/og-muselabs.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0E0D13" />
+    <link rel="icon" href="/assets/penguin/muse-labs-favicon.png" />
+    <link rel="apple-touch-icon" href="/assets/penguin/muse-labs-touch.png" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <script>
+      // The page is held, a dark page and nothing else, until the song list is ready, and then it all comes in together
+      // (Moo, Dec 21, on the penguin page: "the web page shouldn't load unless the whole panel is already ready to go"):
+      // no empty list with rows popping in. The list's script at the bottom lets it go; this timer lets it go after 3 s
+      // at the most, so a slow connection can never keep the page away. With no script at all nothing is held.
+      // The list is asked for right here, before the rest of the page is even read.
+      (() => {
+        const root = document.documentElement;
+        root.classList.add("wait");
+        window.__letGo = () => { root.classList.remove("wait"); };
+        setTimeout(window.__letGo, 3000);
+        try {
+          window.__songs = fetch("/api/radio/songs", { headers: { accept: "application/json" } })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error("songs " + r.status))));
+          window.__songs.catch(() => {});
+        } catch (e) { window.__songs = Promise.reject(e); window.__songs.catch(() => {}); }
+      })();
+    </script>
+    <script src="/assets/motion.js" defer></script>
+    <style>
+      [hidden] { display: none !important; }
+      html:has(dialog[open]) { overflow: hidden; }
+      .nav { max-width: 760px; }
+      .brand img { image-rendering: pixelated; }
+      main { max-width: 760px; margin: 0 auto; padding: 0 20px 80px; }
+
+      /* ---- the top: title, the numbers, the note about other artists' songs, and the two asks */
+      .hero.top { padding: 22px 0 0; }
+      .hero.top h1 { font-size: clamp(38px, 9vw, 60px); }
+      .sum { margin: 14px 0 0; color: var(--text); font-size: 17px; font-variant-numeric: tabular-nums; }
+      .sum span { white-space: nowrap; }
+      .sum .upd { display: block; margin-top: 2px; color: var(--dim); font-size: 14px; }
+      .sum .upd:empty { display: none; }
+      .credit { max-width: 33em; margin: 14px auto 0; color: var(--dim); font-size: 15px; line-height: 1.5; text-wrap: pretty; }
+      .credit button { padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-decoration-color: rgba(244, 242, 250, 0.35); text-underline-offset: 3px; cursor: pointer; }
+      .asks { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+      .ask { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 22px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 16px; font-weight: 750; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      .ask.main { border-color: transparent; background: linear-gradient(135deg, #c4b8ff, #7d6bff); color: #120f1f; box-shadow: 0 12px 30px -14px rgba(125, 107, 255, 0.75); }
+      .ask svg { width: 17px; height: 17px; flex: none; }
+
+      /* ---- search and filters: they stay at the top while the list scrolls */
+      .list-wrap { margin-top: 30px; }
+      .tools { position: sticky; top: 0; z-index: 4; margin: 0 -20px; padding: 10px 20px 12px; background: rgba(14, 13, 19, 0.84); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border-bottom: 1px solid transparent; transition: border-color 260ms var(--ease-out); }
+      .tools.stuck { border-bottom-color: var(--border); }
+      .search { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); transition: border-color 220ms var(--ease-out), box-shadow 220ms var(--ease-out); }
+      .search:focus-within { border-color: #6f61d9; box-shadow: 0 0 0 3px rgba(155, 140, 255, 0.18); }
+      .search svg { width: 18px; height: 18px; flex: none; color: var(--dim); }
+      .search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; }
+      .search input::placeholder { color: var(--dim); opacity: 0.85; }
+      .chips { display: flex; gap: 6px; margin: 10px -20px 0; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
+      .chips::-webkit-scrollbar { display: none; }
+      .chip { position: relative; isolation: isolate; flex: none; padding: 7px 13px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--dim); font: inherit; font-size: 14px; font-weight: 650; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      .chip::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: linear-gradient(135deg, #c4b8ff, #7d6bff); opacity: 0; }
+      .chip[aria-checked="true"] { border-color: transparent; color: #120f1f; }
+      .chip[aria-checked="true"]::before { opacity: 1; }
+      .chip .n { margin-left: 5px; font-variant-numeric: tabular-nums; opacity: 0.72; }
+
+      /* ---- the list. Rows off screen aren't laid out or painted (content-visibility), so 500 of them scroll like 20. */
+      .sample { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 14px 0 0; color: var(--dim); font-size: 14px; }
+      .sample button { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 650; text-decoration: underline; text-decoration-color: rgba(244, 242, 250, 0.35); text-underline-offset: 3px; cursor: pointer; }
+      .songs { margin: 14px 0 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); overflow: hidden; }
+      .songs:not(:has(.song:not([hidden]))) { display: none; }
+      .song { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; padding: 12px 16px 11px; content-visibility: auto; contain-intrinsic-size: auto 64px; }
+      .song:not([hidden]) ~ .song:not([hidden]) { border-top: 1px solid var(--border); }
+      .song .t { font-size: 16px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      .song .len { padding-top: 1px; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
+      .song .by { grid-column: 1 / -1; display: flex; align-items: center; min-width: 0; margin-top: 3px; color: var(--dim); font-size: 14px; line-height: 1.35; }
+      .song .a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .song .a.muse { color: var(--primary); font-weight: 650; }
+      .song .yt { flex: none; display: inline-flex; align-items: center; gap: 5px; margin: -6px 0; padding: 6px 0; color: #c4b8ff; font-weight: 600; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+      .song .yt::before { content: "·"; margin: 0 7px 0 6px; color: var(--dim); font-weight: 400; }
+      .song .yt svg { width: 15px; height: 15px; flex: none; }
+      .none { margin: 18px 0 0; padding: 26px 20px; border: 1px dashed var(--border); border-radius: 18px; color: var(--dim); text-align: center; }
+      .none p { margin: 0 0 12px; }
+      .none .ask { padding: 10px 18px; font-size: 15px; }
+
+      /* ---- the request sheet: up from the bottom on a phone, a card in the middle on a computer */
+      dialog.sheet { position: fixed; inset: auto 0 0 0; width: 100%; max-width: 520px; max-height: 100dvh; margin: 0 auto; padding: 0; border: 0; background: transparent; color: var(--text); overflow: visible; }
+      dialog.sheet::backdrop { background: rgba(8, 7, 12, 0.62); opacity: 0; transition: opacity 280ms var(--ease-out); }
+      dialog.sheet.in::backdrop { opacity: 1; }
+      .panel { position: relative; max-height: 100dvh; overflow-y: auto; padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); border: 1px solid var(--border); border-bottom: 0; border-radius: 26px 26px 0 0; background: var(--raised); box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.45); transform: translateY(100%); transition: transform 380ms var(--spring); }
+      .sheet.in .panel { transform: none; }
+      .panel h2 { margin: 0 40px 6px 0; font-size: 24px; }
+      .panel .say { margin: 0 0 16px; color: var(--dim); font-size: 15px; }
+      .panel .x { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.06); color: var(--dim); font: inherit; font-size: 18px; cursor: pointer; }
+      .field { display: block; }
+      .field span { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 650; }
+      .field input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 14px; outline: 0; background: var(--surface); color: var(--text); font: inherit; font-size: 16px; transition: border-color 220ms var(--ease-out), box-shadow 220ms var(--ease-out); }
+      .field input:focus { border-color: #6f61d9; box-shadow: 0 0 0 3px rgba(155, 140, 255, 0.18); }
+      .who { display: flex; gap: 6px; margin-top: 12px; }
+      .who[hidden] { display: none; }
+      .who button { flex: 1; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--dim); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; transition: background-color 240ms var(--ease-out), color 240ms var(--ease-out), border-color 240ms var(--ease-out); -webkit-tap-highlight-color: transparent; }
+      .who button[aria-checked="true"] { border-color: #6f61d9; background: rgba(155, 140, 255, 0.16); color: var(--text); }
+      .msg { margin: 16px 0 0; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+      .msg b { display: block; margin-bottom: 2px; color: var(--dim); font-size: 12px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; }
+      .panel .row { display: flex; gap: 10px; margin-top: 16px; }
+      .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; padding: 13px 16px; border: 1px solid var(--border); border-radius: 14px; background: transparent; color: var(--text); font: inherit; font-size: 16px; font-weight: 750; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      .btn.main { border-color: transparent; background: linear-gradient(135deg, #c4b8ff, #7d6bff); color: #120f1f; }
+      .panel .fine { margin: 12px 0 0; text-align: center; }
+      .panel .fine a { color: var(--text); }
+
+      @media (min-width: 640px) {
+        dialog.sheet { inset: 0; height: fit-content; margin: auto; }
+        .panel { border-bottom: 1px solid var(--border); border-radius: 26px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); opacity: 0; transform: translateY(18px) scale(0.97); transition: transform 380ms var(--spring), opacity 260ms var(--ease-out); }
+        .sheet.in .panel { opacity: 1; }
+      }
+      /* on a phone the three chips only fit without their counts (the top line still has the total) */
+      @media (max-width: 440px) {
+        .chip { padding: 7px 12px; }
+        .chip .n { display: none; }
+      }
+      @media (max-width: 480px) {
+        main { padding: 0 16px 64px; }
+        .tools { margin: 0 -16px; padding: 10px 16px 12px; }
+        .chips { margin: 10px -16px 0; padding: 0 16px; }
+        .asks .ask { flex: 1 1 0; padding: 13px 10px; }
+        .song { padding: 12px 14px 11px; }
+      }
+
+      /* The whole page waits for the list (.wait, set by the script in the head) and then comes in together: the top on
+         the site's own rise, the list just after it, the nav and footer on a fade. */
+      html.wait .nav, html.wait .footer, html.wait .hero > *, html.wait .list-wrap { opacity: 0; }
+      html.wait .hero > * { animation: none; }
+      .nav, .footer { transition: opacity 480ms var(--ease-out); }
+      .list-wrap { transition: opacity 520ms var(--ease-out) 120ms, translate 560ms var(--ease-out) 120ms; }
+      html.wait .list-wrap { translate: 0 16px; }
+
+      @media (prefers-reduced-motion: reduce) {
+        .nav, .footer, .list-wrap { transition: opacity 160ms linear; }
+        html.wait .list-wrap { translate: none; }
+        dialog.sheet::backdrop, .panel { transition: opacity 160ms linear; }
+        .panel { transform: none; opacity: 0; }
+        .sheet.in .panel { opacity: 1; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .ask, .btn, .chip, .who button { transition: scale 320ms var(--spring), box-shadow 260ms var(--ease-out), background-color 240ms var(--ease-out), color 240ms var(--ease-out), border-color 240ms var(--ease-out); }
+        .chip::before { transition: opacity 260ms var(--ease-out); }
+        .ask:active, .btn:active, .chip:active, .who button:active { scale: 0.96; transition: scale 100ms var(--ease-out); }
+        .song { transition: background-color 200ms var(--ease-out); }
+        .song .yt { transition: color 200ms var(--ease-out); }
+        .btn.done, .sample button.done { animation: pop 360ms var(--ease-out); }
+        .none:not([hidden]) { animation: rise 360ms var(--ease-out) both; }
+        @keyframes pop { from { scale: 0.94; opacity: 0.6; } to { scale: 1; opacity: 1; } }
+        @media (hover: hover) {
+          .ask.main:hover { box-shadow: 0 16px 34px -12px rgba(125, 107, 255, 0.8); }
+          .song:hover { background-color: rgba(255, 255, 255, 0.025); }
+          .song .yt:hover { color: var(--text); }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/"><img src="/assets/penguin/muse-penguin.png" alt="" width="30" height="30" />Muse Labs</a>
+    </header>
+
+    <main>
+      <section class="hero top">
+        <h1>Muse Radio <span class="grad">songs</span></h1>
+        <p class="sum" id="sum"><span id="count">The songs</span><span id="time"></span><span class="upd" id="upd"></span></p>
+        <p class="credit">Songs by other artists belong to those artists. We play them to share small creators. If you're the artist and you'd like a song taken off or credited differently, <button type="button" data-ask="removal">tell us</button>.</p>
+        <div class="asks">
+          <button type="button" class="ask main" data-ask="song">Request a song</button>
+          <button type="button" class="ask" data-ask="removal">Request a removal</button>
+        </div>
+      </section>
+
+      <section class="list-wrap" aria-label="Songs on air">
+        <div class="tools" id="tools">
+          <label class="search">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75" fill="none" stroke="currentColor" stroke-width="2" /><path d="m13 13 4.25 4.25" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+            <input id="q" type="search" placeholder="Search songs or artists" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search songs or artists" />
+          </label>
+          <div class="chips" role="radiogroup" aria-label="Who made them">
+            <button type="button" class="chip" role="radio" aria-checked="true" data-f="all">All<span class="n" id="n-all"></span></button>
+            <button type="button" class="chip" role="radio" aria-checked="false" data-f="muse">Made by Muse Labs<span class="n" id="n-muse"></span></button>
+            <button type="button" class="chip" role="radio" aria-checked="false" data-f="other">By other artists<span class="n" id="n-other"></span></button>
+          </div>
+        </div>
+        <p class="sample" id="sample" hidden><span>These are sample songs: the live list didn't load.</span><button type="button" id="retry">Try again</button></p>
+        <ul class="songs" id="songs"></ul>
+        <div class="none" id="none" hidden>
+          <p id="none-text">No songs match that.</p>
+          <button type="button" class="ask" data-ask="song" data-from-search>Request it</button>
+        </div>
+        <noscript><p class="none">The list needs JavaScript. To request a song or a removal, email <a href="mailto:admin@muselabs.app">admin@muselabs.app</a>.</p></noscript>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>© 2026 Jason Muse</span>
+      <a href="/">Muse Labs</a>
+      <a href="mailto:admin@muselabs.app">admin@muselabs.app</a>
+    </footer>
+
+    <dialog class="sheet" id="sheet" aria-labelledby="sheet-h">
+      <form class="panel" id="ask-form">
+        <button type="button" class="x" id="sheet-x" aria-label="Close">✕</button>
+        <h2 id="sheet-h">Request a song</h2>
+        <p class="say" id="sheet-say"></p>
+        <label class="field">
+          <span id="song-k">Song</span>
+          <input id="ask-song" type="text" list="on-air" autocomplete="off" enterkeyhint="done" />
+        </label>
+        <div class="who" id="who" role="radiogroup" aria-label="Who's asking" hidden>
+          <button type="button" role="radio" aria-checked="true" data-who="artist">I'm the artist</button>
+          <button type="button" role="radio" aria-checked="false" data-who="listener">I'm a listener</button>
+        </div>
+        <p class="msg"><b>Your message</b><span id="ask-msg"></span></p>
+        <div class="row">
+          <a class="btn main" id="ask-mail" href="mailto:admin@muselabs.app">Email it</a>
+          <button type="button" class="btn" id="ask-copy">Copy message</button>
+        </div>
+        <p class="fine" id="ask-fine"></p>
+      </form>
+      <datalist id="on-air"></datalist>
+    </dialog>
+
+    <script>
+      // Muse Radio's songs: the list, its search and filters, and the two asks.
+      //  - The list comes from /api/radio/songs (feed-api/radio.js): the radio's on-air songs, read from the list the
+      //    radio itself plays from, so it's always what's really on.
+      //  - If that doesn't answer (a pull request's preview never has it), the page shows a few made-up sample songs and
+      //    says so, and the live list glides in if it turns up.
+      //  - The asks go to admin@muselabs.app, the studio's address on every page of the site: "Email it" opens a ready
+      //    email, "Copy message" copies the same words for anywhere else.
+      (() => {
+        // SAMPLE: made-up songs and artists, only for when the live list can't load.
+        const SAMPLE = {
+          updated: null,
+          songs: [
+            ["Snowfield", "", "2:14", "muse"], ["Night Bus", "", "3:02", "muse"], ["Pond Skater", "Lily Byte", "2:41"],
+            ["Polar Drift", "", "1:48", "muse"], ["夜のペンギン", "ゆきみ", "3:16"], ["Lantern Loop", "Saltwater Static", "4:05"],
+            ["Ice Rink at 2am", "", "2:37", "muse"], ["Moonpond Waltz", "Kiko Hara", "3:33"], ["Slow Snow", "", "1:59", "muse"],
+            ["Arcade Rain", "Pixel Fern", "2:52"], ["Coffee Shop Theme", "Lofi Lantern", "1:38"], ["Ferry Home", "", "2:26", "muse"],
+            ["Bonfire Shop", "Marlow & the Moths", "4:10"], ["Glacier FM", "", "3:11", "muse"], ["Underwater Level", "Tidepool Tapes", "3:39"],
+            ["Sunday Morning", "Oriel", "4:50"], ["Clocked Out", "", "1:40", "muse"], ["Tiny Boss Fight", "8-Bit Basil", "1:44"],
+            ["Window Fog", "", "3:58", "muse"], ["Last Train", "Neon Wren", "2:20"],
+          ].map(([title, artist, length, by]) => ({ title, artist: by ? "Muse Labs" : artist, length, madeBy: by || "other" })),
+        };
+        const EMAIL = "admin@muselabs.app";
+        const YT = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10" rx="3" fill="currentColor" opacity=".22"/><path d="M6.5 5.6v4.8L10.6 8z" fill="currentColor"/></svg>';
+        const $ = (id) => document.getElementById(id);
+        const still = matchMedia("(prefers-reduced-motion: reduce)");
+        const ease = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+        const list = $("songs"), q = $("q"), none = $("none"), sampleNote = $("sample");
+        const chips = [...document.querySelectorAll(".chip")];
+        let rows = [], filter = "all", sample = false, released = false;
+
+        // ---- small helpers
+        const fold = (s) => String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+        const secs = (len) => {
+          const p = String(len || "").split(":").map(Number);
+          if (p.some((n) => !Number.isFinite(n))) return 0;
+          return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : 0;
+        };
+        const hm = (t) => { const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60); return h ? `${h} hr ${m} min` : `${m} min`; };
+        const ago = (iso) => {
+          const t = Date.parse(iso || "");
+          if (!Number.isFinite(t)) return "";
+          const min = Math.max(0, Math.round((Date.now() - t) / 60000));
+          if (min < 2) return "updated just now";
+          if (min < 60) return `updated ${min} min ago`;
+          if (min < 48 * 60) return `updated ${Math.round(min / 60)} hr ago`;
+          return "updated " + new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+        };
+        const tidy = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+        const youtube = (s) => "https://www.youtube.com/results?search_query=" + encodeURIComponent((s.artist ? s.artist + " " : "") + s.title);
+        const flash = (b, text) => {
+          const was = b.dataset.label || (b.dataset.label = b.textContent);
+          b.textContent = text; b.classList.remove("done"); void b.offsetWidth; b.classList.add("done");
+          clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = was; b.classList.remove("done"); }, 1800);
+        };
+        // Rows on screen rise in, one after another (a filter), or just the ones that came back fade in (typing).
+        // Only rows you can see are animated, so a long list costs no more than a short one.
+        const wave = (only = null, max = 14, stagger = 20) => {
+          if (still.matches || !released || !document.body.animate) return;
+          let k = 0;
+          for (const r of only || rows) {
+            if (r.hidden) continue;
+            const b = r.getBoundingClientRect();
+            if (b.bottom < 0) continue;
+            if (b.top > innerHeight || k >= max) break;
+            r.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: only ? 220 : 320, delay: only ? 0 : k * stagger, easing: ease, fill: "backwards" });
+            k++;
+          }
+        };
+
+        // ---- one row: title and length, then who made it (and for another artist, a YouTube search for them)
+        function rowOf(s) {
+          const muse = s.madeBy === "muse";
+          const li = document.createElement("li");
+          li.className = "song";
+          li.dataset.m = muse ? "muse" : "other";
+          const t = document.createElement("span"); t.className = "t"; t.textContent = s.title;
+          const len = document.createElement("span"); len.className = "len"; len.textContent = s.length;
+          const by = document.createElement("span"); by.className = "by";
+          const a = document.createElement("span"); a.className = muse ? "a muse" : "a"; a.textContent = muse ? "Muse Labs" : s.artist || "Artist unknown";
+          by.append(a);
+          if (!muse) {
+            const yt = document.createElement("a");
+            yt.className = "yt"; yt.href = youtube(s); yt.target = "_blank"; yt.rel = "noopener";
+            yt.innerHTML = YT; yt.append(s.artist ? "Find them on YouTube" : "Find it on YouTube");
+            by.append(yt);
+          }
+          li.append(t, len, by);
+          li._k = fold(s.title + " " + (muse ? "Muse Labs" : s.artist));
+          return li;
+        }
+
+        // ---- the whole list, from the API's answer (or the sample)
+        function draw(data, isSample) {
+          const songs = (Array.isArray(data.songs) ? data.songs : []).slice(0, 2000).map((s) => ({
+            title: tidy(s && s.title, 200) || "Untitled", artist: tidy(s && s.artist, 120), length: tidy(s && s.length, 12), madeBy: s && s.madeBy === "muse" ? "muse" : "other",
+          }));
+          sample = isSample;
+          rows = songs.map(rowOf);
+          const frag = document.createDocumentFragment();
+          for (const r of rows) frag.append(r);
+          list.replaceChildren(frag);
+          const n = songs.length;
+          $("count").textContent = `${n.toLocaleString()} song${n === 1 ? "" : "s"}`;
+          const total = songs.reduce((t, s) => t + secs(s.length), 0);
+          $("time").textContent = total ? ` · ${hm(total)} of music` : "";
+          const when = isSample ? "" : ago(data.updated);
+          $("upd").textContent = when ? when[0].toUpperCase() + when.slice(1) : "";
+          sampleNote.hidden = !isSample;
+          const options = document.createDocumentFragment();
+          for (const s of songs) { const o = document.createElement("option"); o.value = s.madeBy === "muse" || !s.artist ? s.title : `${s.artist} - ${s.title}`; options.append(o); }
+          $("on-air").replaceChildren(options);
+          apply();
+        }
+
+        // ---- search and filters: every row stays in the page; only which ones show changes
+        // (returns the rows that came back into view)
+        function apply() {
+          const words = fold(q.value).split(/\s+/).filter(Boolean);
+          let shown = 0, muse = 0, other = 0;
+          const back = [];
+          for (const r of rows) {
+            const hit = !words.length || words.every((w) => r._k.includes(w));
+            if (hit) r.dataset.m === "muse" ? muse++ : other++;
+            const show = hit && (filter === "all" || r.dataset.m === filter);
+            if (r.hidden === show) { r.hidden = !show; if (show) back.push(r); }
+            if (show) shown++;
+          }
+          $("n-all").textContent = muse + other; $("n-muse").textContent = muse; $("n-other").textContent = other;
+          none.hidden = shown > 0 || !rows.length;
+          if (!none.hidden) {
+            const term = q.value.trim();
+            $("none-text").textContent = term ? `No songs match “${term.slice(0, 60)}”${filter === "all" ? "" : " here"}.` : "No songs here yet.";
+            none.querySelector(".ask").hidden = !term;
+          }
+          return back;
+        }
+
+        let typing = 0;
+        q.addEventListener("input", () => {
+          cancelAnimationFrame(typing);
+          typing = requestAnimationFrame(() => { const back = apply(); if (back.length) wave(back); });
+        });
+        q.addEventListener("keydown", (e) => { if (e.key === "Enter") q.blur(); });
+        for (const c of chips) {
+          c.addEventListener("click", () => {
+            if (c.dataset.f === filter) return;
+            filter = c.dataset.f;
+            for (const o of chips) o.setAttribute("aria-checked", String(o === c));
+            c.scrollIntoView({ block: "nearest", inline: "nearest", behavior: still.matches ? "auto" : "smooth" });
+            apply();
+            wave();
+            // (from further down the list, glide back to its top, under the search)
+            const tools = $("tools"), top = tools.getBoundingClientRect().top;
+            if (top <= 1 && list.getBoundingClientRect().top < tools.offsetHeight) {
+              window.scrollTo({ top: window.scrollY + list.getBoundingClientRect().top - tools.offsetHeight - 8, behavior: still.matches ? "auto" : "smooth" });
+            }
+          });
+        }
+
+        // the search bar gets a hairline once the list slides under it
+        const tools = $("tools");
+        if ("IntersectionObserver" in window) {
+          const mark = document.createElement("div");
+          mark.style.height = "1px"; mark.setAttribute("aria-hidden", "true");
+          tools.before(mark);
+          new IntersectionObserver(([e]) => tools.classList.toggle("stuck", !e.isIntersecting && e.boundingClientRect.top < 0)).observe(mark);
+        }
+
+        // ---- the asks: a small sheet with the song, a ready message, "Email it" and "Copy message"
+        const sheet = $("sheet"), songIn = $("ask-song"), who = $("who"), mail = $("ask-mail"), copy = $("ask-copy");
+        let kind = "song", me = "artist", closing = 0;
+        const message = () => {
+          const song = songIn.value.trim().slice(0, 300);
+          return kind === "song"
+            ? `Song request: ${song || "<link or artist - title>"}`
+            : `Removal request: ${song || "<song>"}, ${me === "artist" ? "I'm the artist" : "I'm a listener"}`;
+        };
+        const refresh = () => {
+          const text = message();
+          $("ask-msg").textContent = text;
+          mail.href = `mailto:${EMAIL}?subject=${encodeURIComponent(kind === "song" ? "Muse Radio song request" : "Muse Radio removal request")}&body=${encodeURIComponent(text + "\n\n(from muselabs.app/radio/songs)")}`;
+        };
+        function openAsk(k, fill) {
+          kind = k;
+          clearTimeout(closing);
+          const song = k === "song";
+          $("sheet-h").textContent = song ? "Request a song" : "Request a removal";
+          $("sheet-say").textContent = song
+            ? "Which song would you like to hear on Muse Radio?"
+            : "Which song should come off, or be credited differently? We take it off as soon as we see it.";
+          $("song-k").textContent = song ? "Song" : "Which song";
+          songIn.placeholder = song ? "A link, or artist - title" : "Artist - title";
+          songIn.setAttribute("list", song ? "" : "on-air");
+          songIn.value = fill || "";
+          who.hidden = song;
+          $("ask-fine").innerHTML = "";
+          $("ask-fine").append("It goes to ", Object.assign(document.createElement("a"), { href: `mailto:${EMAIL}`, textContent: EMAIL }), ".");
+          $("ask-fine").className = "fine";
+          refresh();
+          if (!sheet.open) {
+            if (sheet.showModal) sheet.showModal(); else sheet.setAttribute("open", "");
+          }
+          requestAnimationFrame(() => requestAnimationFrame(() => sheet.classList.add("in")));
+        }
+        function closeAsk() {
+          if (!sheet.classList.contains("in")) return;
+          sheet.classList.remove("in");
+          const done = () => { if (sheet.close) sheet.close(); else sheet.removeAttribute("open"); };
+          clearTimeout(closing);
+          if (still.matches) closing = setTimeout(done, 170); else closing = setTimeout(done, 300);
+        }
+        for (const b of document.querySelectorAll("[data-ask]")) {
+          b.addEventListener("click", () => openAsk(b.dataset.ask, b.hasAttribute("data-from-search") ? q.value.trim() : ""));
+        }
+        $("sheet-x").addEventListener("click", closeAsk);
+        sheet.addEventListener("cancel", (e) => { e.preventDefault(); closeAsk(); });
+        sheet.addEventListener("click", (e) => { if (e.target === sheet) closeAsk(); });
+        $("ask-form").addEventListener("submit", (e) => { e.preventDefault(); songIn.blur(); });
+        songIn.addEventListener("input", refresh);
+        for (const b of who.querySelectorAll("button")) {
+          b.addEventListener("click", () => {
+            me = b.dataset.who;
+            for (const o of who.querySelectorAll("button")) o.setAttribute("aria-checked", String(o === b));
+            refresh();
+          });
+        }
+        copy.addEventListener("click", async () => {
+          const text = message();
+          try { await navigator.clipboard.writeText(text); flash(copy, "Copied ✓"); }
+          catch (e) { window.prompt("Copy this message:", text); }
+        });
+
+        // ---- the first paint: the list (or the sample) is in, then the page is let go, all of it at once
+        const good = (d) => d && typeof d === "object" && Array.isArray(d.songs);
+        const live = window.__songs || Promise.reject(new Error("no list"));
+        const glideIn = (d) => {
+          const go = () => draw(d, false);
+          if (document.startViewTransition && !still.matches) document.startViewTransition(go); else { go(); wave(); }
+        };
+        const show = () => {
+          if (released) return;
+          requestAnimationFrame(() => requestAnimationFrame(() => { released = true; if (window.__letGo) window.__letGo(); }));
+        };
+        let settled = false;
+        const settle = (d) => {
+          if (settled) return;
+          settled = true;
+          if (good(d)) draw(d, false); else draw(SAMPLE, true);
+          show();
+        };
+        live.then(settle, () => settle(null));
+        setTimeout(() => settle(null), 2400); // (a list slower than this comes in later, gliding over the sample)
+        live.then((d) => { if (sample && good(d)) glideIn(d); }, () => {});
+
+        $("retry").addEventListener("click", (e) => {
+          const b = e.currentTarget;
+          fetch("/api/radio/songs", { headers: { accept: "application/json" }, cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error("songs " + r.status))))
+            .then((d) => { if (good(d)) glideIn(d); else throw new Error("bad list"); })
+            .catch(() => flash(b, "Still not loading"));
+        });
+      })();
+    </script>
+  </body>
+</html>
