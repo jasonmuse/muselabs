@@ -88,6 +88,20 @@
       .clip figcaption { padding: 12px 16px 14px; color: var(--dim); font-size: 14.5px; line-height: 1.45; }
       .clip figcaption b { display: block; margin-bottom: 1px; color: var(--text); font-size: 16px; font-weight: 700; }
 
+      /* ---- the wanted wall: posters pinned up in the shack, slightly crooked, the way they went up */
+      .wanted { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; align-items: start; }
+      .wanted .card { margin: 0; padding: 10px 10px 0; overflow: hidden; }
+      .wanted img { display: block; width: 100%; height: auto; border-radius: 10px; }
+      .wanted figcaption { padding: 12px 6px 14px; color: var(--dim); font-size: 14.5px; line-height: 1.45; }
+      .wanted figcaption b { display: block; margin-bottom: 1px; color: var(--text); font-size: 16px; font-weight: 700; }
+      @media (min-width: 640px) {
+        .wanted { grid-template-columns: repeat(3, 1fr); }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .wanted .card:nth-child(odd) { rotate: -0.8deg; }
+        .wanted .card:nth-child(even) { rotate: 0.8deg; }
+      }
+
       /* ---- be part of it */
       .join { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
       .join .card { display: flex; flex-direction: column; }
@@ -157,6 +171,7 @@
       <a class="brand" href="/"><img src="/assets/penguin/muse-penguin.png" alt="" width="30" height="30" />Muse Labs</a>
       <nav>
         <a href="#clips">Clips</a>
+        <a href="#wanted">Wanted wall</a>
         <a href="#join">Sponsor or send a song</a>
         <a href="/radio/songs/">Songs</a>
       </nav>
@@ -226,6 +241,33 @@
           <figure class="card clip">
             <div class="frame"><img src="/radio/clips/city-dusk.png" width="1280" height="720" loading="lazy" decoding="async" alt="The city at dusk: Moonie watches from her cat tree by the window as the skyline lights up" /><video muted loop playsinline disablepictureinpicture disableremoteplayback preload="none" tabindex="-1" aria-hidden="true" data-src="/radio/clips/city-dusk.mp4"></video></div>
             <figcaption><b>The city at dusk</b>Moonie watches the lights come on.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" id="wanted" aria-labelledby="wanted-h">
+        <h2 id="wanted-h">The wanted wall</h2>
+        <p class="sub">Every shack needs one. These went up on the wall this week, and nobody has the heart to take them down. If you see any of these pirates, do not approach. Especially the cat.</p>
+        <div class="wanted">
+          <figure class="card">
+            <img src="/radio/wanted/wanted-nolan-miles.png" width="1000" height="1250" loading="lazy" decoding="async" alt="A One Piece style wanted poster of the pirate dog duo Nolan Miles: Miles and Nola in pirate gear on a ship deck, bounty 580,000,000 berries" />
+            <figcaption><b>The Nolan Miles crew</b>฿580,000,000 for the pair. Wanted for crimes against quiet evenings.</figcaption>
+          </figure>
+          <figure class="card">
+            <img src="/radio/wanted/wanted-miles.png" width="1000" height="1857" loading="lazy" decoding="async" alt="A One Piece style wanted poster of Miles, a tan dog in a red pirate bandana, bounty 300,000,000 berries" />
+            <figcaption><b>Miles</b>฿300,000,000. Last seen demanding a second dinner.</figcaption>
+          </figure>
+          <figure class="card">
+            <img src="/radio/wanted/wanted-nola.png" width="1000" height="1214" loading="lazy" decoding="async" alt="A One Piece style wanted poster of Nola, a black and white dog in a pirate hat, bounty 280,000,000 berries" />
+            <figcaption><b>Nola</b>฿280,000,000. Accomplice. Extremely good at looking innocent.</figcaption>
+          </figure>
+          <figure class="card">
+            <img src="/radio/wanted/wanted-nolan-miles-dude.png" width="1000" height="1250" loading="lazy" decoding="async" alt="A One Piece style wanted poster of Nolan Miles, a pirate captain in a tricorn hat, bounty 1,000,000,000 berries" />
+            <figcaption><b>Nolan Miles</b>฿1,000,000,000. The captain himself. The hat was his idea.</figcaption>
+          </figure>
+          <figure class="card">
+            <img src="/radio/wanted/wanted-moonie.png" width="1000" height="1400" loading="lazy" decoding="async" alt="A One Piece style wanted poster of Moonie the cat in a tiny pirate hat, bounty 50 berries" />
+            <figcaption><b>Moonie</b>฿50. The Marines have questions. She does not.</figcaption>
           </figure>
         </div>
       </section>
