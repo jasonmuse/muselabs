@@ -117,12 +117,12 @@ Object.assign(ROUTES, makeGlanceRoutes({ HttpError, needUser, sessionKey, getFil
 Object.assign(ROUTES, makeSocialRoutes({ HttpError, needUser, apiBase, ghHeaders, contentsPath: (env, name) => contentsPath(env, name), vaultTrouble, branch: CONFIG.branch }));
 // 🎛️ Conductor (conductor.js): Muse Conductor's home on this site — the vault's Conductor state
 // (Notes/Muse OS/Conductor state.json), read when its tab opens. Read-only: it never writes back.
-Object.assign(ROUTES, makeConductorRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch }));
+Object.assign(ROUTES, makeConductorRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, readWhole, branch: CONFIG.branch }));
 // 🏠 Home (home.js): home.json read at request time, so Home is as fresh as the vault, not as the feed's morning copy.
 Object.assign(ROUTES, makeHomeRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch, homeOf }));
 // 📮 Poster (poster.js): Muse Poster's own queue and log (Notes/Poster/queue.json + posted.jsonl),
 // read when its tab opens. Read-only: it never writes back.
-Object.assign(ROUTES, makePosterRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch }));
+Object.assign(ROUTES, makePosterRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, readWhole, branch: CONFIG.branch }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
@@ -406,6 +406,17 @@ async function getFile(env, name, { signal } = {}) {
     text = null;
   }
   return { sha: j.sha || null, text };
+}
+
+// A whole vault file as text, by its path from the top of the repo (null when it isn't there), read raw the way
+// social.js reads social.json. For a file that keeps growing: GitHub's GraphQL hands back only the first 512,000
+// bytes of a file's text, with no error, and the contents API stops sending JSON past 1 MB. Raw goes to 100 MB.
+async function readWhole(env, path, what) {
+  const at = place(env);
+  const r = await fetch(`${apiBase(env)}/repos/${at.owner}/${at.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${CONFIG.branch}`, { headers: ghHeaders(env.FEED_GITHUB_TOKEN, { accept: 'application/vnd.github.raw' }) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw vaultTrouble(r.status, what);
+  return r.text();
 }
 
 async function putFile(env, name, content, message, sha, { base64 = false, signal } = {}) {

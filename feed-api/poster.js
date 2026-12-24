@@ -4,9 +4,10 @@
 //   what is held, and what already landed with the real link for each platform. One screen, counted from
 //   the data itself, so a thin account is obvious at a glance.
 // - Where it comes from: the very files the Poster runs on, Notes/Poster/queue.json and
-//   Notes/Poster/posted.jsonl in the vault, read with one GraphQL call when the tab opens (GET poster,
-//   with an ETag). Nothing is copied into this repo and nothing is written back: if the queue moves,
-//   this page moves, because it reads the queue itself.
+//   Notes/Poster/posted.jsonl in the vault, read when the tab opens (GET poster, with an ETag): the log
+//   through GraphQL, the queue raw, because it outgrows the 512,000 bytes GraphQL hands back (readWhole in
+//   index.js). Nothing is copied into this repo and nothing is written back: if the queue moves, this
+//   page moves, because it reads the queue itself.
 // - Only known fields pass, every link is https, every list is capped. The page draws every word as text.
 import { clean, digest, json, parseJSON } from './lib.js';
 
@@ -94,34 +95,39 @@ export function posterOf(queue, postedText) {
   return { accounts, queue: upcoming, posted: landed };
 }
 
-const BOARD_QUERY = `query($owner: String!, $name: String!, $queue: String!, $posted: String!) {
+const LOG_QUERY = `query($owner: String!, $name: String!, $posted: String!) {
   repository(owner: $owner, name: $name) {
-    queue: object(expression: $queue) { ... on Blob { text } }
     posted: object(expression: $posted) { ... on Blob { text } }
   }
 }`;
 
 export function makePosterRoutes(h) {
-  const { HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch } = h;
+  const { HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, readWhole, branch } = h;
 
-  // One GitHub call for both files, wherever the feed's data home is: the Poster's files sit in that
-  // repo's Poster notes, a repo path of their own, not inside the feed's folder.
+  // Both files at once, wherever the feed's data home is: the Poster's files sit in that repo's Poster
+  // notes, a repo path of their own, not inside the feed's folder.
   async function getPoster(ctx) {
     await needUser(ctx);
     const where = place(ctx.env);
     if (!where) throw new HttpError(503, 'setup', 'the feed’s data home is not set');
-    const r = await fetch(`${apiBase(ctx.env)}/graphql`, {
-      method: 'POST',
-      headers: ghHeaders(ctx.env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
-      body: JSON.stringify({ query: BOARD_QUERY, variables: { owner: where.owner, name: where.repo, queue: `${branch}:${QUEUE_PATH}`, posted: `${branch}:${POSTED_PATH}` } }),
-    });
+    const [r, queueText] = await Promise.all([
+      fetch(`${apiBase(ctx.env)}/graphql`, {
+        method: 'POST',
+        headers: ghHeaders(ctx.env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
+        body: JSON.stringify({ query: LOG_QUERY, variables: { owner: where.owner, name: where.repo, posted: `${branch}:${POSTED_PATH}` } }),
+      }),
+      readWhole(ctx.env, QUEUE_PATH, 'poster'),
+    ]);
     if (!r.ok) throw vaultTrouble(r.status, 'poster');
     const j = parseJSON(await r.text()) || {};
     const repo = j.data && j.data.repository;
     if (!repo) throw new HttpError(503, 'vault_key', 'the vault key can’t see the feed’s repo');
-    const queueText = repo.queue && typeof repo.queue.text === 'string' ? repo.queue.text : null;
+    const queue = parseJSON(queueText);
+    // A queue that's there but doesn't read is trouble, not an empty week: the page keeps its last board, or says
+    // it can't load the queue, instead of drawing "nothing queued" for every account.
+    if (queueText !== null && !queue) throw new HttpError(502, 'bad_queue', 'queue.json is there but doesn’t read as JSON');
     const postedText = repo.posted && typeof repo.posted.text === 'string' ? repo.posted.text : null;
-    const out = { poster: posterOf(queueText ? parseJSON(queueText) : null, postedText) };
+    const out = { poster: posterOf(queue, postedText) };
     const etag = `W/"${await digest(JSON.stringify(out))}"`;
     if (ctx.request.headers.get('if-none-match') === etag) return json(null, 304, { etag });
     return json(out, 200, { etag });

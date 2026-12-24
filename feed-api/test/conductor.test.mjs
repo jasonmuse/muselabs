@@ -52,16 +52,22 @@ const STATE = {
   scoreboard: { jobs_done_total: 247, muse_shelf: '1.2.1 live', muse_commute: '0.9.3 in review', frog_quest_plus: '1.1 live', money_lifetime: '~$48 evidenced', source: 'the lane' },
 };
 
-// A pretend GitHub: only the GraphQL call the Conductor route makes. `state` is the blob's text (or null
-// when the file is not there); `status` is what GitHub answers when it is not a 200.
-function fakeWorld({ state = JSON.stringify(STATE), status = 200 } = {}) {
+// A pretend GitHub: only the two calls the Conductor route makes. `state`, `receipts` and `queue` are the files'
+// texts (or null when a file is not there); `status` / `queueStatus` are what GitHub answers when it is not a 200.
+// The queue comes raw, from the contents API: GraphQL would hand back only its first 512,000 bytes (poster.test.mjs).
+function fakeWorld({ state = JSON.stringify(STATE), receipts = null, queue = null, status = 200, queueStatus = 200 } = {}) {
   const calls = [];
   const fetch = async (input, init = {}) => {
     const url = new URL(typeof input === 'string' ? input : input.url);
     calls.push({ url: url.href, method: (init.method || 'GET').toUpperCase(), body: init.body ? JSON.parse(init.body) : null, headers: new Headers(init.headers || {}) });
     if (url.origin === 'https://api.github.com' && url.pathname === '/graphql') {
       if (status !== 200) return new Response('nope', { status });
-      return new Response(JSON.stringify({ data: { repository: { state: state == null ? null : { text: state } } } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      const blob = (text) => (text == null ? null : { text: Buffer.from(text).subarray(0, 512000).toString('utf8') });
+      return new Response(JSON.stringify({ data: { repository: { state: blob(state), receipts: blob(receipts), posterQueue: blob(queue) } } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.origin === 'https://api.github.com' && url.pathname === '/repos/jasonmuse/muse-os/contents/Notes/Poster/queue.json') {
+      if (queueStatus !== 200) return new Response('nope', { status: queueStatus });
+      return queue == null ? new Response('{"message":"Not Found"}', { status: 404 }) : new Response(queue, { status: 200 });
     }
     throw new Error(`unexpected fetch ${url.href}`);
   };
@@ -94,10 +100,41 @@ test('signed out, the Conductor answers nothing', async () => {
 test('the state is read from the Muse OS notes, not the feed folder', async () => {
   const r = await call('conductor', { cookies: { mf_s: await session() } });
   assert.equal(r.status, 200);
-  assert.equal(world.calls.length, 1);
-  assert.equal(world.calls[0].headers.get('authorization'), 'Bearer ' + TOK);
-  assert.equal(world.calls[0].body.variables.state, 'main:Notes/Muse OS/Conductor state.json');
-  assert.equal(world.calls[0].body.variables.name, 'muse-os');
+  assert.equal(world.calls.length, 2);
+  for (const c of world.calls) assert.equal(c.headers.get('authorization'), 'Bearer ' + TOK);
+  const state = world.calls.find((c) => c.url === 'https://api.github.com/graphql');
+  assert.equal(state.body.variables.state, 'main:Notes/Muse OS/Conductor state.json');
+  assert.equal(state.body.variables.name, 'muse-os');
+  assert.ok(!state.body.query.includes('queue.json'), 'the Poster’s queue is never asked for through GraphQL, which would cut it short');
+  const queue = world.calls.find((c) => c.method === 'GET');
+  assert.equal(queue.url, 'https://api.github.com/repos/jasonmuse/muse-os/contents/Notes/Poster/queue.json?ref=main');
+  assert.equal(queue.headers.get('accept'), 'application/vnd.github.raw');
+});
+
+test('posting health reads the whole queue, however long it is', async () => {
+  const queue = JSON.stringify({ about: 'x'.repeat(600000), items: [
+    { id: 'gone-out', page: 'musepenguin', platform: 'instagram', at: '2026-12-15T12:00:00-05:00' },
+    { id: 'far-off', page: 'zodiacderby', platform: 'youtube', at: '2099-01-02T12:00:00-05:00' },
+    { id: 'next-up', page: '8bitbestiary', platform: 'instagram', at: '2099-01-01T12:00:00-05:00' },
+  ] });
+  world = fakeWorld({ queue, receipts: JSON.stringify({ id: 'gone-out', postedAt: '2026-12-15T17:00:09+00:00' }) });
+  globalThis.fetch = world.fetch;
+  const r = await call('conductor', { cookies: { mf_s: await session() } });
+  assert.equal(r.status, 200);
+  const h = r.json.conductor.posting_health;
+  assert.equal(h.source, 'Poster queue and receipts at page load', 'not the state’s own older copy');
+  assert.deepEqual(h.today.map((x) => x.item), ['next-up', 'far-off']);
+});
+
+test('a queue that can’t be read leaves the state’s own posting health, and the rest of the page', async () => {
+  for (const trouble of [{ queueStatus: 500 }, { queue: '{"items": [' }, { queue: null }]) {
+    world = fakeWorld({ ...trouble, receipts: '' });
+    globalThis.fetch = world.fetch;
+    const r = await call('conductor', { cookies: { mf_s: await session() } });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.conductor.posting_health.source, 'Notes/Poster/queue.json + posted.jsonl');
+    assert.equal(r.json.conductor.machines.length, 3);
+  }
 });
 
 test('only the fields the page draws pass, each with its source still on it', async () => {

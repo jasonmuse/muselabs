@@ -1,6 +1,6 @@
 // Tests for Muse Poster's board data (feed-api/poster.js): the Poster's own queue and log
-// (Notes/Poster/queue.json + posted.jsonl), read through GitHub's GraphQL like the Conductor's
-// state, and handed to the page with only the fields it draws.
+// (Notes/Poster/queue.json + posted.jsonl), the queue read raw so it comes whole however long it gets,
+// and handed to the page with only the fields it draws.
 // Run: node --test feed-api/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,16 +30,27 @@ const POSTED = [
   { id: 'bad-http', card: 'bad', page: '8bitbestiary', platform: 'instagram', url: 'http://example.com/nope', postedAt: '2026-12-19T14:00:00+00:00' },
 ].map((x) => JSON.stringify(x)).join('\n');
 
-// A pretend GitHub: only the GraphQL call the Poster route makes. `queue` / `posted` are the blobs'
-// texts (or null when a file is not there); `status` is what GitHub answers when it is not a 200.
-function fakeWorld({ queue = JSON.stringify(QUEUE), posted = POSTED, status = 200 } = {}) {
+// GitHub's two ways to read a vault file, each with its real limit. GraphQL hands back only the first
+// 512,000 bytes of a file's text and says nothing about the rest (checked live on Dec 24, 2026: a
+// 568,638-byte file came back as exactly 512,000). The contents API, asked for raw, sends all of it.
+const GRAPHQL_TEXT_BYTES = 512000;
+const throughGraphql = (text) => (text == null ? null : { text: Buffer.from(text).subarray(0, GRAPHQL_TEXT_BYTES).toString('utf8') });
+
+// A pretend GitHub: only the two calls the Poster route makes. `queue` / `posted` are the files' texts
+// (or null when a file is not there); `status` / `queueStatus` are what GitHub answers when it is not a 200.
+function fakeWorld({ queue = JSON.stringify(QUEUE), posted = POSTED, status = 200, queueStatus = 200 } = {}) {
   const calls = [];
   const fetch = async (input, init = {}) => {
     const url = new URL(typeof input === 'string' ? input : input.url);
     calls.push({ url: url.href, method: (init.method || 'GET').toUpperCase(), body: init.body ? JSON.parse(init.body) : null, headers: new Headers(init.headers || {}) });
     if (url.origin === 'https://api.github.com' && url.pathname === '/graphql') {
       if (status !== 200) return new Response('nope', { status });
-      return new Response(JSON.stringify({ data: { repository: { queue: queue == null ? null : { text: queue }, posted: posted == null ? null : { text: posted } } } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ data: { repository: { queue: throughGraphql(queue), posted: throughGraphql(posted) } } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.origin === 'https://api.github.com' && url.pathname === '/repos/jasonmuse/muse-os/contents/Notes/Poster/queue.json') {
+      if (queueStatus !== 200) return new Response('nope', { status: queueStatus });
+      if (queue == null) return new Response('{"message":"Not Found"}', { status: 404 });
+      return new Response(queue, { status: 200 });
     }
     throw new Error(`unexpected fetch ${url.href}`);
   };
@@ -72,11 +83,56 @@ test('signed out, the Poster board answers nothing', async () => {
 test('the queue and the log are read from the Poster notes, not the feed folder', async () => {
   const r = await call('poster', { cookies: { mf_s: await session() } });
   assert.equal(r.status, 200);
-  assert.equal(world.calls.length, 1);
-  assert.equal(world.calls[0].headers.get('authorization'), 'Bearer ' + TOK);
-  assert.equal(world.calls[0].body.variables.queue, 'main:Notes/Poster/queue.json');
-  assert.equal(world.calls[0].body.variables.posted, 'main:Notes/Poster/posted.jsonl');
-  assert.equal(world.calls[0].body.variables.name, 'muse-os');
+  assert.equal(world.calls.length, 2);
+  for (const c of world.calls) assert.equal(c.headers.get('authorization'), 'Bearer ' + TOK);
+  const log = world.calls.find((c) => c.url === 'https://api.github.com/graphql');
+  assert.equal(log.body.variables.posted, 'main:Notes/Poster/posted.jsonl');
+  assert.equal(log.body.variables.name, 'muse-os');
+  assert.ok(!JSON.stringify(log.body).includes('queue.json'), 'the queue is never asked for through GraphQL, which would cut it short');
+  const queue = world.calls.find((c) => c.method === 'GET');
+  assert.equal(queue.url, 'https://api.github.com/repos/jasonmuse/muse-os/contents/Notes/Poster/queue.json?ref=main');
+  assert.equal(queue.headers.get('accept'), 'application/vnd.github.raw');
+});
+
+// A queue the size the real one is about to be: long captions, emoji and all, and the older posts still in it.
+function longQueue({ out = 240, upcoming = 180 } = {}) {
+  const pages = ['8bitbestiary', 'zodiacderby', '8bitaquarium', 'poopstorical', 'tinyhideoutz', 'musepenguin'];
+  const items = Array.from({ length: out + upcoming }, (_, n) => ({
+    id: `long-${n}`, card: `long-${n}`, page: pages[n % pages.length], platform: ['instagram', 'facebook', 'youtube'][n % 3],
+    video: `https://cdn.example/long-${n}.mp4`,
+    caption: `Sample post ${n} 🐧\n\n${'A made-up caption line, about as long as they get. '.repeat(20)}\n\n#sample`,
+    at: new Date(NOW + (n - out + 0.5) * 36e5).toISOString(), // one an hour: the first `out` of them behind us
+    ok: { by: 'Moo', at: '2026-12-18T12:00:00-05:00' },
+    ...(n < out ? { status: 'posted', url: `https://www.instagram.com/reel/L${n}/` } : {}),
+  }));
+  return JSON.stringify({ about: "Muse Poster's queue.", items }, null, 2);
+}
+
+test('a queue longer than GraphQL hands back still fills the board', async () => {
+  const queue = longQueue();
+  assert.ok(Buffer.byteLength(queue) > GRAPHQL_TEXT_BYTES, 'the sample is past the cut');
+  assert.throws(() => JSON.parse(throughGraphql(queue).text), 'and GraphQL’s copy of it is half a JSON file');
+  const posted = JSON.stringify({ id: 'long-239', card: 'long-239', page: 'musepenguin', platform: 'youtube', url: 'https://youtube.com/shorts/L239', postedAt: '2026-12-19T16:30:00+00:00' });
+  world = fakeWorld({ queue, posted });
+  globalThis.fetch = world.fetch;
+  const r = await call('poster', { cookies: { mf_s: await session() } });
+  assert.equal(r.status, 200);
+  const p = r.json.poster;
+  assert.equal(p.queue.length, 180, 'every post still to go out is there');
+  assert.equal(p.queue[0].id, 'long-240');
+  assert.equal(p.queue.at(-1).id, 'long-419', 'down to the last row of the file, well past the cut');
+  for (const page of ['8bitbestiary', 'zodiacderby', '8bitaquarium', 'poopstorical', 'tinyhideoutz', 'musepenguin']) assert.equal(p.queue.filter((i) => i.page === page).length, 30, page);
+  assert.equal(p.posted[0].title, 'Sample post 239 🐧', 'a landed post still gets its title from the queue');
+});
+
+test('a queue that is there but does not read is trouble, never an empty board', async () => {
+  for (const queue of [longQueue().slice(0, GRAPHQL_TEXT_BYTES), '<<<<<<< HEAD\n{"items":[]}', '']) {
+    world = fakeWorld({ queue });
+    globalThis.fetch = world.fetch;
+    const r = await call('poster', { cookies: { mf_s: await session() } });
+    assert.equal(r.status, 502, 'so the page keeps its last board, or says it can’t load the queue');
+    assert.equal(r.json.error, 'bad_queue');
+  }
 });
 
 test('only the fields the board draws pass', async () => {
@@ -125,6 +181,18 @@ test('GitHub refusing is a vault problem, said so', async () => {
   const r = await call('poster', { cookies: { mf_s: await session() } });
   assert.equal(r.status, 502);
   assert.equal(r.json.error, 'github');
+  // The queue's own read, on its own: refused is trouble, and only a file that isn't there is an empty queue.
+  world = fakeWorld({ queueStatus: 500 });
+  globalThis.fetch = world.fetch;
+  const q = await call('poster', { cookies: { mf_s: await session() } });
+  assert.equal(q.status, 502);
+  assert.equal(q.json.error, 'github');
+  world = fakeWorld({ queue: null });
+  globalThis.fetch = world.fetch;
+  const none = await call('poster', { cookies: { mf_s: await session() } });
+  assert.equal(none.status, 200);
+  assert.equal(none.json.poster.queue.length, 0);
+  assert.equal(none.json.poster.posted.length, 2, 'the log still shows');
 });
 
 test('posterOf on junk is null or empty, never a half board', () => {
