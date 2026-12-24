@@ -84,8 +84,9 @@ export function posterOf(queue, postedText) {
   const items = queue && typeof queue === 'object' && Array.isArray(queue.items) ? queue.items : null;
   if (items === null && typeof postedText !== 'string') return null;
   const titles = new Map();
-  const upcoming = list(items || [], (p) => queueItemOf(p, titles), 200)
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  // Put in time order before it's capped: past the cap, the furthest-off posts go, never one due this week.
+  const upcoming = list(items || [], (p) => queueItemOf(p, titles), Infinity)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, 1000);
   const landed = postedOf(postedText, titles);
   const seen = new Set(ROSTER.map(([page]) => page));
   const accounts = ROSTER.map(([page, handle]) => ({ page, handle }));

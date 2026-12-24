@@ -195,6 +195,16 @@ test('GitHub refusing is a vault problem, said so', async () => {
   assert.equal(none.json.poster.posted.length, 2, 'the log still shows');
 });
 
+test('a long queue shows every post, and past the cap it drops the furthest off, never this week’s', () => {
+  // The queue file is in the order posts were added, so the soonest can be anywhere in it: here they are last.
+  const rows = (n) => ({ items: Array.from({ length: n }, (_, i) => ({ id: `r${n - i}`, page: 'musepenguin', platform: 'instagram', caption: 'a sample', at: new Date(NOW + (n - i) * 36e5).toISOString() })) });
+  assert.equal(posterOf(rows(320), '').queue.length, 320);
+  const capped = posterOf(rows(1200), '').queue;
+  assert.equal(capped.length, 1000);
+  assert.equal(capped[0].id, 'r1', 'the next post up');
+  assert.equal(capped.at(-1).id, 'r1000');
+});
+
 test('posterOf on junk is null or empty, never a half board', () => {
   assert.equal(posterOf(null, null), null);
   assert.equal(posterOf('queue', undefined), null);
