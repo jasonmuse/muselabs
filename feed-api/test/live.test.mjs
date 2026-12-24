@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {live} from '../live.js';
+import {live,sources} from '../live.js';
 const blob=x=>({text:JSON.stringify(x)});
 test('live paths override stale claims, never leak body and order decisions by score',()=>{
  const s={running_now:[{machine:'mac'}],needs_jason:['a','b','c','d','e'].map(id=>({id,title:id}))};
@@ -16,4 +16,7 @@ test('missing sources preserve snapshot, expired usage is unknown',()=>{
  const s={running_now:[{machine:'mac'}]};
  assert.deepEqual(live(s,{}),s);
  assert.match(live(s,{capacity:blob({checked:'2020-01-01'})}).usage[0].value,/unknown/);
+});
+test('the Poster queue is not a GraphQL source: past 512,000 bytes it would come back cut',()=>{
+ assert.ok(!sources.includes('queue.json'));
 });

@@ -7,10 +7,12 @@ import { live as readLive, sources } from './live.js';
 //   in the vault, which the Onyx lane rebuilds about every 20 minutes. That file is the source of truth;
 //   this route only reads it, and the page only draws it. Nothing here writes anything.
 // - The state lives outside the feed's folder (it belongs to Muse OS, not to the feed), so it is read with
-//   one GraphQL blob call, the same way the feed's own call reads Jobs/running and the Poster's log.
+//   one GraphQL blob call, the same way the feed's own call reads Jobs/running and the Poster's log. The
+//   Poster's queue, for the posting health, comes raw beside it: it outgrows what GraphQL hands back.
 // - Read only when the tab opens (GET conductor, with an ETag), so the feed's own call stays small.
 // - Only known fields pass, every link is https, every list is capped. The page draws every word as text.
 import { clean, digest, json, parseJSON } from './lib.js';
+import { QUEUE_PATH } from './poster.js';
 
 export const STATE_PATH = 'Notes/Muse OS/Conductor state.json';
 
@@ -151,25 +153,29 @@ const STATE_QUERY = `query($owner: String!, $name: String!, $state: String!) {
 }`;
 
 export function makeConductorRoutes(h) {
-  const { HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch } = h;
+  const { HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, readWhole, branch } = h;
 
   // One GitHub call for the state file, wherever the feed's data home is: the state sits in that repo's
-  // Muse OS notes, a repo path of its own, not inside the feed's folder.
+  // Muse OS notes, a repo path of its own, not inside the feed's folder. The Poster's queue is read beside it,
+  // for the posting health only: if that read fails, the page still comes, with the state's own posting health.
   async function getConductor(ctx) {
     await needUser(ctx);
     const where = place(ctx.env);
     if (!where) throw new HttpError(503, 'setup', 'the feed’s data home is not set');
-    const r = await fetch(`${apiBase(ctx.env)}/graphql`, {
-      method: 'POST',
-      headers: ghHeaders(ctx.env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
-      body: JSON.stringify({ query: STATE_QUERY, variables: { owner: where.owner, name: where.repo, state: `${branch}:${STATE_PATH}` } }),
-    });
+    const [r, queue] = await Promise.all([
+      fetch(`${apiBase(ctx.env)}/graphql`, {
+        method: 'POST',
+        headers: ghHeaders(ctx.env.FEED_GITHUB_TOKEN, { 'content-type': 'application/json' }),
+        body: JSON.stringify({ query: STATE_QUERY, variables: { owner: where.owner, name: where.repo, state: `${branch}:${STATE_PATH}` } }),
+      }),
+      readWhole(ctx.env, QUEUE_PATH, 'queue').catch(() => null),
+    ]);
     if (!r.ok) throw vaultTrouble(r.status, 'conductor');
     const j = parseJSON(await r.text()) || {};
     const repo = j.data && j.data.repository;
     if (!repo) throw new HttpError(503, 'vault_key', 'the vault key can’t see the feed’s repo');
     const text = repo.state && typeof repo.state.text === 'string' ? repo.state.text : null;
-    const out = { conductor: text ? conductorOf(readLive(parseJSON(text), repo)) : null };
+    const out = { conductor: text ? conductorOf(readLive(parseJSON(text), { ...repo, posterQueue: { text: queue } })) : null };
     const etag = `W/"${await digest(JSON.stringify(out))}"`;
     if (ctx.request.headers.get('if-none-match') === etag) return json(null, 304, { etag });
     return json(out, 200, { etag });
