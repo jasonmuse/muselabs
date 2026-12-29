@@ -46,7 +46,8 @@ export function live(state, repo, now=Date.now()) {
       const score = (Number(r?.value)||1)*urgency/mins;
       const title = text(r?.action || n.title);
       scores.push({id:n.id, title, score, effort_min:mins, effort:'~'+mins+' min', why:text(r?.why)});
-      return {...n,title:title+' · ~'+mins+' min',unblocks:text(r?.why || n.unblocks)};
+      // Put back with `hub.py reopen`: the page counts only taps from after that, so the ✕ or ✓ that closed it can't hide it.
+      return {...n,title:title+' · ~'+mins+' min',unblocks:text(r?.why || n.unblocks),...(stamp(r?.reopened) ? {asked:r.reopened} : {})};
     });
     out.start_here = scores.sort((a,b)=>b.score-a.score).slice(0,3).map((s,i)=>({...s,rank:i+1}));
   }

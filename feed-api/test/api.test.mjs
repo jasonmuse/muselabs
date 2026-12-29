@@ -1050,6 +1050,10 @@ test('the Hub carries the canonical needs list from Conductor state.json, field 
     { id: 'reboot-muse-pro', group: 'taps', title: 'Sign in to muse-pro', unblocks: 'The queued jobs start', link: null, added: '2026-12-15', class: 'his', preview: null, preview_link: null },
     { id: 'odd-group', group: 'sitting', title: 'Odd group lands as sitting', unblocks: '', link: null, added: '', class: 'his', preview: null, preview_link: null },
   ]);
+  // Put back with `hub.py reopen` (the decisions file says when): the page gets the time, and nothing that is not one.
+  world.files.set('decisions.json', { text: JSON.stringify({ version: 1, items: { 'reboot-muse-pro': { reopened: '2026-12-28T20:00:00Z' }, 'odd-group': { reopened: 'soon' } } }), sha: 'd2' });
+  r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.deepEqual(r.json.hub.needs.map((n) => n.asked), ['2026-12-28T20:00:00Z', undefined]);
 });
 
 test('the canonical needs list passes the real Conductor state shape intact: every live id style, group and link', async () => {

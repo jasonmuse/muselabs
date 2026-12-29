@@ -182,6 +182,41 @@ test('asks nobody touched for 48 hours wait in Later and ask "still need this?",
   assert.match(view.textContent, /Later: 1 more/);
 });
 
+// Dec 28, 2026: his Still needed, Drop it and Done taps act in the vault by themselves (muse-os scripts/hub_taps.py), so the
+// page has to stop counting a tap when the vault does.
+test('"still needed" holds for the 48 hours it starts over, then the ask may ask again', () => {
+  const hub = { ...baseHub, needs: NEEDS, startHere: START, asks: { canonical_old: ['reboot-muse-pro'] } };
+  const tapped = (hoursAgo) => [{ id: 'r1', item: 'hub:need:reboot-muse-pro', text: '👍 Still needed', at: iso(hoursAgo * 60), state: 'done', note: 'Kept. It stays on your list.' }];
+  const a = browser(); a.context.window.MuseHub.apply(hub, tapped(47));
+  assert.equal(asks(a.view).length, 2, 'he said keep it: back up top');
+  const b = browser(); b.context.window.MuseHub.apply(hub, tapped(49));
+  assert.equal(asks(b.view).length, 1, 'two days on, the vault says it is untouched again');
+  assert.match(b.view.textContent, /Later: 1 more/);
+});
+
+test('a card he closed comes back when the vault puts it back, or asks it again on a later day', () => {
+  const shown = (need, reply) => { const b = browser(); b.context.window.MuseHub.apply({ ...baseHub, needs: [{ ...NEEDS[0], ...need }], startHere: [START[0]] }, [{ id: 'r1', item: 'hub:need:reboot-muse-pro', text: '✕ Drop it', state: 'done', note: 'Dropped.', ...reply }]); return asks(b.view).length; };
+  assert.equal(shown({}, { at: iso(30) }), 0, 'dropped: gone, whatever the list says');
+  assert.equal(shown({ asked: iso(10) }, { at: iso(30) }), 1, 'put back after that tap: here again');
+  assert.equal(shown({ asked: iso(10) }, { at: iso(5) }), 0, 'and he can drop it again');
+  assert.equal(shown({ added: day(0) }, { at: iso(30 * 60) }), 1, 'asked again today, tapped yesterday: a new ask');
+});
+
+test('a card he closed on this very page comes back too, with no reload', async () => {
+  const { context, view, sent } = browser();
+  const hub = { ...baseHub, needs: [NEEDS[0]], startHere: [START[0]] };
+  context.window.MuseHub.apply(hub, []);
+  press(view, '✓ Done');
+  await later();
+  assert.equal(sent[0].body.item, 'hub:need:reboot-muse-pro');
+  assert.equal(sent[0].body.text, '✓ Done', 'word for word what scripts/hub_taps.py reads');
+  assert.equal(asks(view).length, 0);
+  context.window.MuseHub.apply(hub, []);
+  assert.equal(asks(view).length, 0, 'the next reload of the data does not bring it back by itself');
+  context.window.MuseHub.apply({ ...hub, needs: [{ ...NEEDS[0], asked: iso(-2) }] }, []);
+  assert.equal(asks(view).length, 1, 'put back: here again');
+});
+
 test('the top says how old the DATA is in bands: LIVE under 5 min, "data N min old" to 30, STALE over 30', () => {
   // (Dec 20, 2026, Hub live pull Phase 2.) The label is the band label for the Conductor state's own generated_at.
   const view = (minsAgo, extra = {}) => { const b = browser(); b.context.window.MuseHub.apply({ ...baseHub, needs: [], activity: { generated_at: iso(minsAgo) }, as_of: iso(1), ...extra }, []); return b.view; };

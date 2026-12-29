@@ -12,6 +12,11 @@ test('live paths override stale claims, never leak body and order decisions by s
  assert.ok(!JSON.stringify(out).includes('PRIVATE'));assert.deepEqual(out.start_here.map(x=>x.id),['d','c','b']);
  assert.equal(out.posting_health.today.length,0);assert.equal(out.needs_jason.length,4);
 });
+test('an ask that was put back says when, so an old tap on it no longer counts',()=>{
+ const items={a:{reopened:'2026-12-28T20:00:00Z'},b:{reopened:'a while ago'},c:{resolved:'x',reopened:'2026-12-28T20:00:00Z'}};
+ const out=live({needs_jason:['a','b','c','d'].map(id=>({id,title:id}))},{decisions:blob({version:1,items})});
+ assert.deepEqual(out.needs_jason.map(n=>[n.id,n.asked]),[['a','2026-12-28T20:00:00Z'],['b',undefined],['d',undefined]]);
+});
 test('missing sources preserve snapshot, expired usage is unknown',()=>{
  const s={running_now:[{machine:'mac'}]};
  assert.deepEqual(live(s,{}),s);
