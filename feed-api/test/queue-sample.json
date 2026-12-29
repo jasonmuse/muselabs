@@ -1,0 +1,438 @@
+{
+ "about": "A made-up Muse Runner queue and the snapshot muse-os scripts/queue_status.py gives for it. Remake: python scripts/test_queue_status.py > feed-api/test/queue-sample.json (muse-os).",
+ "now": "2026-12-28T21:00:00Z",
+ "files": {
+  "Jobs/anything-goes.md": "---\npriority: 5\n---\nbody\n",
+  "Jobs/backup-photos.md": "---\nmachine: mac\n---\nbody\n",
+  "Jobs/done/done-00.md": "---\nmachine: mac\ntitle: \"Finished thing 0\"\n---\n\n\n## Result · mac · 2026-12-27 00:00 · ✅ done\n\nResult 0.\n",
+  "Jobs/done/done-01.md": "---\nmachine: mac\ntitle: \"Finished thing 1\"\n---\n\n\n## Result · mac · 2026-12-27 01:00 · ✅ done\n\nResult 1.\n",
+  "Jobs/done/done-02.md": "---\nmachine: mac\ntitle: \"Finished thing 2\"\n---\n\n\n## Result · mac · 2026-12-27 02:00 · ✅ done\n\nResult 2.\n",
+  "Jobs/done/done-03.md": "---\nmachine: mac\ntitle: \"Finished thing 3\"\n---\n\n\n## Result · mac · 2026-12-27 03:00 · ✅ done\n\nResult 3.\n",
+  "Jobs/done/done-04.md": "---\nmachine: mac\ntitle: \"Finished thing 4\"\n---\n\n\n## Result · mac · 2026-12-27 04:00 · ✅ done\n\nResult 4.\n",
+  "Jobs/done/done-05.md": "---\nmachine: mac\ntitle: \"Finished thing 5\"\n---\n\n\n## Result · mac · 2026-12-27 05:00 · ✅ done\n\nResult 5.\n",
+  "Jobs/done/done-06.md": "---\nmachine: mac\ntitle: \"Finished thing 6\"\n---\n\n\n## Result · mac · 2026-12-27 06:00 · ✅ done\n\nResult 6.\n",
+  "Jobs/done/done-07.md": "---\nmachine: mac\ntitle: \"Finished thing 7\"\n---\n\n\n## Result · mac · 2026-12-27 07:00 · ✅ done\n\nResult 7.\n",
+  "Jobs/done/done-08.md": "---\nmachine: mac\ntitle: \"Finished thing 8\"\n---\n\n\n## Result · mac · 2026-12-27 08:00 · ✅ done\n\nResult 8.\n",
+  "Jobs/done/done-09.md": "---\nmachine: mac\ntitle: \"Finished thing 9\"\n---\n\n\n## Result · mac · 2026-12-27 09:00 · ✅ done\n\nResult 9.\n",
+  "Jobs/done/done-10.md": "---\nmachine: mac\ntitle: \"Finished thing 10\"\n---\n\n\n## Result · mac · 2026-12-27 10:00 · ✅ done\n\nResult 10.\n",
+  "Jobs/done/done-11.md": "---\nmachine: mac\ntitle: \"Finished thing 11\"\n---\n\n\n## Result · mac · 2026-12-27 11:00 · ✅ done\n\nResult 11.\n",
+  "Jobs/done/done-12.md": "---\nmachine: mac\ntitle: \"Finished thing 12\"\n---\n\n\n## Result · mac · 2026-12-27 12:00 · ✅ done\n\nResult 12.\n",
+  "Jobs/done/done-13.md": "---\nmachine: mac\ntitle: \"Finished thing 13\"\n---\n\n\n## Result · mac · 2026-12-27 13:00 · ✅ done\n\nResult 13.\n",
+  "Jobs/done/done-14.md": "---\nmachine: mac\ntitle: \"Finished thing 14\"\n---\n\n\n## Result · mac · 2026-12-27 14:00 · ✅ done\n\nResult 14.\n",
+  "Jobs/done/done-15.md": "---\nmachine: mac\ntitle: \"Finished thing 15\"\n---\n\n\n## Result · mac · 2026-12-27 15:00 · ✅ done\n\nResult 15.\n",
+  "Jobs/done/done-16.md": "---\nmachine: mac\ntitle: \"Finished thing 16\"\n---\n\n\n## Result · mac · 2026-12-27 16:00 · ✅ done\n\nResult 16.\n",
+  "Jobs/done/done-17.md": "---\nmachine: mac\ntitle: \"Finished thing 17\"\n---\n\n\n## Result · mac · 2026-12-27 17:00 · ✅ done\n\nResult 17.\n",
+  "Jobs/done/done-18.md": "---\nmachine: mac\ntitle: \"Finished thing 18\"\n---\n\n\n## Result · mac · 2026-12-27 18:00 · ✅ done\n\nResult 18.\n",
+  "Jobs/done/done-19.md": "---\nmachine: mac\ntitle: \"Finished thing 19\"\n---\n\n\n## Result · mac · 2026-12-27 19:00 · ✅ done\n\nResult 19.\n",
+  "Jobs/done/done-20.md": "---\nmachine: mac\ntitle: \"Finished thing 20\"\n---\n\n\n## Result · mac · 2026-12-27 20:00 · ✅ done\n\nResult 20.\n",
+  "Jobs/done/done-21.md": "---\nmachine: mac\ntitle: \"Finished thing 21\"\n---\n\n\n## Result · mac · 2026-12-27 21:00 · ✅ done\n\nResult 21.\n",
+  "Jobs/done/done-22.md": "---\nmachine: mac\ntitle: \"Finished thing 22\"\n---\n\n\n## Result · mac · 2026-12-27 22:00 · ✅ done\n\nResult 22.\n",
+  "Jobs/done/done-23.md": "---\nmachine: mac\ntitle: \"Finished thing 23\"\n---\n\n\n## Result · mac · 2026-12-27 23:00 · ✅ done\n\nResult 23.\n",
+  "Jobs/done/done-24.md": "---\nmachine: mac\ntitle: \"Finished thing 24\"\n---\n\n\n## Result · mac · 2026-12-28 00:00 · ✅ done\n\nResult 24.\n",
+  "Jobs/later/dropped.md": "---\nmachine: mac\nstate: dropped\n---\nbody\n",
+  "Jobs/later/future.md": "---\nmachine: mac\nnot_before: 2099-01-01T00:00:00-05:00\n---\nbody\n",
+  "Jobs/later/held.md": "---\nmachine: mac\nhold: pile limit\n---\nbody\n",
+  "Jobs/later/overflow-a.md": "---\nmachine: bot\npriority: 70\nparked_by: runner\n---\nbody\n",
+  "Jobs/later/overflow-b.md": "---\nmachine: bot\npriority: 20\nparked_by: runner\n---\nbody\n",
+  "Jobs/later/ready-new.md": "---\nmachine: any\n---\nbody\n",
+  "Jobs/later/ready-old.md": "---\nmachine: mac\n---\nbody\n",
+  "Jobs/later/template.md": "---\nmachine: mac\ntemplate: true\n---\nbody\n",
+  "Jobs/later-today.md": "---\nmachine: muse-pro\npriority: 99\nnot_before: 2099-01-01T00:00:00-05:00\n---\nbody\n",
+  "Jobs/merge-rehearsal.md": "---\nmachine: bot\npriority: 95\nafter: night-review\n---\nbody\n",
+  "Jobs/night-review.md": "---\nmachine: bot\npriority: 90\n---\nbody\n",
+  "Jobs/onyx-sweep.md": "---\nmachine: onyx-vm\n---\nbody\n",
+  "Jobs/paint-icons.md": "---\nmachine: mac\npriority: 40\ntitle: \"Paint six icons\"\n---\nbody\n",
+  "Jobs/README.md": "how the queue works\n",
+  "Jobs/robot-chore.md": "---\nmachine: mac\nagent: gpt\n---\nbody\n",
+  "Jobs/RULES.md": "mode: acceptEdits\n",
+  "Jobs/running/bot--first-lane.md": "---\nmachine: bot\n---\nbody\n",
+  "Jobs/running/bot--long-ago.md": "---\nmachine: bot\n---\nbody\n",
+  "Jobs/running/bot--second-lane.md": "---\nmachine: bot\n---\nbody\n",
+  "Jobs/running/mac--render-trailer.md": "---\nmachine: mac\ntitle: \"Render the trailer\"\n---\nbody\n",
+  "Jobs/running/muse-pro--swept-in.md": "---\ninterrupted: 1\n---\nbody\n"
+ },
+ "times": {
+  "Jobs/running/mac--render-trailer.md": "2026-12-28T20:40:00Z",
+  "Jobs/running/bot--first-lane.md": "2026-12-28T20:50:00Z",
+  "Jobs/running/bot--second-lane.md": "2026-12-28T20:50:20Z",
+  "Jobs/running/bot--long-ago.md": "2026-12-28T19:00:00Z",
+  "Jobs/running/muse-pro--swept-in.md": "2026-12-28T20:30:00Z"
+ },
+ "subjects": {
+  "Jobs/running/mac--render-trailer.md": "runner: mac took render-trailer",
+  "Jobs/running/bot--first-lane.md": "runner: bot took first-lane",
+  "Jobs/running/bot--second-lane.md": "runner: bot took second-lane",
+  "Jobs/running/bot--long-ago.md": "runner: bot took long-ago",
+  "Jobs/running/muse-pro--swept-in.md": "jobs: queue something else entirely"
+ },
+ "snapshot": {
+  "v": 1,
+  "as_of": "2026-12-28T21:00:00Z",
+  "by": "queue_status.py (sample)",
+  "jobs_tree": "",
+  "running": [
+   {
+    "id": "render-trailer",
+    "title": "Render the trailer",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/running/mac--render-trailer.md",
+    "machine": "mac",
+    "started": "2026-12-28T20:40:00Z"
+   },
+   {
+    "id": "swept-in",
+    "title": "swept-in",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/running/muse-pro--swept-in.md",
+    "machine": "muse-pro",
+    "started": "2026-12-28T20:30:00Z",
+    "interrupted": 1,
+    "unclaimed": true
+   },
+   {
+    "id": "first-lane",
+    "title": "first-lane",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/running/bot--first-lane.md",
+    "machine": "bot",
+    "started": "2026-12-28T20:50:00Z"
+   },
+   {
+    "id": "second-lane",
+    "title": "second-lane",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/running/bot--second-lane.md",
+    "machine": "bot",
+    "started": "2026-12-28T20:50:20Z"
+   },
+   {
+    "id": "long-ago",
+    "title": "long-ago",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/running/bot--long-ago.md",
+    "machine": "bot",
+    "started": "2026-12-28T19:00:00Z",
+    "stalled": true
+   }
+  ],
+  "next": [
+   {
+    "id": "night-review",
+    "title": "night-review",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/night-review.md",
+    "machine": "bot",
+    "lands": "bot",
+    "from": "waiting",
+    "priority": 90
+   },
+   {
+    "id": "overflow-a",
+    "title": "overflow-a",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/later/overflow-a.md",
+    "machine": "bot",
+    "lands": "bot",
+    "from": "overflow",
+    "priority": 70
+   },
+   {
+    "id": "paint-icons",
+    "title": "Paint six icons",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/paint-icons.md",
+    "machine": "mac",
+    "lands": "mac",
+    "from": "waiting",
+    "priority": 40
+   },
+   {
+    "id": "overflow-b",
+    "title": "overflow-b",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/later/overflow-b.md",
+    "machine": "bot",
+    "lands": "bot",
+    "from": "overflow",
+    "priority": 20
+   },
+   {
+    "id": "anything-goes",
+    "title": "anything-goes",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/anything-goes.md",
+    "machine": "any",
+    "lands": "bot",
+    "from": "waiting",
+    "priority": 5
+   },
+   {
+    "id": "backup-photos",
+    "title": "backup-photos",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/backup-photos.md",
+    "machine": "mac",
+    "lands": "mac",
+    "from": "waiting"
+   },
+   {
+    "id": "later-today",
+    "title": "later-today",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/later-today.md",
+    "machine": "muse-pro",
+    "lands": "muse-pro",
+    "from": "waiting",
+    "priority": 99,
+    "not_before": "2099-01-01T05:00:00Z"
+   },
+   {
+    "id": "merge-rehearsal",
+    "title": "merge-rehearsal",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/merge-rehearsal.md",
+    "machine": "bot",
+    "lands": "bot",
+    "from": "waiting",
+    "priority": 95,
+    "after": [
+     "night-review"
+    ]
+   },
+   {
+    "id": "onyx-sweep",
+    "title": "onyx-sweep",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/onyx-sweep.md",
+    "machine": "onyx-vm",
+    "lands": "onyx-vm",
+    "from": "waiting",
+    "note": "Onyx runs this one itself."
+   },
+   {
+    "id": "robot-chore",
+    "title": "robot-chore",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/robot-chore.md",
+    "machine": "mac",
+    "lands": "",
+    "from": "waiting",
+    "agent": "gpt",
+    "skip": "agent: gpt (use claude or codex)"
+   },
+   {
+    "id": "ready-old",
+    "title": "ready-old",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/later/ready-old.md",
+    "machine": "mac",
+    "lands": "mac",
+    "from": "backlog"
+   },
+   {
+    "id": "ready-new",
+    "title": "ready-new",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/later/ready-new.md",
+    "machine": "any",
+    "lands": "bot",
+    "from": "backlog"
+   }
+  ],
+  "done": [
+   {
+    "id": "done-24",
+    "title": "Finished thing 24",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-24.md",
+    "machine": "mac",
+    "finished": "2026-12-28T05:00:00Z",
+    "ok": true,
+    "result": "Result 24."
+   },
+   {
+    "id": "done-23",
+    "title": "Finished thing 23",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-23.md",
+    "machine": "mac",
+    "finished": "2026-12-28T04:00:00Z",
+    "ok": true,
+    "result": "Result 23."
+   },
+   {
+    "id": "done-22",
+    "title": "Finished thing 22",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-22.md",
+    "machine": "mac",
+    "finished": "2026-12-28T03:00:00Z",
+    "ok": true,
+    "result": "Result 22."
+   },
+   {
+    "id": "done-21",
+    "title": "Finished thing 21",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-21.md",
+    "machine": "mac",
+    "finished": "2026-12-28T02:00:00Z",
+    "ok": true,
+    "result": "Result 21."
+   },
+   {
+    "id": "done-20",
+    "title": "Finished thing 20",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-20.md",
+    "machine": "mac",
+    "finished": "2026-12-28T01:00:00Z",
+    "ok": true,
+    "result": "Result 20."
+   },
+   {
+    "id": "done-19",
+    "title": "Finished thing 19",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-19.md",
+    "machine": "mac",
+    "finished": "2026-12-28T00:00:00Z",
+    "ok": true,
+    "result": "Result 19."
+   },
+   {
+    "id": "done-18",
+    "title": "Finished thing 18",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-18.md",
+    "machine": "mac",
+    "finished": "2026-12-27T23:00:00Z",
+    "ok": true,
+    "result": "Result 18."
+   },
+   {
+    "id": "done-17",
+    "title": "Finished thing 17",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-17.md",
+    "machine": "mac",
+    "finished": "2026-12-27T22:00:00Z",
+    "ok": true,
+    "result": "Result 17."
+   },
+   {
+    "id": "done-16",
+    "title": "Finished thing 16",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-16.md",
+    "machine": "mac",
+    "finished": "2026-12-27T21:00:00Z",
+    "ok": true,
+    "result": "Result 16."
+   },
+   {
+    "id": "done-15",
+    "title": "Finished thing 15",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-15.md",
+    "machine": "mac",
+    "finished": "2026-12-27T20:00:00Z",
+    "ok": true,
+    "result": "Result 15."
+   },
+   {
+    "id": "done-14",
+    "title": "Finished thing 14",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-14.md",
+    "machine": "mac",
+    "finished": "2026-12-27T19:00:00Z",
+    "ok": true,
+    "result": "Result 14."
+   },
+   {
+    "id": "done-13",
+    "title": "Finished thing 13",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-13.md",
+    "machine": "mac",
+    "finished": "2026-12-27T18:00:00Z",
+    "ok": true,
+    "result": "Result 13."
+   },
+   {
+    "id": "done-12",
+    "title": "Finished thing 12",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-12.md",
+    "machine": "mac",
+    "finished": "2026-12-27T17:00:00Z",
+    "ok": true,
+    "result": "Result 12."
+   },
+   {
+    "id": "done-11",
+    "title": "Finished thing 11",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-11.md",
+    "machine": "mac",
+    "finished": "2026-12-27T16:00:00Z",
+    "ok": true,
+    "result": "Result 11."
+   },
+   {
+    "id": "done-10",
+    "title": "Finished thing 10",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-10.md",
+    "machine": "mac",
+    "finished": "2026-12-27T15:00:00Z",
+    "ok": true,
+    "result": "Result 10."
+   },
+   {
+    "id": "done-09",
+    "title": "Finished thing 9",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-09.md",
+    "machine": "mac",
+    "finished": "2026-12-27T14:00:00Z",
+    "ok": true,
+    "result": "Result 9."
+   },
+   {
+    "id": "done-08",
+    "title": "Finished thing 8",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-08.md",
+    "machine": "mac",
+    "finished": "2026-12-27T13:00:00Z",
+    "ok": true,
+    "result": "Result 8."
+   },
+   {
+    "id": "done-07",
+    "title": "Finished thing 7",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-07.md",
+    "machine": "mac",
+    "finished": "2026-12-27T12:00:00Z",
+    "ok": true,
+    "result": "Result 7."
+   },
+   {
+    "id": "done-06",
+    "title": "Finished thing 6",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-06.md",
+    "machine": "mac",
+    "finished": "2026-12-27T11:00:00Z",
+    "ok": true,
+    "result": "Result 6."
+   },
+   {
+    "id": "done-05",
+    "title": "Finished thing 5",
+    "url": "https://github.com/jasonmuse/muse-os/blob/main/Jobs/done/done-05.md",
+    "machine": "mac",
+    "finished": "2026-12-27T10:00:00Z",
+    "ok": true,
+    "result": "Result 5."
+   }
+  ],
+  "machines": [
+   {
+    "id": "mac",
+    "lanes": 1,
+    "seen": "2026-12-28T20:40:00Z",
+    "last_finished": "2026-12-28T05:00:00Z"
+   },
+   {
+    "id": "muse-pro",
+    "lanes": 3,
+    "seen": "",
+    "last_finished": ""
+   },
+   {
+    "id": "bot",
+    "lanes": 3,
+    "seen": "2026-12-28T20:50:20Z",
+    "last_finished": ""
+   }
+  ],
+  "parked": {
+   "total": 8,
+   "overflow": 2,
+   "ready": 2
+  },
+  "limits": {
+   "timeout_min": 60,
+   "stall_min": 75,
+   "cap": 2
+  }
+ }
+}

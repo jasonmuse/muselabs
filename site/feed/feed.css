@@ -1842,3 +1842,31 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .empty-card h3 { margin: 4px 0 0; font-size: 17px; line-height: 1.3; font-weight: 750; color: var(--fg); }
 .empty-card p { margin: 0; max-width: 34ch; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) { .empty-card { animation: popIn .32s var(--spring) backwards; } }
+
+/* ---------- 🧵 Queue (Dec 28, 2026): Muse Runner's queue, read live (site/feed/queue.js) ----------
+   Built from the Hub's own pieces: the hx-live chip (aqua, amber after 5 min, grey after 30), hub-panel, hub-job rows and
+   folds. This is the little the view adds. Its changes glide with the page's view transitions (a row is named by its
+   job, so a job moves from Next up to Running now as one row; 340 to 420 ms, eased); Reduce Motion makes them instant. */
+.q-top .hx-toprow { flex-wrap: wrap; } /* on the narrowest phones the chip drops under the headline instead of pushing the page wide */
+.q-top .hx-date { text-align: right; }
+/* The Hub's little bar holds five views now. On a phone they stay on one row: a touch less air in each (still 32 px tall). */
+@media (max-width: 420px) { .subseg[data-parent="hub"] { gap: 4px; } .subseg[data-parent="hub"] .sub-tab { padding: 0 10px; } }
+.q-panel { padding: 6px 16px; }
+.q-machine { padding: 10px 0 6px; }
+.q-machine + .q-machine { margin-top: 0; border-top: 1px solid var(--line); }
+.q-machine h4, .q-others h4 { margin: 0 0 2px; font-size: 14px; letter-spacing: 0; color: var(--fg); }
+.q-machine h4 .faint { font-weight: 600; }
+.q-machine.idle h4, .q-others h4 { color: var(--muted); }
+.q-others { padding-top: 12px; }
+.q-idle { margin: 2px 0 4px; font-size: 13px; color: var(--faint); }
+.q-idle.quiet, .q-warn .hub-now-sub { color: var(--amber); }
+.q-n { flex: none; width: 22px; height: 22px; margin: 0 -2px; border-radius: 50%; display: grid; place-items: center; font: 750 11.5px var(--font-body); font-variant-numeric: tabular-nums;
+  color: var(--muted); background: var(--soft); border: 1px solid var(--soft-line); transition: color .3s var(--ease), background-color .3s var(--ease), border-color .3s var(--ease); }
+.q-n.up { color: var(--aqua); background: color-mix(in srgb, var(--aqua) 10%, transparent); border-color: var(--os-line); }
+.q-up { color: var(--aqua); font-weight: 700; }
+.q-next .hub-now-title { font-weight: 600; }
+.q-out .hub-now-title { color: var(--muted); }
+.q-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.q-result { color: var(--muted); }
+.q-snap { margin-top: 8px; }
+.q-t { font-variant-numeric: tabular-nums; }
