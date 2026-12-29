@@ -81,6 +81,7 @@ function browser({ look } = {}) {
   const toasts = [];
   const sent = [];
   const context = vm.createContext({
+    Date, // Share the test clock with the pretend browser.
     Node: FakeNode,
     document,
     localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
@@ -262,7 +263,8 @@ test('an ask he already answered in the vault does not come back, and "still nee
   assert.ok(!/Send the reply/.test(asks(view)[0].textContent));
 });
 
-test('Done today lists what the vault closed today, newest first, and the count is the length of the list', () => {
+test('Done today lists what the vault closed today, newest first, and the count is the length of the list', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-28T19:30:00-05:00') });
   const { context, view } = browser();
   const closed = [{ id: 'a', title: 'Capsule art', why: 'you said OK', at: iso(90), source: 'tap' }, { id: 'b', title: 'Reel staged', why: 'done', at: iso(20), source: 'tap' }];
   context.window.MuseHub.apply({ ...baseHub, needs: [], asks: { closed } }, []);
@@ -270,6 +272,25 @@ test('Done today lists what the vault closed today, newest first, and the count 
   assert.match(text, /Done today2/);
   assert.ok(text.indexOf('Reel staged') < text.indexOf('Capsule art'), 'newest first');
 });
+
+for (const [date, tomorrow, offset] of [['2026-12-28', '2026-12-29', '-05:00'], ['2026-07-28', '2026-07-29', '-04:00']]) {
+  for (const time of ['18:59', '19:30', '20:30', '23:59', '00:01']) {
+    const afterMidnight = time === '00:01';
+    const today = afterMidnight ? tomorrow : date;
+    test(`Done today at ${today} ${time} Boston time`, (t) => {
+      t.mock.timers.enable({ apis: ['Date'], now: Date.parse(`${today}T${time}:00${offset}`) });
+      const { context, view } = browser();
+      const doneCards = [
+        { id: 'evening', title: 'Evening build', at: `${date}T18:00:00${offset}` },
+        { id: 'latest', title: 'Latest build', at: iso(0) },
+      ];
+      context.window.MuseHub.apply({ ...baseHub, needs: [], doneCards }, []);
+      assert.match(view.textContent, afterMidnight ? /Done today1/ : /Done today2/);
+      assert.equal(view.textContent.includes('Evening build'), !afterMidnight);
+      assert.match(view.textContent, /Latest build/);
+    });
+  }
+}
 
 test('a hub.json from before the overhaul still draws: no as_of, no asks block, no startHere', () => {
   const { context, view } = browser();
