@@ -296,7 +296,7 @@
       const stale = ui.staleNote(queue.as_of, 'That snapshot'); if (stale) box.append(stale);
     }
     box.append(running(queue, line), nextUp(queue, line, others, backlog), finished(queue));
-    box.append(el('p', { class: 'foot', text: 'Read from the job folders themselves: when you open this view, every 30 seconds while it is on screen, and when you come back to it. A computer can still pass over a ready job for a while (another job is using the same project or screen, or it is pacing the week’s usage); that does not show here. This page only reads: nothing here starts, stops or changes a job.' }));
+    box.append(el('p', { class: 'foot', text: 'Read from the vault’s job folders on GitHub: when you open this view, every 30 seconds while it is on screen, and when you come back to it. What a computer has not pushed yet is not here. A computer can also pass over a ready job for a while (another job is using the same project or screen, or it is pacing the week’s usage); that does not show either. This page only reads: nothing here starts, stops or changes a job.' }));
     return box;
   }
 

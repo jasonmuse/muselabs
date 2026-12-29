@@ -138,6 +138,9 @@ test('queue view: one answer draws Running now, Next up and Finished recently, i
   assert.match(b.view.querySelector('.hx-asof').textContent, /8 next$/);
   assert.equal(b.calls[0].path, 'queue');
   assert.equal(b.calls[0].headers['if-none-match'], undefined, 'the first read asks for everything');
+  const foot = b.view.querySelector('.foot').textContent;
+  assert.match(foot, /on GitHub/, 'the last line says where this is read from');
+  assert.match(foot, /not pushed yet is not here/, 'and what it cannot see: work a computer has not pushed');
   noStrays(b.view);
 });
 
