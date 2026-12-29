@@ -432,7 +432,7 @@
   // One fold, one row per job, grouped by computer: what's running now (live from Jobs/running, with how long), what's
   // next in line (Jobs/*.md, with a "not before" time when it has one), then what's parked and the last few finished
   // (✅ or ❌ with its first result line). Every row opens its job file. Nothing here needs a tap, so it stays folded.
-  const MACHINE = { mac: ['🖥️', 'Mac'], 'muse-pro': ['💻', 'muse-pro'], 'onyx-vm': ['🖥️', 'Onyx VM'], any: ['✨', 'Whichever is free'] };
+  const MACHINE = { bot: ['🤖', 'Tampa PC (bot)'], mac: ['🖥️', 'Mac'], 'muse-pro': ['💻', 'muse-pro'], 'onyx-vm': ['🖥️', 'Onyx VM'], any: ['✨', 'Whichever is free'] };
   const machineOf = (j) => str(j.machine).toLowerCase().trim() || 'any';
   const notBefore = (v) => { const t = ms(v); return t && t > Date.now() ? `not before ${new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''; };
   // A row's transition name is its job's id alone, so a job moving from in line to running glides as one row. If
@@ -472,7 +472,7 @@
     const seen = new Set(); const twice = new Set();
     for (const x of [...running, ...waiting, ...parked, ...done]) { const id = str(x.id) || `${str(x.machine)}${str(x.title)}`; if (seen.has(id)) twice.add(id); seen.add(id); }
     const row = (x, kind) => jobRow(x, kind, twice);
-    const order = [...new Set(['mac', 'muse-pro', ...running.map(machineOf), ...waiting.map(machineOf), 'any'])];
+    const order = [...new Set(['bot', 'mac', 'muse-pro', ...running.map(machineOf), ...waiting.map(machineOf), 'any'])];
     const machines = order.map((m) => {
       const run = running.filter((x) => machineOf(x) === m); const wait = waiting.filter((x) => machineOf(x) === m);
       if (!run.length && !wait.length) return null;
