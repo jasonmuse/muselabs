@@ -135,6 +135,21 @@ test('a queue that is there but does not read is trouble, never an empty board',
   }
 });
 
+test('a valid JSON document without an items array must not clear the board', async () => {
+  for (const queue of ['{}', '{"items":{}}', '[]']) {
+    world = fakeWorld({ queue });
+    globalThis.fetch = world.fetch;
+    const r = await call('poster', { cookies: { mf_s: await session() } });
+    assert.equal(r.status, 502, queue);
+    assert.equal(r.json.error, 'bad_queue');
+  }
+  world = fakeWorld({ queue: '{"items":[]}' });
+  globalThis.fetch = world.fetch;
+  const empty = await call('poster', { cookies: { mf_s: await session() } });
+  assert.equal(empty.status, 200);
+  assert.deepEqual(empty.json.poster.queue, []);
+});
+
 test('only the fields the board draws pass', async () => {
   const r = await call('poster', { cookies: { mf_s: await session() } });
   const p = r.json.poster;
