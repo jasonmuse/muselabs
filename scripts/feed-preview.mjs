@@ -9,7 +9,9 @@
 // topic, and a new one arrives every 15 seconds (so it flows); anything you send is answered 12 seconds later (so
 // the inbox badge lights up); saving works until you stop it; the PRs panel has three made-up PRs. Add ?empty=1 to the page's address for a first visit.
 // The Hub shows the Dec 20, 2026 look (Stack, or One at a time) with made-up asks. For its other states: ?hub=none (nothing needs you),
-// ?hub=one (a single ask), ?hub=unchecked (the Conductor list could not be read), ?hub=old (the data was checked a while ago).
+// ?hub=one (a single ask), ?hub=unchecked (the Conductor list could not be read), ?hub=old (the data was checked a while ago),
+// ?hub=plain (three asks that came with no picture). The sample asks carry pictures the way muse-os scripts/hub.py files them
+// (--media): scripts/preview/sample-ask-*.jpg, drawings of made-up things.
 // The Queue (Hub › Queue, or /feed/#tab-queue) is a made-up queue that moves by itself: a job takes about a minute, so
 // something starts or finishes every few checks. Its other states: ?queue=stuck (a claim with nothing behind it, a file no
 // runner took, a computer that stopped taking jobs), ?queue=quiet (nothing running), ?queue=down (the route fails),
@@ -118,9 +120,11 @@ const HUB = (mode = '') => {
       ],
       questions: [
         { id: 'pond-quest~blurb', title: '🛒 Pick the store-page words for Pond Quest', line: 'Three made-up blurbs. B is my pick: it says what you do in its first line.', due: ahead(1), where: 'phone', minutes: 1, by: 'a sample chat', updated: min(50),
+          poster: 'done/sample-ask-store.jpg', media: [{ src: 'done/sample-ask-store.jpg', kind: 'image', w: 640, h: 360 }],
           options: [{ key: 'A', label: 'A cozy pond-hopping puzzle. Free, no ads, no rush.' }, { key: 'B', label: 'Hop between lily pads and solve tiny puzzles. Free, no ads.', star: true }, { key: 'C', label: 'Frogs, lanterns and one very small flood.' }] },
         { id: 'reel~no007', title: '🎬 OK the sample reel No.007?', line: 'A 24-second made-up reel about a glowing pixel critter. It posts tomorrow at 9pm if you say OK.', due: ahead(1), where: 'phone', minutes: 2, by: 'a sample chat', updated: min(20),
-          poster: 'pictures/sample-story-2.jpg', clip: 'done/sample-pr.mp4', options: [{ key: 'A', label: 'Post it', star: true }, { key: 'B', label: 'Ask for changes' }, { key: 'C', label: 'Hold it' }] },
+          poster: 'done/sample-ask-reel.jpg', clip: 'done/sample-ask-reel.mp4', media: [{ src: 'done/sample-ask-reel.mp4', kind: 'video', poster: 'done/sample-ask-reel.jpg', w: 360, h: 640 }], tap: 'Post it queues the reel for tomorrow at 9pm. The other two stop it.',
+          options: [{ key: 'A', label: 'Post it', star: true }, { key: 'B', label: 'Ask for changes' }, { key: 'C', label: 'Hold it' }] },
         { id: 'demo-q', title: 'Which sample color?', line: 'No rush.', options: [{ key: 'A', label: 'Teal', star: true }, { key: 'B', label: 'Violet' }], noRush: true, by: 'a sample chat', updated: min(60 * 30) },
       ],
       prs: [
@@ -130,6 +134,7 @@ const HUB = (mode = '') => {
         { id: 'sample-site~12', repo: 'you/sample-site', n: 12, title: 'Pretend shop page', url: 'https://github.com/' },
       ],
       ship: [], open: [],
+      pictures: { 'sample-try-build': { poster: 'done/sample-ask-phone-2.jpg', clip: '', tap: 'Done tells Muse OS the widget looks right. A note says what is off.', media: [{ src: 'done/sample-ask-phone-1.jpg', kind: 'image', w: 390, h: 844 }, { src: 'done/sample-ask-phone-2.jpg', kind: 'image', w: 390, h: 844 }] } },
       notes: [
         { id: 'n1', at: min(18), kind: 'thought', text: 'a made-up note: can the sample list be shorter?', state: 'working' },
         { id: 'n3', at: min(200), kind: 'thought', text: 'a pretend idea that was passed on', state: 'declined', answeredAt: min(150) },
@@ -162,12 +167,20 @@ const HUB = (mode = '') => {
     },
     working: { sessions, jobs: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'muse-pro', started: min(4), eta: '~4 min', progress: 0.3 }] },
   };
-  // The Hub's other states (the page's address says which: ?hub=none | one | unchecked | old).
+  // The Hub's other states (the page's address says which: ?hub=none | one | unchecked | old | plain).
   const h = out.hub;
   if (mode === 'none') { h.needs = []; h.startHere = []; h.steps = []; h.questions = []; h.prs = []; h.asks = { ...h.asks, hub_only: [], canonical_old: [], checking: [] }; }
   if (mode === 'one') { h.needs = []; h.startHere = []; h.steps = []; h.questions = h.questions.filter((q) => q.id === 'reel~no007'); h.prs = []; h.asks = { ...h.asks, hub_only: ['reel~no007'], canonical_old: [], checking: [] }; }
   if (mode === 'unchecked') { h.needs = null; h.startHere = null; h.activity = null; h.asks = null; }
-  if (mode === 'old') { h.as_of = min(52); h.asks = { ...h.asks, as_of: min(52), canonical_at: min(70) }; }
+  if (mode === 'old') { h.as_of = min(52); h.activity = { ...h.activity, generated_at: min(52) }; h.asks = { ...h.asks, as_of: min(52), canonical_at: min(70) }; } // the list itself is 52 min old: the chip says STALE and the page's banner says so in words
+  // ?hub=plain: three asks that came with no picture at all (a step with its steps, a quick pick, a sit-down), to see what a card says by itself.
+  if (mode === 'plain') {
+    h.pictures = null; h.prs = [];
+    h.needs = h.needs.filter((n) => n.id === 'sample-sign-in' || n.id.startsWith('sample-old')); h.startHere = [{ ids: ['sample-sign-in'], rank: 1 }];
+    h.steps = h.steps.filter((x) => x.id === 'demo~tonight' || /~later/.test(x.id)).map((x) => (x.id === 'demo~tonight' ? { ...x, due: ahead(0), how: ['Open the sample site and sign in', 'Pick a name for the channel (anything, it can change)', 'Upload the round picture from your camera roll', 'Tap Create, then ✓ here'] } : x));
+    h.questions = h.questions.filter((q) => q.id === 'demo-q').map((q) => ({ ...q, due: ahead(1), noRush: false, line: 'For the made-up buttons. Teal is my pick: it reads best on the dark page.' }));
+    h.asks = { ...h.asks, canonical_old: [], checking: [] };
+  }
   return out;
 };
 const BUILDS = [{ repo: 'sample-app', title: 'Deploy: new icons', what: 'Deploy', started: min(2), url: 'https://github.com/' }];
@@ -298,10 +311,12 @@ const replies = [
 ];
 const saved = [];
 const sha = (c) => c.repeat(40);
+// A sample PR's own pictures (the ones in its description), where they are drawings of the thing and not a color wash.
+const PR_PICS = { 'tiny-game#7': ['sample-ask-level-1.jpg', 'sample-ask-level-2.jpg'] };
 const prs = [
   { repo: 'muselabs', number: 19, title: 'Muse Feed: a PRs panel, Merge with a passkey, and a Stream with the newest on top', url: 'https://github.com/', draft: false, ci: 'passing', mergeable: 'yes', sha: sha('a'), methods: ['squash'], updated: min(5), media: ['video', 'image', 'image', 'image'] },
   { repo: 'sample-app', number: 42, title: 'A made-up fix for a made-up bug', url: 'https://github.com/', draft: true, ci: 'running', mergeable: 'checking', sha: sha('b'), methods: ['squash', 'merge'], updated: min(30), media: ['image', 'image'] },
-  { repo: 'tiny-game', number: 7, title: 'A pretend level select screen', url: 'https://github.com/', draft: false, ci: 'failing', mergeable: 'conflicts', sha: sha('c'), methods: ['merge'], updated: min(120) },
+  { repo: 'tiny-game', number: 7, title: 'A pretend level select screen', url: 'https://github.com/', draft: false, ci: 'passing', mergeable: 'yes', sha: sha('c'), methods: ['merge'], updated: min(120), media: ['image', 'image'] },
   { repo: 'pond-radio', number: 3, title: 'A pretend fix that GitHub turns down (to see a merge that didn’t land)', url: 'https://github.com/', draft: false, ci: 'running', mergeable: 'yes', sha: sha('d'), methods: ['squash'], updated: min(200), refuse: true },
   { repo: 'sample-site', number: 12, title: 'A made-up page tweak below the others', url: 'https://github.com/', draft: false, ci: 'passing', mergeable: 'yes', sha: sha('e'), methods: ['squash'], updated: min(240) },
 ];
@@ -587,7 +602,7 @@ async function api(req, res, path, url) {
   if (req.method === 'GET' && (path === 'thumb' || path === 'pr-media')) {
     let file = null;
     if (path === 'thumb') { const st = Object.values(stories).flat().find((x) => x.id === url.searchParams.get('id')); file = st && st.image; }
-    else { const pr = prs.find((x) => x.repo === url.searchParams.get('repo') && x.number === Number(url.searchParams.get('n'))); const i = Number(url.searchParams.get('i')); const k = pr && pr.media && pr.media[i]; file = k === 'video' ? 'sample-pr.mp4' : k ? `sample-story-${(i % 6) + 1}.jpg` : null; }
+    else { const pr = prs.find((x) => x.repo === url.searchParams.get('repo') && x.number === Number(url.searchParams.get('n'))); const i = Number(url.searchParams.get('i')); const k = pr && pr.media && pr.media[i]; file = k === 'video' ? 'sample-pr.mp4' : k ? (PR_PICS[`${pr.repo}#${pr.number}`] || [])[i] || `sample-story-${(i % 6) + 1}.jpg` : null; }
     if (!file) return json(res, 404, { error: 'not_found' });
     await new Promise((done) => { setTimeout(done, 200 + Math.random() * 600); }); // pictures arrive at their own pace
     const data = await readFile(fileURLToPath(new URL(`./preview/${file}`, import.meta.url)));

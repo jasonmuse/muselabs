@@ -214,8 +214,11 @@ test('queue view: Next up is one numbered line in the route\'s order, and each r
   assert.match(line[5].textContent, /backup-photos🖥️ Mac$/);
   assert.match(line[6].textContent, /💻 muse-pro · priority 99 · not before /, 'a job that waits for its time is not marked as next');
   assert.match(line[7].textContent, /🤖 Tampa PC \(bot\) · priority 95 · runs after night-review$/);
-  // In the folder, and not in the runners' line: said apart, with the reason, and with no place number.
+  // In the folder, and not in the runners' line: said apart, with the reason, and with no place number. They are nobody's
+  // tap, so they fold into one plain line (Dec 30, 2026: the open panel read as a list of problems for him).
   const others = sec.querySelector('.q-others');
+  assert.match(foldOf(b.view, 'queue-others').querySelector('.hub-fold-head').textContent, /^↪️ Not for these computers · 21 can’t run until an agent fixes its file/);
+  assert.doesNotMatch(sec.textContent, /In the folder, but not in the runners/);
   assert.equal(others.querySelectorAll('.q-n').length, 0);
   assert.deepEqual(others.querySelectorAll('.q-next').map((r) => r.textContent), [
     '↪️onyx-sweep🖥️ Onyx VM · Onyx runs this one itself.',

@@ -230,7 +230,14 @@
         rows.length > FEW.next ? fold('queue-line', [el('span', { class: 'hub-h', text: 'The rest of the line' }), el('span', { class: 'faint', text: `${rows.length - FEW.next} more` })], list(rows.slice(FEW.next))) : null));
     } else kids.push(el('p', { class: 'hub-now-empty faint', text: 'Nothing is waiting in line. A job shows here the moment it is queued.' }));
     if (q.partial) kids.push(el('p', { class: 'hub-sub', text: 'Some set-aside jobs could not be read just now, so part of this line is the vault’s last snapshot.' }));
-    if (others.length) kids.push(el('div', { class: 'hub-panel q-panel q-others' }, el('h4', { text: 'In the folder, but not in the runners’ line' }), el('ul', { class: 'hub-now-list flat hub-jobs', role: 'list' }, others.map((r) => nextRow(r, 0, false)))));
+    // Jobs that sit in the folder and no runner picks up: Onyx runs them itself, or their settings name a runner that does not
+    // exist (an agent fixes the file). None of them is his to do, so they fold into one plain line (Dec 30, 2026: as an open
+    // panel under "In the folder, but not in the runners' line" they read as a list of problems for him).
+    if (others.length) {
+      const stuck = others.filter((r) => str(r.skip)).length;
+      kids.push(el('div', { class: 'q-others' }, fold('queue-others', [el('span', { class: 'hub-h', text: `↪️ Not for these computers · ${others.length}` }), el('span', { class: 'faint', text: stuck ? `${stuck} can’t run until an agent fixes ${stuck === 1 ? 'its' : 'their'} file` : 'run another way, nothing to do' })],
+        el('ul', { class: 'hub-now-list flat hub-jobs', role: 'list' }, others.map((r) => nextRow(r, 0, false))))));
+    }
     // The ready backlog: parked jobs a refill promotes as the line empties. It is the vault's own snapshot, so it carries its age.
     const ready = Math.max(Number(parked.ready) || 0, backlog.length); const total = Number(parked.total) || 0;
     if (ready || total) {

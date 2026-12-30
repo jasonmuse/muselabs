@@ -714,6 +714,7 @@
     if (window.MuseHub) window.MuseHub.apply(data.hub || data.working ? { ...(data.hub || {}), working: data.working || null, doneCards: data.done && Array.isArray(data.done.cards) ? data.done.cards.slice(0, 40).map((c) => ({ id: c.id, emoji: c.emoji, title: c.title, project: c.project, at: c.at })) : [] } : null, replies, instant);
     for (const t of Object.values(window.MuseTabs || {})) if (t && t.apply) t.apply(data, replies, instant);
     stateAt = str(data.hub && data.hub.activity && data.hub.activity.generated_at); paintFresh(); setStatus();
+    setLookPrs(data.hub); paintPrsBadge(); if (!$('#prs').hidden) paintPrs();
     const arrived = first ? [] : [...items.keys()].filter((id) => !had.has(id));
     lastNew = arrived.length;
     if (lastNew) newSince = { n: lastNew, at: now() };
@@ -769,6 +770,10 @@
     const bad = everLoaded && (f.band === 'stale' || f.band === 'unknown');
     line.textContent = everLoaded ? f.label : '';
     line.dataset.band = everLoaded ? f.band : 'none';
+    // Today and Agents print this same age, from this same stamp, right under the header (the Hub's chip, the agents' tag),
+    // and Queue prints the age of its own, different data. So on those views this line stands down: one statement of
+    // age per screen, never two that disagree (Dec 30, 2026).
+    line.hidden = ['hub', 'conductor', 'queue'].includes($('#tabs').dataset.tab);
     if (bad) $('#stale-banner').textContent = f.band === 'unknown' ? 'The Muse OS data has no update time, so it may be old.' : `The Muse OS data is ${f.ageMin} minutes old, so some of this may have moved.`;
     reveal(wrap, bad);
   }
@@ -785,7 +790,10 @@
         // "Live" is the data's claim, not the connection's: when the state behind the page isn't under 5 minutes old the
         // line says "Synced" (the page did reach the API), so it never says LIVE above a STALE label (Dec 20, 2026).
         const lead = window.MuseUI && window.MuseUI.freshness && window.MuseUI.freshness(stateAt).band === 'live' ? 'Live' : 'Synced';
-        label = syncing ? `${lead} · checking…` : refreshing() ? `${lead} · fresh one coming` : brought ? `${lead} · ${newSince.n} new` : !syncedAt || now() - syncedAt < 60e3 ? `${lead} · just now` : `${lead} · ${ago(syncedAt)}`;
+        // The views that print the age of their own data (the Hub's chip, the agents' tag, the Queue's line) keep only the
+        // word up here: "just now" beside "data 4 min old" read as two ages for one page (Dec 30, 2026).
+        const ownAge = ['hub', 'conductor', 'queue'].includes($('#tabs').dataset.tab);
+        label = syncing ? `${lead} · checking…` : refreshing() ? `${lead} · fresh one coming` : brought ? `${lead} · ${newSince.n} new` : ownAge ? lead : !syncedAt || now() - syncedAt < 60e3 ? `${lead} · just now` : `${lead} · ${ago(syncedAt)}`;
       }
     }
     $('#statusline').dataset.mode = mode;
@@ -1563,9 +1571,26 @@
     paintPrsBadge();
     if (!$('#prs').hidden) paintPrs();
   }
+  // The badge counts the pull requests that need his look, the ones Muse OS put on the Hub for him (Dec 30, 2026: it counted
+  // every open PR and read 40, nearly all of them agents' drafts still being worked on). The sheet says both numbers in
+  // words, lists his first, and marks them.
+  let lookPrs = new Set();
+  const lookKey = (repo, n) => `${str(repo).split('/').pop()}#${Number(n)}`;
+  function setLookPrs(hub) {
+    const next = new Set();
+    for (const p of arr(hub && hub.prs)) if (p && p.needsYou) next.add(lookKey(p.repo || str(p.id).split('~')[0], p.n));
+    for (const n of arr(hub && hub.needs)) { const ap = n && n.approval; if (ap && ap.kind === 'merge' && ap.repo && ap.pr) next.add(lookKey(ap.repo, ap.pr)); }
+    lookPrs = next;
+  }
+  const needsLook = (p) => lookPrs.has(lookKey(p.repo, p.number));
   function paintPrsBadge() {
-    const n = prs ? prs.length : 0; const b = $('#prs-badge');
-    $('#prs-btn').setAttribute('aria-label', n ? `Pull requests: ${n} open` : 'Pull requests');
+    const all = prs ? prs.length : 0; const n = prs ? prs.filter(needsLook).length : 0; const b = $('#prs-badge');
+    const rest = all - n;
+    // The rest are not all drafts: some are finished and an agent merges them itself (they only reach him). Either way, not his.
+    const yours = n ? `${n} ${n === 1 ? 'needs' : 'need'} your look` : 'None needs your look';
+    const theirs = !rest ? '' : n ? `The other ${rest} ${rest === 1 ? 'is' : 'are'} the agents’ to finish and merge.` : `${rest === 1 ? 'The one open is' : `All ${rest} are`} the agents’ to finish and merge.`;
+    $('#prs-btn').setAttribute('aria-label', all ? `Pull requests: ${yours}${rest ? `, ${rest} more ${rest === 1 ? 'is' : 'are'} the agents’ to finish` : ''}` : 'Pull requests');
+    $('#prs-sub').textContent = all ? `${yours}. ${theirs}${theirs ? ' ' : ''}Ready and Merge happen right here.` : 'Your open PRs, live from GitHub. Ready and Merge happen right here, with no Muse OS turn.';
     if (n) { b.textContent = n > 99 ? '99+' : String(n); if (b.hidden) showSoftly(b); } else if (!b.hidden) hideSoftly(b);
   }
   const prNotes = {
@@ -1605,7 +1630,7 @@
   }
   const prNodes = new Map();
   function prNode(p) {
-    const sig = JSON.stringify([p, prWhy.get(prKey(p)) || '']);
+    const sig = JSON.stringify([p, prWhy.get(prKey(p)) || '', needsLook(p)]);
     const had = prNodes.get(prKey(p));
     if (had && (had.sig === sig || merging.has(prKey(p)) || justMerged(p))) return had.node; // (mid-merge: the card stays as it is)
     const ci = { passing: ['ok', 'CI passing'], failing: ['bad', 'CI failing'], running: ['wait', 'CI running'], none: ['', 'No CI'] }[p.ci] || ['', 'No CI'];
@@ -1617,6 +1642,7 @@
       el('div', { class: 'pr-title', text: p.title }),
       prMedia(p),
       el('div', { class: 'pr-chips' },
+        needsLook(p) ? el('span', { class: 'chip you', text: '👀 Needs your look' }) : null,
         el('span', { class: `chip ${p.draft ? 'wait' : 'ok'}`, text: p.draft ? 'Draft' : 'Ready' }),
         el('span', { class: `chip ${ci[0]}`, text: ci[1] }),
         el('span', { class: `chip ${mg[0]}`, text: mg[1] })),
@@ -1638,7 +1664,7 @@
       list.replaceChildren(...[0, 1, 2].map((i) => el('li', { class: 'pr skel', 'aria-hidden': 'true', style: `--i:${i}` }, el('div', { class: 'sk sk-tag' }), el('div', { class: 'sk sk-title' }), el('div', { class: 'sk sk-line short' }))));
       return;
     }
-    const want = prs.map(prNode); const keep = new Set(want);
+    const want = [...prs].sort((a, b) => Number(needsLook(b)) - Number(needsLook(a))).map(prNode); const keep = new Set(want); // his first, the rest in GitHub's order
     const before = reduced ? null : new Map([...list.querySelectorAll('.pr[data-key]:not(.leaving)')].map((n) => [n, n.getBoundingClientRect().top]));
     for (const n of [...list.children]) {
       if (keep.has(n)) continue;
@@ -2073,6 +2099,9 @@
   const seeSoon = () => { clearTimeout(seenTimer); seenTimer = setTimeout(markSeen, 900); };
   function openInbox() {
     if (!$('#inbox').hidden) return;
+    // The badge is answers he has not read yet (it stops at "9+"); the sheet says the real number and where they are.
+    const fresh = unseen().length;
+    $('#inbox-sub').textContent = fresh ? `${fresh} new ${fresh === 1 ? 'answer' : 'answers'} since you last looked, marked “new” below. Everything you sent Muse OS is here too.` : 'Everything you sent Muse OS, and what came back.';
     paintInbox();
     $('#inbox-list').scrollTop = 0;
     showSoftly($('#inbox')); $('#inbox-close').focus({ preventScroll: true });
@@ -2106,7 +2135,7 @@
       if (tab === 'stream') { paintTopics(); openStream(); } else { stopDrip(); if (!opening) scrollTo({ top: tab === 'feed' ? feedY : 0, behavior: 'instant' }); }
       if (tab === 'hub' && window.MuseHub) window.MuseHub.shown();
       const extra = window.MuseTabs && window.MuseTabs[tab]; if (extra && extra.shown) extra.shown();
-      placeThumb(); paintNewPill(); paintStreamDot();
+      placeThumb(); paintNewPill(); paintStreamDot(); paintFresh(); setStatus();
     };
     if (instant) { go(); return; }
     const root = document.documentElement;
@@ -2863,7 +2892,7 @@
   // muselabs.app/feed#home (🏠 Home mode, the heads-up text links here): the Hub, scrolled to Unblock.
   addEventListener('hashchange', () => { if (!signedIn) return; if (location.hash === '#home') setTab('hub'); else if (hashTab() && hashTab() !== tab) setTab(hashTab()); });
   window.MuseNav = { go: (name) => { if (TABS.includes(name)) setTab(name); } }; // (what the pages use to open another: a door button, never a tab's own button)
-  window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), liveBuilds: () => builds, refreshPrs: () => loadPrs(), check: () => load() };
+  window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, zoom: (list, i) => { if (Array.isArray(list) && list.length) openLightbox(list, Math.min(Math.max(0, Number(i) || 0), list.length - 1)); }, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), liveBuilds: () => builds, refreshPrs: () => loadPrs(), check: () => load() };
   setStatus(); boot();
   if (back) { // boot() has put the saved feed on screen by now: back to the same place, with the same words up top
     if (back.y > 0) scrollTo({ top: back.y, behavior: 'instant' });

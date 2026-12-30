@@ -91,3 +91,16 @@ test('the pill glides in 200–450 ms and is not animated at all with Reduce Mot
   assert.match(CSS, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\*, \*::before, \*::after \{ transition: none !important; \}/, 'Reduce Motion turns transitions off');
   assert.match(APP, /if \(!animate \|\| reduced\) \{ seg\.scrollLeft = left; return; \}/, "the bar's own scroll honours Reduce Motion");
 });
+
+// Dec 30, 2026: on Moo's phone the page sits in a column narrower than the screen (a strip of system buttons beside it), so
+// rules that asked the screen's width were wrong: the fifth Hub view wrapped onto a second row and the greeting was cut short.
+test('the sub-tabs stay on one row and size by the column they sit in, not the screen; so does the header', () => {
+  assert.match(rule('.subnav'), /container:\s*subnav\s*\/\s*inline-size/);
+  assert.match(rule('.subseg'), /flex-wrap:\s*nowrap/, 'a row of views never wraps onto a second row');
+  assert.match(rule('.subseg'), /overflow-x:\s*auto/, 'if they truly cannot fit, the row slides');
+  const hub = rule('.subseg[data-parent="hub"] .sub-tab');
+  assert.match(hub, /padding:\s*0 10px;\s*padding:\s*0 clamp\([^)]*cqi[^)]*\)/, 'the pills tighten with the column (a plain size first, for a browser without cqi)');
+  assert.match(rule('.top'), /container:\s*top\s*\/\s*inline-size/);
+  assert.match(CSS, /@container top \(min-width: 440px\) \{ \.fresh \{/, 'the Fresh feed label shows by the header’s own width');
+  assert.doesNotMatch(CSS, /@media \(min-width: 440px\) \{ \.fresh \{/);
+});

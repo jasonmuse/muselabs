@@ -428,68 +428,11 @@
     return fold('projects', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🎮' }), 'Projects'), el('span', { class: 'faint', text: movingBits.length ? movingBits.join(' · ') : 'the board has the rest' })], parts);
   }
 
-  // ---------- 🖥️ Jobs: what Muse Runner is doing on the Mac and muse-pro (Moo, Dec 9: "a Jobs panel") ----------
-  // One fold, one row per job, grouped by computer: what's running now (live from Jobs/running, with how long), what's
-  // next in line (Jobs/*.md, with a "not before" time when it has one), then what's parked and the last few finished
-  // (✅ or ❌ with its first result line). Every row opens its job file. Nothing here needs a tap, so it stays folded.
+  // ---------- 🖥️ Jobs: what Muse Runner is doing (Moo, Dec 9: "a Jobs panel") ----------
+  // The panel is the Queue view now (site/feed/queue.js, Dec 29, 2026): it reads the job folders themselves, live. The fold
+  // that sat on this page drew the same jobs from hub.json's older copy, so the two could disagree; Today keeps one door to
+  // Queue instead (rest(), below). Working now, at the top, still names what is running and what is next.
   const MACHINE = { bot: ['🤖', 'Tampa PC (bot)'], mac: ['🖥️', 'Mac'], 'muse-pro': ['💻', 'muse-pro'], 'onyx-vm': ['🖥️', 'Onyx VM'], any: ['✨', 'Whichever is free'] };
-  const machineOf = (j) => str(j.machine).toLowerCase().trim() || 'any';
-  const notBefore = (v) => { const t = ms(v); return t && t > Date.now() ? `not before ${new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''; };
-  // A row's transition name is its job's id alone, so a job moving from in line to running glides as one row. If
-  // the same id shows twice at once (finished, and queued again), those two keep their kind in the name instead.
-  function jobRow(j, kind, twice) {
-    const done = kind === 'done';
-    const sub = kind === 'running' ? [j.started ? `running for ${long(j.started)}` : 'running', str(j.by)]
-      : kind === 'waiting' ? [notBefore(j.notBefore) || 'next in line', str(j.by)]
-        : kind === 'parked' ? [j.byRunner ? 'parked by the runner' : 'parked', str(j.by)]
-          : [ago(j.finished), str(j.result).split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '']; // (the result's first line)
-    const id = str(j.id) || `${str(j.machine)}${str(j.title)}`;
-    const name = twice && twice.has(id) ? `${kind}${id}` : id;
-    return el('li', { class: `hub-job ${kind}${done && j.ok === false ? ' bad' : ''}`, style: `view-transition-name: jb-${vt(name)}` },
-      kind === 'running' ? el('span', { class: 'hub-pulse', 'aria-hidden': 'true' })
-        : el('span', { class: 'hub-job-e', 'aria-hidden': 'true', text: done ? (j.ok === false ? '❌' : '✅') : kind === 'parked' ? '💤' : '⏳' }),
-      el('div', { class: 'hub-now-main' },
-        el('p', { class: 'hub-now-title' }, linkOr(j.url, str(j.title) || str(j.id))),
-        el('p', { class: 'hub-now-sub', text: sub.filter(Boolean).join(' · ') })));
-  }
-  function jobsPanel() {
-    const j = (hub && hub.jobs) || {};
-    const act = (hub && hub.activity) || null;
-    const running = nowItems().jobs;
-    // Waiting and the parked count prefer Conductor state (the lane's refresh, about every 20 min)
-    // over hub.json's jobs snapshot: that snapshot is written by a different sync and ran a day
-    // stale on Dec 16, 2026, showing "none running · nothing in line" while jobs were actually
-    // waiting (G-22). hub.json's own rows are the fallback when there is no state.
-    const stateWaiting = act ? Object.entries(act.queues || {}).flatMap(([m, q]) => arr(q.waiting_titles).map((t) => ({ id: `state-${m}-${t}`, title: t, machine: m }))) : [];
-    const waiting = stateWaiting.length ? stateWaiting : arr(j.waiting);
-    const parked = arr(j.parked);
-    const parkedCount = act && act.parked_total != null ? Math.max(act.parked_total, parked.length) : parked.length;
-    // Finished lately: the state's last-hour finishes first (fresh), then hub.json's own done rows.
-    const doneFresh = act ? arr(act.recent).map((r) => ({ id: `done-${r.time}-${r.title}`, title: r.title, machine: r.machine, finished: r.time, result: '', ok: true })) : [];
-    const doneTitles = new Set(doneFresh.map((x) => str(x.title)));
-    const done = [...doneFresh, ...arr(j.done).filter((x) => !doneTitles.has(str(x.title)))].slice(0, 5);
-    if (!running.length && !waiting.length && !parkedCount && !done.length) return null;
-    const seen = new Set(); const twice = new Set();
-    for (const x of [...running, ...waiting, ...parked, ...done]) { const id = str(x.id) || `${str(x.machine)}${str(x.title)}`; if (seen.has(id)) twice.add(id); seen.add(id); }
-    const row = (x, kind) => jobRow(x, kind, twice);
-    const order = [...new Set(['bot', 'mac', 'muse-pro', ...running.map(machineOf), ...waiting.map(machineOf), 'any'])];
-    const machines = order.map((m) => {
-      const run = running.filter((x) => machineOf(x) === m); const wait = waiting.filter((x) => machineOf(x) === m);
-      if (!run.length && !wait.length) return null;
-      const [icon, name] = MACHINE[m] || ['🖥️', m];
-      return el('div', { class: 'hub-group' },
-        el('h4', {}, `${icon} ${name}`, el('span', { class: 'faint', text: ` · ${[run.length && `${run.length} running`, wait.length && `${wait.length} in line`].filter(Boolean).join(' · ')}` })),
-        el('ul', { class: 'hub-now-list flat hub-jobs' }, run.map((x) => row(x, 'running')), wait.map((x) => row(x, 'waiting'))));
-    }).filter(Boolean);
-    const parts = [...machines];
-    if (!machines.length) parts.push(el('p', { class: 'faint hub-jobs-quiet', text: 'Nothing running or in line this minute. The runners take jobs the moment they land; a job shows here as soon as it is queued.' }));
-    if (parked.length || parkedCount) parts.push(fold('jobs-parked', [el('span', { class: 'hub-h', text: `💤 Parked · ${parkedCount}` }), el('span', { class: 'faint', text: parkedCount > parked.length ? `${parked.length} listed here · the full list lives in the vault` : 'waiting for a day or a go' })], parked.length ? el('ul', { class: 'hub-now-list flat hub-jobs' }, parked.map((x) => row(x, 'parked'))) : el('p', { class: 'faint', text: 'Parked jobs wait in Jobs/later for their day or a go.' })));
-    if (done.length) parts.push(fold('jobs-done', [el('span', { class: 'hub-h', text: 'Finished lately' }), el('span', { class: 'faint', text: done[0].finished ? `last ${ago(done[0].finished)}` : '' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, done.map((x) => row(x, 'done')))));
-    const bits = [running.length ? `${running.length} running` : 'none running', waiting.length && `${waiting.length} in line`, parkedCount && `${parkedCount} parked`].filter(Boolean);
-    // This fold is the agents' last report (about every 20 minutes). The Queue view reads the job folders themselves, live.
-    parts.push(el('button', { type: 'button', class: 'btn small hub-door', text: 'Open the live queue ›', onclick: () => goTab('queue') }));
-    return fold('jobs', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🖥️' }), 'Jobs'), el('span', { class: 'faint', text: bits.join(' · ') })], parts);
-  }
 
   // ---------- 💬 one box; his notes fold under it (in flight first); answered ones leave after 3 days ----------
   const NOTE_KEEP_MS = 3 * 864e5;
@@ -551,7 +494,7 @@
   const SLOTS = 3;
   const SOON_MS = 48 * 3600e3;
   const PENGUIN = '/feed/penguin-16.png'; // the feed's own sprite (the Muse Penguin is one design: never redrawn)
-  const KIND_EMOJI = { q: '🙋', step: '✅', need: '⭐', pr: '🔀', ship: '🚀' };
+  const KIND_EMOJI = { q: '🙋', step: '👉', need: '⭐', pr: '🔀', ship: '🚀' }; // (a step's mark was ✅ until Dec 30, 2026: it read as "already done")
   const FIRST_EMOJI = /^((?:\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*)\s*)/u;
   const MIN_TAIL = /\s*·\s*~(\d+)\s*min\s*$/i;
   const WHERE_SHORT = { phone: 'phone', anywhere: '', 'muse-pro': 'muse-pro', mac: 'Mac' };
@@ -674,12 +617,12 @@
     const lr = (a) => (a.aging === 'check' && verdict(a) !== 'kept' ? 0 : a.dueAt ? 1 : 2);
     const later = live.filter((a) => !today.includes(a)).sort((a, b) => lr(a) - lr(b) || (a.dueAt || 9e15) - (b.dueAt || 9e15) || gi(a) - gi(b) || b.at - a.at);
     const nextDue = later.map((a) => a.dueDay).filter((d) => d && d >= new Date().toLocaleDateString('en-CA')).sort()[0] || '';
-    const when = str(hub.asks && hub.asks.canonical_at) || str(hub.activity && hub.activity.generated_at);
-    const stale = ms(when) && Date.now() - ms(when) > 30 * 60e3 ? `The Conductor list is ${long(when)} old, so some of this may have moved.` : '';
+    // (No "the list is N old" line here any more. It counted from hub.json's copy of the Conductor's stamp, asks.canonical_at,
+    // which only moves when hub.py reconciles, so on Dec 30, 2026 it read "6 h 52 min old" beside a chip that said 12 min.)
     colorAsks(today);
     let at = today.findIndex((a) => a.id === deckId);
     if (at < 0) { at = 0; deckId = today[0] ? today[0].id : ''; }
-    return { canonical, today, later, nextDue, checked: checkedInfo(), stale, deckAt: at, now: nowItems(), done: doneRows() };
+    return { canonical, today, later, nextDue, checked: checkedInfo(), deckAt: at, now: nowItems(), done: doneRows() };
   }
   // The count is the length of the list under it. With no Conductor list at all, no number is invented.
   const headline = (m) => (m.canonical ? (m.today.length ? (m.today.length === 1 ? '1 needs you' : `${m.today.length} need you`) : 'Nothing needs you') : 'Things need you');
@@ -701,36 +644,83 @@
   const vaultLink = (u) => /^https:\/\/github\.com\/jasonmuse\/muse-os\/(blob|tree)\//.test(str(u));
   const OWN_MEDIA = /^(done|pictures)\/[A-Za-z0-9._-]{1,120}\.(jpe?g|png|webp|gif|mp4)$/;
   const VIDEO_EXT = /\.(mp4|webm|mov|m4v)(\?|#|$)/i;
-  // A picture or a clip with the ask. His own (done/ or pictures/) come through the feed's picture route; an outside https one
-  // is drawn only if the page's rules let it load, and a clip from outside opens as a link (this page plays only its own).
+  // 🖼️ Every ask shows the thing (Dec 30, 2026; Moo: "There's still no pictures in any of the entries so I can't easily see what
+  // I'm approving / looking at / going to need to do"). An ask's pictures and clips, in order: the ones filed with it (hub.json:
+  // media, or clip + poster), the ones attached to its id afterwards (hub.json `pictures`, which is how an ask on the Conductor
+  // list gets one), the Conductor item's own preview, and for a pull request the pictures in its description (the ones the
+  // PRs panel shows). Only this site's own files load here (done/ and pictures/ through the picture route, a PR's through
+  // pr-media); a link to somewhere else stays a link.
+  const picPath = (p) => `/feed/api/picture?path=${encodeURIComponent(p)}`;
+  const ownPath = (v) => { const p = str(v).trim(); return OWN_MEDIA.test(p) ? p : ''; };
+  const isClip = (p) => /\.mp4$/i.test(p);
+  const extraOf = (a) => { const all = hub && hub.pictures && typeof hub.pictures === 'object' ? hub.pictures : null; const x = all ? all[a.id] : null; return x && typeof x === 'object' ? x : null; };
+  // The pull request an ask is about (a PR row, or an approval whose yes is a merge), as [repo, number].
+  const prOf = (a) => { const ap = a.canon && a.canon.approval; return a.kind === 'pr' ? [repoOf(a.raw), Number(a.raw.n)] : ap && ap.kind === 'merge' && ap.repo && ap.pr ? [str(ap.repo).split('/').pop(), Number(ap.pr)] : null; };
+  // A step or question that is only about a pull request (its link, or the check that closes it) borrows that PR's pictures and
+  // nothing else: it stays the step it is, with its own buttons.
+  const PR_LINK = /^https:\/\/github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d{1,6})(?:[/?#]|$)/;
+  const PR_CHECK = /^pr:[\w.-]+\/([\w.-]+)#(\d{1,6})(?::|$)/;
+  const aboutPr = (a) => { const pr = prOf(a); if (pr) return pr; const x = a.raw && typeof a.raw === 'object' ? a.raw : {}; const m = PR_LINK.exec(str(x.url)) || arr(x.done_when).map((c) => PR_CHECK.exec(str(c))).find(Boolean); return m ? [m[1], Number(m[2])] : null; };
+  const livePr = (a, about = false) => { const pr = about ? aboutPr(a) : prOf(a); const h = host(); const list = pr && h && h.livePrs ? arr(h.livePrs()) : []; return pr ? list.find((p) => p && p.repo === pr[0] && Number(p.number) === pr[1]) || null : null; };
   function mediaOf(a) {
-    const x = a.raw; const c = a.canon || {};
-    const src = (v) => { const s = str(v).trim(); return OWN_MEDIA.test(s) ? { url: `/feed/api/picture?path=${encodeURIComponent(s)}`, own: true, video: /\.mp4$/i.test(s) } : safeUrl(s) ? { url: s, own: false, video: VIDEO_EXT.test(s) } : null; };
-    const vid = [x.clip, x.video, x.preview, x.image, c.preview].map(src).find((m) => m && m.video) || null;
-    const img = [x.poster, x.preview, x.image, c.preview].map(src).find((m) => m && !m.video) || null;
-    return vid || img ? { vid, img } : null;
+    const out = []; const at = new Map();
+    const add = (path, more) => {
+      if (!path) return;
+      if (!at.has(path)) { const made = { url: picPath(path), video: isClip(path), w: 0, h: 0, still: '', pr: false }; at.set(path, made); out.push(made); }
+      const m = at.get(path); if (!m || !more) return; // (null: that picture is already showing as a clip's first frame)
+      if (more.w && more.h && !m.w) { m.w = more.w; m.h = more.h; }
+      if (more.still && !m.still) m.still = more.still;
+    };
+    for (const src of [a.raw, extraOf(a), a.canon]) {
+      if (!src || typeof src !== 'object') continue;
+      for (const k of arr(src.media)) if (k && typeof k === 'object') add(ownPath(k.src), { w: Number(k.w) || 0, h: Number(k.h) || 0, still: ownPath(k.poster) && !isClip(ownPath(k.poster)) ? picPath(ownPath(k.poster)) : '' });
+      const all = [src.clip, src.video, src.poster, src.image, src.preview].map(ownPath).filter(Boolean);
+      const clip = all.find(isClip) || ''; const pic = all.find((p) => !isClip(p)) || '';
+      if (clip) { add(clip, { still: pic ? picPath(pic) : '' }); if (pic && !at.has(pic)) at.set(pic, null); } // that picture is the clip's first frame, not a second thing
+      else add(pic);
+    }
+    const p = livePr(a, true);
+    if (p) arr(p.media).slice(0, 8).forEach((kind, i) => out.push({ url: `/feed/api/pr-media?repo=${encodeURIComponent(p.repo)}&n=${Number(p.number)}&i=${i}`, video: kind === 'video', w: 0, h: 0, still: '', pr: true }));
+    return out.slice(0, 8);
   }
-  function poster(m) {
-    const box = el('div', { class: `hx-poster${m.vid ? ' vid' : ''}` });
-    if (m.img) {
-      const im = el('img', { class: 'hx-poster-img', src: m.img.url, alt: '', loading: 'lazy', decoding: 'async' });
-      im.addEventListener('error', () => { im.remove(); box.classList.add('miss'); }); // blocked or gone: the plain poster stays, never a broken box
+  // A clip filed with an ask is a reel (9:16) unless hub.py wrote its real shape down; a picture is taller than wide only when its shape says so.
+  const isTall = (m) => (m.w && m.h ? m.h > m.w * 1.15 : m.video && !m.pr);
+  const seenPics = new Set(); // pictures that have arrived once on this page: a redraw shows them at once, with no second fade
+  // One picture or clip in its frame. The frame has its shape before anything loads, so nothing jumps: the picture's own shape
+  // when hub.py wrote it down, else a wide 16:9 box the picture sits whole inside. A picture opens big on a tap. A clip plays
+  // right there on a tap, never by itself (a clip that is playing holds the page's redraws back, so it must be his choice).
+  function shot(m, zoom, title) {
+    const still = m.video ? m.still : m.url;
+    const known = !!still && seenPics.has(still);
+    const cls = `hx-shot${m.video ? ' vid' : ''}${isTall(m) ? ' tall' : ''}${still && !known ? ' wait' : ''}`;
+    const style = `--ar: ${m.w && m.h ? `${m.w} / ${m.h}` : isTall(m) ? '9 / 16' : '16 / 9'}`;
+    const box = m.video ? el('div', { class: cls, style }) : el('button', { type: 'button', class: cls, style, 'aria-label': `See it big: ${title}` });
+    if (still) {
+      const im = el('img', { class: `hx-shot-img${known ? ' in' : ''}`, src: still, alt: '', loading: 'lazy', decoding: 'async' });
+      im.addEventListener('load', () => { seenPics.add(still); im.classList.add('in'); box.classList.remove('wait'); });
+      im.addEventListener('error', () => { box.classList.remove('wait'); box.classList.add('miss'); im.remove(); if (!m.video) box.append(el('span', { class: 'hx-shot-miss', text: 'This picture didn’t load' })); }); // gone or too big: a plain frame that says so, never a broken box
       box.append(im);
     }
-    if (m.vid) {
-      const play = el('button', { type: 'button', class: 'hx-play', 'aria-label': 'Play the clip', text: '▶' });
-      play.addEventListener('click', async () => {
-        if (!m.vid.own) { window.open(m.vid.url, '_blank', 'noopener'); return; }
-        play.disabled = true; box.classList.add('loading');
-        try {
-          const r = await fetch(m.vid.url, { credentials: 'same-origin' }); if (!r.ok) throw new Error('clip');
-          const v = el('video', { class: 'hx-video', playsinline: true, controls: true, 'aria-label': 'The clip', src: URL.createObjectURL(await r.blob()) });
-          box.append(v); box.classList.add('playing'); v.play().catch(() => {});
-        } catch { play.disabled = false; box.classList.remove('loading'); toast('That clip couldn’t load. Try Open ↗.'); }
-      });
-      box.append(play);
-    }
+    if (!m.video) { box.addEventListener('click', () => { if (box.classList.contains('miss')) return; const h = host(); if (h && h.zoom) h.zoom(zoom, Math.max(0, zoom.indexOf(m.url))); else window.open(m.url, '_blank', 'noopener'); }); return box; }
+    const play = el('button', { type: 'button', class: 'hx-play', 'aria-label': `Play the clip: ${title}`, text: '▶' });
+    play.addEventListener('click', async () => {
+      play.disabled = true; box.classList.add('loading');
+      const fail = () => { play.disabled = false; box.classList.remove('loading', 'playing'); const v = box.querySelector('video'); if (v) v.remove(); toast('That clip couldn’t load. Try Open ↗.'); };
+      try {
+        let src = m.url; // a PR's clip streams from its own route; one of his own comes whole first (the picture route has no byte ranges, which a phone's player needs)
+        if (!m.pr) { const r = await fetch(m.url, { credentials: 'same-origin' }); if (!r.ok) throw new Error('clip'); src = URL.createObjectURL(await r.blob()); }
+        const v = el('video', { class: 'hx-video', playsinline: true, controls: true, 'aria-label': 'The clip', src });
+        v.addEventListener('error', fail);
+        box.append(v); box.classList.add('playing'); box.classList.remove('loading'); v.play().catch(() => {});
+      } catch { fail(); }
+    });
+    box.append(play);
     return box;
+  }
+  // The pictures of one ask, side by side: one fills the row; with more, the next one peeks in from the right and the row slides.
+  function strip(list, title) {
+    const zoom = list.filter((m) => !m.video).map((m) => m.url);
+    return el('div', { class: `hx-strip${list.length === 1 ? ' one' : ''}${list.length > 1 && list.every(isTall) ? ' talls' : ''}`, role: list.length > 1 ? 'group' : null, 'aria-label': list.length > 1 ? `${list.length} pictures of it. Slide for more.` : null }, list.map((m) => shot(m, zoom, title)));
   }
   // Answers shown as lines (A, B, C) when the sentences are too long for a button.
   const optsOf = (a) => {
@@ -738,14 +728,34 @@
     return raw.map((o) => (typeof o === 'string' ? { key: o, label: o } : { key: str(o && (o.key || o.label)), label: str(o && (o.label || o.key)), star: !!(o && o.star) })).filter((o) => o.label);
   };
   const longOpts = (opts) => opts.length > 1 && opts.some((o) => o.label.length > 30) && opts.every((o) => o.key.length <= 4);
-  function chipsOf(a, accent) {
-    const out = [];
+  // The first line of a card, in words: what kind of ask it is and what it costs him ("Do this · 3 min · phone"), with its date
+  // at the right. Until Dec 30, 2026 a card opened on an emoji tile and a row of chips, and nothing said what the card wanted.
+  function kindOf(a) {
+    const c = a.canon || {}; const ap = c.approval;
+    if (a.kind === 'ship') return 'Ship it';
+    if (a.kind === 'pr' || (ap && ap.kind === 'merge' && ap.repo && ap.pr)) return 'Merge';
+    if (a.kind === 'q') return optsOf(a).length > 1 ? 'Pick one' : 'Answer';
+    if (a.kind === 'step') return 'Do this';
+    if (c.class === 'approval' || ap) return optsOf(a).length > 1 ? 'Pick one' : 'Approve';
+    return { taps: 'Quick tap', decisions: 'Decide', sitting: 'Sit down for this', judging: 'Look and judge' }[a.group] || 'Do this';
+  }
+  // The small mark beside it: the ask's own emoji when its name starts with one, else the mark of its kind. (Every ask from the
+  // Conductor list used to get the same ⭐, so Later read as fifty stars in a row; now a quick tap and a sit-down look different.)
+  const KIND_MARK = { 'Ship it': '🚀', Merge: '🔀', 'Pick one': '🙋', Answer: '🙋', 'Do this': '👉', Approve: '👍', 'Quick tap': '👆', Decide: '🤔', 'Sit down for this': '🪑', 'Look and judge': '👀' };
+  const markOf = (a) => a.emoji || KIND_MARK[kindOf(a)] || KIND_EMOJI[a.kind];
+  function dueChip(a, accent) {
     const days = a.dueDay ? Math.round((Date.parse(`${a.dueDay}T12:00:00`) - Date.parse(`${new Date().toLocaleDateString('en-CA')}T12:00:00`)) / 864e5) : null;
-    if (a.dueDay) out.push(el('span', { class: `hx-chip ${accent || 'violet'}`, text: days < 0 ? `Was due ${dayText(a.dueDay)}` : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${dayText(a.dueDay)}` }));
-    else if (a.blocking) out.push(el('span', { class: 'hx-chip amber', text: 'Blocking' }));
+    if (a.dueDay) return el('span', { class: `hx-chip ${accent || 'violet'}`, text: days < 0 ? `Was due ${dayText(a.dueDay)}` : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${dayText(a.dueDay)}` });
+    return a.blocking ? el('span', { class: 'hx-chip amber', text: 'Blocking' }) : null;
+  }
+  function eyebrowOf(a, accent) {
+    const e = markOf(a);
     const short = a.where ? WHERE_SHORT[a.where] : '';
-    if (a.mins || short) out.push(el('span', { class: 'hx-chip', text: [a.mins ? `${a.mins} min` : '', short].filter(Boolean).join(' · ') }));
-    return out;
+    const facts = [a.mins ? `${a.mins} min` : '', short].filter(Boolean).join(' · ');
+    return el('div', { class: 'hx-eyebrow' },
+      el('span', { class: 'hx-kind' }, e === '🐧' ? el('img', { class: 'hx-kind-e', src: PENGUIN, alt: '', width: '16', height: '16' }) : el('span', { class: 'hx-kind-e', 'aria-hidden': 'true', text: e }), el('span', { class: 'hx-kind-t', text: kindOf(a) })),
+      facts ? el('span', { class: 'hx-facts', text: facts }) : null,
+      dueChip(a, accent));
   }
   function linkChips(a) {
     const x = a.raw; const c = a.canon || {}; const seen = new Set(); const out = [];
@@ -755,27 +765,58 @@
     add(u, vaultLink(u) ? '📄 Read the plan' : 'Open ↗');
     return out;
   }
-  function thingOf(a, hero, meta) {
+  // With no picture, an ask to do something draws its own first steps: what he is going to do, one line each (the whole
+  // how-to still opens under "Steps ›"). A question's or an approval's long notes are findings, not steps, so they stay folded.
+  function routeOf(a) {
+    if (a.kind !== 'step') return null;
+    const how = arr(a.raw.how).map((h) => str(h).trim()).filter(Boolean);
+    if (!how.length) return null;
+    const shown = how.slice(0, 3);
+    return el('ol', { class: 'hx-route', 'aria-label': 'What you will do' }, shown.map((h, i) => el('li', {}, el('i', { 'aria-hidden': 'true', text: how.length === 1 ? '→' : String(i + 1) }), el('span', {}, inline(h)))),
+      how.length > shown.length ? el('li', { class: 'more' }, el('i', { 'aria-hidden': 'true', text: '…' }), el('span', { text: `and ${plural(how.length - shown.length, 'more step')}, under Steps` })) : null);
+  }
+  // A pull request with no picture in its description still says where it stands, from GitHub itself: its checks and whether it can merge.
+  function prFacts(a) {
+    const p = livePr(a); if (!p) return [];
+    const ci = { passing: ['aqua', '✓ checks pass'], failing: ['amber', '✕ checks fail'], running: ['', 'checks running'] }[p.ci];
+    const can = p.mergeable === 'conflicts' ? ['amber', 'has conflicts'] : null;
+    return [p.draft ? ['', 'draft'] : null, ci || null, can].filter(Boolean).map(([cls, text]) => el('span', { class: `hx-chip${cls ? ` ${cls}` : ''}`, text }));
+  }
+  function thingOf(a, hero) {
     const x = a.raw; const c = a.canon || {};
     const lead = a.kind === 'pr' ? str(x.needsYou) : a.kind === 'ship' ? '' : a.kind === 'need' && !x.line ? str(c.unblocks) : str(x.line) || str(c.unblocks);
     const opts = optsOf(a); const lines = longOpts(opts);
-    const med = mediaOf(a);
-    const kids = [];
+    const list = mediaOf(a);
     const words = [];
     if (lead) words.push(el('p', { class: 'hx-lead' }, inline(lead)));
+    if (!list.length) words.push(routeOf(a));
     if (a.kind === 'ship' && arr(x.points).length) words.push(el('ul', { class: 'hx-points' }, arr(x.points).map((p) => el('li', {}, inline(str(p))))));
     if (lines) words.push(el('div', { class: 'hx-lines' }, opts.map((o) => el('div', { class: `hx-line${o.star ? ' star' : ''}` }, el('i', { text: o.key }), el('span', {}, o.label, o.star ? el('span', { class: 'hx-chip aqua', text: '⭐ my pick' }) : null)))));
-    const ap = c.approval;
-    if (ap && ap.kind === 'merge' && ap.repo && ap.pr) words.push(el('p', { class: 'hx-fine hub-approval-payload', text: `Merge ${ap.repo} #${ap.pr} · merging happens right here with your passkey` }));
     const chips = linkChips(a);
-    if (a.kind === 'pr') chips.unshift(el('span', { class: 'hx-chip', text: `🔀 ${repoOf(x)} #${x.n}` }));
-    if (med && med.vid) { kids.push(el('div', { class: 'hx-vid' }, poster(med), el('div', { class: 'hx-vtext' }, meta ? el('div', { class: 'hx-vmeta' }, meta) : null, words, chips.length ? el('div', { class: 'hx-chips' }, chips) : null))); }
-    else {
-      if (med) kids.push(poster(med));
-      kids.push(words, chips.length ? el('div', { class: 'hx-chips' }, chips) : null);
-    }
+    const pr = prOf(a);
+    if (pr) chips.unshift(el('span', { class: 'hx-chip', text: `🔀 ${pr[0]} #${pr[1]}` }), ...prFacts(a));
+    const chipRow = chips.length ? el('div', { class: 'hx-chips' }, chips) : null;
+    const said = words.flat(Infinity).filter(Boolean);
+    // One tall picture or reel sits beside its words (a phone screen beside its caption); anything else leads the card, edge to edge.
+    const side = list.length === 1 && isTall(list[0]);
+    const kids = side ? [el('div', { class: 'hx-vid' }, shot(list[0], list[0].video ? [] : [list[0].url], a.title), el('div', { class: 'hx-vtext' }, said, chipRow))]
+      : [list.length ? strip(list, a.title) : null, said, chipRow];
     const body = kids.flat(Infinity).filter(Boolean);
-    return body.length ? el('div', { class: `hx-thing${hero && med && med.vid ? ' stage' : ''}` }, body) : null;
+    return body.length ? el('div', { class: `hx-thing${list.length && !side ? ' pic' : ''}${hero && side ? ' stage' : ''}` }, body) : null;
+  }
+  // One line under the buttons: what his tap does. The ask's own words when it has them (hub.py --tap), else the plain rule for its kind.
+  function tapLine(a, specs) {
+    const c = a.canon || {}; const ap = c.approval; const extra = extraOf(a) || {};
+    const own = str(a.raw.tap) || str(extra.tap) || str(c.tap);
+    const open = specs.some((s) => s.href);
+    const pr = prOf(a); const what = pr ? `${pr[0]} #${pr[1]}` : 'it'; // (the card used to say this in a line of small print above the buttons)
+    const rule = a.kind === 'ship' ? 'Ship sends it out to everyone. Muse OS does the release and answers here.'
+      : a.kind === 'pr' ? `Merge adds ${what} to the project right here, with your passkey.${open ? ' Look ↗ shows it on GitHub first.' : ''}`
+        : pr ? `Approve · Merge adds ${what} to the project right here, with your passkey. Deny tells Muse OS to leave it.`
+          : a.kind === 'q' && specs.length > 1 ? 'Your pick goes straight to Muse OS, which acts on it.'
+            : a.kind === 'need' && (c.class === 'approval' || ap) ? (optsOf(a).length > 1 ? 'Your pick goes straight to Muse OS, which acts on it. Deny stops it.' : 'Approve lets Muse OS go ahead. Deny stops it.')
+              : open ? 'Open ↗ takes you there. Tap Done once you have done it, and it leaves your list.' : 'Done means you did it. It leaves your list and Muse OS carries on.';
+    return el('p', { class: 'hx-tap' }, el('b', { text: 'Your tap' }), el('span', {}, inline(own || rule)));
   }
   // The buttons. Each is { text, main, tap | approve, first }; a tap goes the way it always did (POST send, POST hub/approve).
   function specsOf(a) {
@@ -878,41 +919,50 @@
   function heardLine(a) { const t = tapOf(a); return t && !/^👍/u.test(str(t.text)) ? answerLine(t) : null; }
 
   function tile(a, small) {
-    const e = a.emoji || KIND_EMOJI[a.kind];
+    const e = markOf(a);
     return el('div', { class: `hx-tile${small ? ' hx-small' : ''}`, 'aria-hidden': 'true' }, e === '🐧' ? el('img', { src: PENGUIN, alt: '', width: '28', height: '28' }) : e);
+  }
+  // In a Later row the small mark is the ask's own picture when it has one (a clip shows its first frame), else its emoji.
+  function thumb(a) {
+    const m = mediaOf(a).find((k) => (k.video ? k.still : k.url));
+    if (!m) return tile(a, true);
+    const src = m.video ? m.still : m.url;
+    const im = el('img', { src, alt: '', loading: 'lazy', decoding: 'async' });
+    const box = el('span', { class: 'hx-thumb', 'aria-hidden': 'true' }, im, m.video ? el('span', { class: 'hx-thumb-play', text: '▶' }) : null);
+    im.addEventListener('error', () => box.classList.add('miss'));
+    return box;
   }
   // Skip (Stack only): not now. The ask goes to the back of the list, stays due, and is not answered or dropped.
   function skipBtn(a) {
     return el('button', { type: 'button', class: 'hx-textbtn hx-skip', 'aria-label': `Skip for now, move to the back: ${a.title}`, text: 'Skip ↓ move to back', onclick: () => { const i = skipped.indexOf(a.id); if (i >= 0) skipped.splice(i, 1); skipped.push(a.id); swapTop('flip'); } });
   }
+  // One card, top to bottom: what kind of ask it is, its name, the thing itself (its picture, or the plan drawn from its own
+  // steps), its buttons, and one line saying what the tap does.
   function askCard(a, hero, skippable) {
     const acc = accentOf(a);
     const card = el('article', { class: `hx-ask${acc ? ` ${acc}` : ''}${hero ? ' hero' : ''}`, style: `${vtn(`a-${vt(a.id)}`)}; view-transition-class: hx-card`, 'data-id': a.id });
-    const chips = chipsOf(a, acc || 'violet');
-    const due = hero && a.dueDay && chips.length ? chips.shift() : null; // (in the deck the due date sits at the right of the title)
-    const acts = actsRow(a, specsOf(a), card);
+    const specs = specsOf(a);
+    const acts = actsRow(a, specs, card);
     const [moreBtn, moreBox] = moreOf(a);
-    // "More ›" sits at the right of the chips; a card with no chips keeps it small, under the buttons, so no row stands alone.
-    const meta = chips.length ? el('div', { class: 'hx-meta' }, chips, moreBtn) : null;
-    // On the top card with a picture or clip, the chips go in the free corner of the text beside it (one row less to scroll past).
-    const med = mediaOf(a); const corner = hero && meta && med && med.vid ? meta : null;
     put(card,
-      el('div', { class: 'hx-head' }, tile(a), el('div', { class: 'hx-htext' }, el('h3', { class: 'hx-title' }, inline(a.title)), hero ? null : meta), due ? el('span', { class: 'hx-due' }, due) : null),
-      hero && !corner ? meta : null,
-      stillBanner(a), thingOf(a, hero, corner), acts, skippable ? skipBtn(a) : null, !chips.length && moreBtn ? el('div', { class: 'hx-foot-more' }, moreBtn) : null, moreBox, heardLine(a));
+      eyebrowOf(a, acc || 'violet'),
+      el('h3', { class: 'hx-title' }, inline(a.title)),
+      stillBanner(a), thingOf(a, hero), acts,
+      el('div', { class: 'hx-foot' }, tapLine(a, specs), moreBtn),
+      skippable ? skipBtn(a) : null, moreBox, heardLine(a));
     return card;
   }
 
   // ---------- the top of the page: header, Needs you, Working now, Done today, Later ----------
+  // The count and one chip. The chip is the only place this view says how old its list is (until Dec 30, 2026 the age was said
+  // five times, in three sets of words: the header's line, this chip, an "as of" clock and an amber note that counted from the
+  // wrong stamp). Data that really is old gets the page's own banner above (app.js paintFresh), in plain words.
   function header(m) {
     const c = m.checked;
     return el('div', { class: 'hx-top' },
       el('div', { class: 'hx-toprow' },
         el('h1', { class: 'hx-h1' }, el('span', { class: 'hx-count' }, headNodes(m)), m.canonical ? null : el('span', { class: 'hx-unsure', text: ' · count not checked' })),
-        c ? el('div', { class: `hx-live ${c.band}`, role: 'status', 'data-at': String(c.t) }, el('i', { class: 'hx-dot', 'aria-hidden': 'true' }), el('span', { class: 'hx-live-t', text: c.text })) : null),
-      el('p', { class: 'hx-asof' }, el('span', { text: 'Muse Hub' }), c && c.clock ? el('span', { class: 'faint', 'aria-hidden': 'true', text: '·' }) : null, c && c.clock ? el('span', { class: 'hx-asof-t', text: `as of ${c.clock}` }) : null,
-        el('span', { class: 'hx-date', text: new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') })),
-      m.stale ? el('p', { class: 'hx-note', text: m.stale }) : null);
+        c ? el('div', { class: `hx-live ${c.band}`, role: 'status', 'data-at': String(c.t) }, el('i', { class: 'hx-dot', 'aria-hidden': 'true' }), el('span', { class: 'hx-live-t', text: c.text })) : null));
   }
   function seg(m, L) {
     if (m.today.length < 2) return null; // one ask has nothing to unstack
@@ -1017,7 +1067,7 @@
     if (on) fill(); else body.firstElementChild.inert = true;
     const still = a.aging === 'check' && verdict(a) !== 'kept';
     const sub = still ? 'Still need this?' : a.quiet || a.aging === 'later' ? 'Went to Later by itself' : a.dueDay ? `Due ${dayText(a.dueDay)}` : a.blocking ? 'Blocking' : a.mins ? `${a.mins} min` : 'Can wait';
-    const head = el('button', { type: 'button', class: 'hx-lhead', 'aria-expanded': String(on) }, tile(a, true),
+    const head = el('button', { type: 'button', class: 'hx-lhead', 'aria-expanded': String(on) }, thumb(a),
       el('span', { class: 'hx-ltext' }, el('span', { class: 'hx-ltitle' }, inline(a.title)), el('span', { class: `hx-lsub${still ? ' ask' : ''}`, text: sub })), el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }));
     head.addEventListener('click', () => {
       const now = !body.classList.contains('on'); if (now) fill();
@@ -1069,7 +1119,10 @@
     if (front && arr(front.broken).length) out.push(sec('⚠️', 'Broken', 'in plain words', el('div', { class: 'hub-panel' }, lines(front.broken))));
     const m = money(); if (m) out.push(m);
     out.push(projects());
-    const jb = jobsPanel(); if (jb) out.push(jb);
+    // (The 🖥️ Jobs fold used to sit here. Queue, its own view since Dec 29, 2026, is the live list; the fold repeated it from
+    // hub.json's older copy, so the two could disagree. One door to it instead.)
+    out.push(el('section', { class: 'hub-fold hx-door' }, el('button', { type: 'button', class: 'hub-fold-head', onclick: () => goTab('queue') },
+      el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🖥️' }), 'Queue'), el('span', { class: 'faint', text: 'what the computers are running' }), el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }))));
     out.push(notes());
     out.push(el('p', { class: 'foot', text: 'One front door: what needs you is at the top (three at most, soonest first), and every count on this page is counted from the list under it. Taps go to Muse OS through your vault; Merge happens right here with your passkey.' }));
     return out;
@@ -1088,11 +1141,13 @@
   // its place, the header number rolls, the stack gathers into the deck and fans back out. With Reduce Motion it's instant.
   let morphId = 0;
   const VOLATILE = new Set(['at', 'as_of', 'canonical_at', 'generated_at', 'next_check_at']); // stamps that move every minute: they don't repaint, the dot's clock does
+  // The pictures of the pull requests on this page come with the live PR list, which can land after the Hub's own data: they count as a change.
+  const prPics = () => { const h = host(); const list = h && h.livePrs ? arr(h.livePrs()) : []; return list.filter((p) => p && arr(p.media).length).map((p) => `${p.repo}#${p.number}:${arr(p.media).join('')}:${p.ci}:${p.draft ? 'd' : ''}`).join('|'); };
   function sigOf() {
     let frontSig = '';
     try { frontSig = window.MuseSocial && window.MuseSocial.front ? JSON.stringify(window.MuseSocial.front()) : ''; } catch { frontSig = ''; }
     const c = hub ? checkedInfo() : null;
-    return JSON.stringify([hub, frontSig, host() && host().liveBuilds ? host().liveBuilds() : [], replies.filter((r) => str(r.item).startsWith('hub:')).map((r) => [r.id, r.state, r.note]), [...sentHere.keys()], [...away.keys()], lookNow(), deckId, dockOpen, c ? c.band : '', hub && hub.asks ? Date.now() - ms(hub.asks.canonical_at) > 30 * 60e3 : ''], (k, v) => (VOLATILE.has(k) ? undefined : v));
+    return JSON.stringify([hub, frontSig, host() && host().liveBuilds ? host().liveBuilds() : [], replies.filter((r) => str(r.item).startsWith('hub:')).map((r) => [r.id, r.state, r.note]), [...sentHere.keys()], [...away.keys()], lookNow(), deckId, dockOpen, c ? c.band : '', prPics()], (k, v) => (VOLATILE.has(k) ? undefined : v));
   }
   function morph(swap, flavor) {
     const view = $('#view-hub');
@@ -1103,6 +1158,7 @@
     const end = () => { if (id === morphId) delete root.dataset.hx; busy = Math.max(0, busy - 1); settle(); if (!busy && deferred) { deferred = false; paint(); } };
     let t;
     try { t = document.startViewTransition(() => { swap(); }); } catch { swap(); end(); return Promise.resolve(); }
+    if (t.ready && t.ready.catch) t.ready.catch(() => {}); // a second tap can start the next morph before this one shows: that is not an error
     return t.finished.then(end, end);
   }
   function swapTop(flavor) {
@@ -1137,7 +1193,6 @@
     if (!chip || !c) return;
     chip.className = `hx-live ${c.band}`;
     const t = chip.querySelector('.hx-live-t'); if (t && t.textContent !== c.text) t.textContent = c.text;
-    const asof = view.querySelector('.hx-asof-t'); if (asof) asof.textContent = `as of ${c.clock}`;
   }
 
   // The pieces other tabs share (Projects, Done, Social), so every tab looks and moves the same.
