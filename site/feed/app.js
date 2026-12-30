@@ -766,16 +766,20 @@
   function paintFresh() {
     const ui = window.MuseUI; const line = $('#fresh-line'); const wrap = $('#stale-wrap');
     if (!ui || !ui.freshness || !line || !wrap) return;
-    const f = ui.freshness(everLoaded ? stateAt : '');
+    // This stamp is the needs-you list's, so it is judged by that list's own beat (hub.js LIST_STALE_MIN), not the 30 minutes
+    // of a snapshot rewritten every few minutes: by that line the banner sat on every tab for most of every day.
+    const f = ui.freshness(everLoaded ? stateAt : '', Date.now(), ui.LIST_STALE_MIN);
     const bad = everLoaded && (f.band === 'stale' || f.band === 'unknown');
     line.textContent = everLoaded ? f.label : '';
     line.dataset.band = everLoaded ? f.band : 'none';
-    // Today and Agents print this same age, from this same stamp, right under the header (the Hub's chip, the agents' tag),
-    // and Queue prints the age of its own, different data. So on those views this line stands down: one statement of
-    // age per screen, never two that disagree (Dec 30, 2026).
-    line.hidden = ['hub', 'conductor', 'queue'].includes($('#tabs').dataset.tab);
-    if (bad) $('#stale-banner').textContent = f.band === 'unknown' ? 'The Muse OS data has no update time, so it may be old.' : `The Muse OS data is ${f.ageMin} minutes old, so some of this may have moved.`;
-    reveal(wrap, bad);
+    // Today and Agents print this same age, from this same stamp, right under the header (the Hub's chip or its one late
+    // sentence, the agents' tag and note), and Queue prints the age of its own, different data. So on those views this line
+    // and this banner both stand down: one statement of age per screen, never two that disagree (Dec 30, 2026: the banner
+    // said "52 minutes old" over a Queue chip that said LIVE and an agents' tag that said 5 minutes).
+    const own = ['hub', 'conductor', 'queue'].includes($('#tabs').dataset.tab);
+    line.hidden = own;
+    if (bad) $('#stale-banner').textContent = f.band === 'unknown' ? 'The Muse OS data has no update time, so it may be old.' : `The Muse OS data is ${ui.span(f.ageMin)} old, so some of this may have moved.`;
+    reveal(wrap, bad && !own);
   }
   setInterval(() => { paintFresh(); setStatus(); }, 20e3);
   function setStatus() {

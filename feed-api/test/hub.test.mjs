@@ -182,19 +182,32 @@ test('asks nobody touched for 48 hours wait in Later and ask "still need this?",
   assert.match(view.textContent, /Later: 1 more/);
 });
 
-test('the top says how old the DATA is in bands: LIVE under 5 min, "data N min old" to 30, STALE over 30', () => {
-  // (Dec 20, 2026, Hub live pull Phase 2.) The label is the band label for the Conductor state's own generated_at.
+test('the top says how old the list is by the list’s own beat: LIVE under 5 min, then just its age, and late only after a missed rebuild', () => {
+  // (Dec 20, 2026, Hub live pull Phase 2: the label is the Conductor state's own generated_at, never the page's.)
+  // (Dec 30, 2026: that list is rebuilt about every 3 h 20 min, so the 30-minute line called it STALE most of every day.
+  // Its own line is 5 hours, one rebuild missed; until then the chip is quiet and says the age, and after it one sentence does.)
   const view = (minsAgo, extra = {}) => { const b = browser(); b.context.window.MuseHub.apply({ ...baseHub, needs: [], activity: { generated_at: iso(minsAgo) }, as_of: iso(1), ...extra }, []); return b.view; };
-  const chip = (v) => v.querySelector('.hx-live-t').textContent;
+  const chip = (v) => { const n = v.querySelector('.hx-live-t'); return n ? n.textContent : null; };
   assert.equal(chip(view(2)), 'LIVE, data 2 min old');
   assert.ok(view(2).querySelector('.hx-live.ok'));
   assert.equal(chip(view(12)), 'data 12 min old');
   assert.ok(!/LIVE/.test(chip(view(12))));
-  assert.ok(view(12).querySelector('.hx-live.warn'));
-  assert.equal(chip(view(45)), 'STALE, data 45 min old');
-  assert.ok(view(45).querySelector('.hx-live.old'));
+  assert.ok(view(12).querySelector('.hx-live.old'), 'quiet grey: nothing is wrong at 12 minutes');
+  assert.equal(view(12).querySelector('.hx-live.warn'), null, 'and no amber');
+  assert.equal(chip(view(45)), 'data 45 min old');
+  assert.equal(chip(view(158)), 'data 2 h 38 min old', 'between rebuilds: the age, in hours and minutes, and nothing else');
+  assert.equal(chip(view(300)), 'data 5 h old');
+  for (const m of [12, 45, 158, 300]) { const v = view(m); assert.equal(v.querySelector('.hx-late'), null); assert.doesNotMatch(v.textContent, /STALE|later than usual/); }
+  // Late: one rebuild missed. The chip stands down and one sentence under the count says it, so the age is said once.
+  const late = view(372);
+  assert.equal(late.querySelector('.hx-live'), null);
+  assert.equal(late.querySelector('.hx-late').textContent, 'Muse OS last rebuilt this list 6 h 12 min ago, later than usual, so newer asks may be missing.');
+  assert.equal(late.querySelector('.hx-late').getAttribute('role'), 'alert');
+  assert.equal(late.querySelectorAll('.fresh-banner').length, 1);
+  assert.match(view(3 * 1440 + 5).querySelector('.hx-late').textContent, /rebuilt this list 3 days ago/);
   // The data's generated_at wins over the page's own as_of: a fresh as_of never makes old state read LIVE.
-  assert.equal(chip(view(45, { as_of: iso(0) })), 'STALE, data 45 min old');
+  assert.equal(chip(view(45, { as_of: iso(0) })), 'data 45 min old');
+  assert.equal(view(372, { as_of: iso(0) }).querySelector('.hx-live'), null);
   // With no generated_at, hub.json's own stamps never stand in for it: unknown, not LIVE.
   assert.equal(chip(view(2, { activity: null })), 'freshness unknown');
   const b = browser(); b.context.window.MuseHub.apply({ steps: [], questions: [], needs: [] }, []);
@@ -437,6 +450,48 @@ test('with no picture, an ask to do something draws its first steps; every card 
   for (const c of cards) { assert.equal(c.querySelectorAll('.hx-eyebrow').length, 1); assert.equal(c.querySelectorAll('.hx-tap').length, 1); }
   // each kind has its own small mark (every ask from the Conductor list used to get the same star)
   assert.deepEqual([step, tap, ok].map((c) => c.querySelector('.hx-kind-e').textContent), ['👉', '👆', '👍']);
+});
+
+test('an ask that wants his call but came with no choices says where the call goes: Done alone closes it with no answer', () => {
+  // (Dec 30, 2026: "Judge the reel: approve, deny, or ask for changes" showed one button, Done, over "Done means you did it".)
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, startHere: [{ ids: ['judge-the-reel'], rank: 1 }, { ids: ['pick-the-price'], rank: 2 }, { ids: ['ok-the-cards'], rank: 3 }], steps: [], needs: [
+    { id: 'judge-the-reel', group: 'judging', title: 'Judge the sample reel: approve, deny, or ask for changes', unblocks: 'It renders when you say yes', link: 'https://example.com/reel', added: day(0) },
+    { id: 'pick-the-price', group: 'decisions', title: 'Choose the pack price', unblocks: 'The listing goes up', link: null, added: day(0) },
+    { id: 'ok-the-cards', group: 'judging', class: 'approval', approval: { kind: 'decision' }, title: 'OK the three cards', unblocks: 'They post', link: null, added: day(0) }] }, []);
+  const cards = asks(view); assert.equal(cards.length, 3);
+  const judge = cards.find((c) => /Judge the sample reel/.test(c.textContent)); const pick = cards.find((c) => /Choose the pack price/.test(c.textContent)); const ok = cards.find((c) => /OK the three cards/.test(c.textContent));
+  assert.match(judge.querySelector('.hx-kind').textContent, /Look and judge$/);
+  assert.match(judge.querySelector('.hx-tap').textContent, /^Your tapOpen ↗ shows it\. Answer › is where you say your call, in a note\. Done alone closes it with no answer\.$/);
+  assert.match(pick.querySelector('.hx-kind').textContent, /Decide$/);
+  assert.match(pick.querySelector('.hx-tap').textContent, /^Your tapAnswer › is where you say your call, in a note\. Done alone closes it with no answer\.$/);
+  for (const c of [judge, pick]) { assert.equal(count(c, 'Answer›'), 1, 'the door to the note box is named for it'); assert.equal(count(c, 'More›'), 0); assert.equal(count(c, '✓ Done'), 1, 'the button and its words are the ones the vault acts on'); }
+  // one that came with its own buttons keeps them, and its plain "More"
+  assert.match(ok.querySelector('.hx-tap').textContent, /Approve lets Muse OS go ahead\. Deny stops it\.$/);
+  assert.equal(count(ok, 'Answer›'), 0); assert.equal(count(ok, 'More›'), 1);
+});
+
+test('Later says "still need these?" once, above the rows it is true of, and every row says what it is', () => {
+  // (Dec 30, 2026: his list had sat a while, and 35 rows in a row said only "Still need this?" in amber.)
+  const { context, view } = browser();
+  const old = ['old-a', 'old-b'];
+  context.window.MuseHub.apply({ ...baseHub, startHere: [], steps: [{ id: 'l~wait', title: 'Read the notes', noRush: true, where: 'phone', minutes: 4 }, { id: 'l~due', title: 'Renew the sample domain', noRush: true, due: day(20), minutes: 2 }],
+    needs: [{ id: 'old-a', group: 'taps', title: 'Paste the sample key', unblocks: 'x', link: null, added: '2026-12-15' }, { id: 'old-b', group: 'sitting', title: 'Finish the sample sign-up', unblocks: 'x', link: null, added: '2026-12-15' }],
+    asks: { ...baseHub.asks, canonical_old: old } }, []);
+  view.querySelectorAll('.hx-later')[0].listeners.click[0]();
+  const rows = view.querySelector('.hx-lrows').children;
+  assert.deepEqual(rows.map((r) => (r.className.includes('hx-lgroup') ? `# ${r.textContent}` : r.querySelector('.hx-ltitle').textContent)), [
+    '# Still need these 2? Nobody has touched them for two days. Open one to keep it or drop it.', 'Paste the sample key', 'Finish the sample sign-up',
+    '# Can wait · 2', 'Renew the sample domain', 'Read the notes']);
+  const subs = view.querySelectorAll('.hx-lsub').map((n) => n.textContent);
+  assert.deepEqual([subs[0], subs[1], subs[3]], ['Quick tap', 'Sit down for this', 'Do this · 4 min · phone'], 'its kind, its minutes, where');
+  assert.match(subs[2], /^Due .+ · Do this · 2 min$/, 'a date leads when it has one');
+  assert.equal(count(view.querySelector('.hx-lrows'), 'Still need this?'), 0, 'no row repeats it');
+  // one such row: the line is about that one
+  const one = browser();
+  one.context.window.MuseHub.apply({ ...baseHub, startHere: [], steps: [], needs: [{ id: 'old-a', group: 'taps', title: 'Paste the sample key', unblocks: 'x', link: null, added: '2026-12-15' }], asks: { ...baseHub.asks, canonical_old: ['old-a'] } }, []);
+  one.view.querySelectorAll('.hx-later')[0].listeners.click[0]();
+  assert.deepEqual(one.view.querySelectorAll('.hx-lgroup').map((n) => n.textContent), ['Still need this one? Nobody has touched it for two days. Open one to keep it or drop it.'], 'and with nothing else in Later, no second heading');
 });
 
 test('in Later, a row shows the ask’s own picture small (a clip shows its first frame), else the mark of its kind', () => {

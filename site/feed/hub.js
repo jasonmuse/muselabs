@@ -139,22 +139,30 @@
   // One helper for every place the page says how fresh its data is, judged by the DATA's own stamp (its generated_at /
   // updated / at), never by when this page last asked. Bands: live under 5 min, aging 5 to 30 min, stale over 30 min,
   // unknown when there is no readable stamp (treated as stale, never LIVE). N is floored; 0 reads "under a minute".
+  // staleMin is where "late" starts: 30 minutes for a snapshot something rewrites every few minutes (the Queue, the agents'
+  // report, Home, the board), LIST_STALE_MIN for the needs-you list, which is rebuilt on a slower beat (below).
   // freshness:start
-  function freshness(iso, now = Date.now()) {
+  // "12 min", "2 h 38 min", "3 days": an age read at a glance (until Dec 30, 2026 it stayed in minutes: "data 412 min old").
+  const span = (min) => (min < 60 ? `${min} min` : min < 2880 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${Math.floor(min / 1440)} days`);
+  function freshness(iso, now = Date.now(), staleMin = 30) {
     const t = ms(iso);
     if (!t) return { ageMin: null, band: 'unknown', label: 'freshness unknown' };
     const ageMin = Math.max(0, Math.floor((now - t) / 60e3));
-    const old = ageMin < 1 ? 'data under a minute old' : `data ${ageMin} min old`;
+    const old = ageMin < 1 ? 'data under a minute old' : `data ${span(ageMin)} old`;
     if (ageMin < 5) return { ageMin, band: 'live', label: `LIVE, ${old}` };
-    if (ageMin <= 30) return { ageMin, band: 'aging', label: old };
+    if (ageMin <= staleMin) return { ageMin, band: 'aging', label: old };
     return { ageMin, band: 'stale', label: `STALE, ${old}` };
   }
   // freshness:end
+  // The needs-you list (the Conductor state) is rebuilt about every 3 h 20 min: nine rebuilds from Dec 28 to 30, 2026 came
+  // 148 to 258 minutes apart. Judged by the 30-minute line it read STALE, with an amber banner on every tab, for about five
+  // hours in every six, which told him nothing and taught him to read past it. It is late after 5 hours: one rebuild missed.
+  const LIST_STALE_MIN = 300;
   const isStale = (f) => f.band === 'stale' || f.band === 'unknown';
   // The small label every surface prints (the band is its class, so the colour is the same everywhere).
   const freshTag = (iso, now) => { const f = freshness(iso, now); return el('span', { class: `fresh-tag ${f.band}`, 'data-at': str(iso), text: f.label }); };
   // The visible banner a surface shows over data that is stale or has no stamp: plain words, never a silent render.
-  const staleNote = (iso, what, now) => { const f = freshness(iso, now); return isStale(f) ? el('p', { class: 'fresh-banner', role: 'alert', text: f.band === 'unknown' ? `${what} has no update time, so it may be old.` : `${what} is ${f.ageMin} minutes old, so some of it may have moved.` }) : null; };
+  const staleNote = (iso, what, now) => { const f = freshness(iso, now); return isStale(f) ? el('p', { class: 'fresh-banner', role: 'alert', text: f.band === 'unknown' ? `${what} has no update time, so it may be old.` : `${what} is ${span(f.ageMin)} old, so some of it may have moved.` }) : null; };
 
   // ---------- 🏠 Home mode: where he'll be and how long it takes ----------
   // Moo, Dec 9 12:25pm: "Everytime I get home I'm like all of a sudden overwhelmed and don't even know what to do where to
@@ -564,14 +572,18 @@
     return list;
   }
 
-  // When the data was last checked: the dot breathes aqua, goes amber past 5 minutes, grey ("not checked lately") past 30.
+  // How old the list is: the dot breathes aqua while it is live, then the chip goes quiet grey and just says the age for the
+  // hours between rebuilds (it was amber from minute 5 and "STALE" from minute 30, on a list rebuilt every three hours).
+  // Late (a rebuild missed, LIST_STALE_MIN), the chip stands down and one sentence under the count says so in words.
   function checkedInfo() {
     // The Conductor state's own generated_at, the data the Hub draws. hub.json's as_of / at say when the page's copy was
     // made, not how old the state is, so they never stand in for it: with no generated_at the label says "freshness unknown".
     const t = ms(hub.activity && hub.activity.generated_at);
-    const f = freshness(t ? new Date(t).toISOString() : '');
-    const band = f.band === 'live' ? 'ok' : f.band === 'aging' ? 'warn' : 'old';
-    return { t, band, fresh: f.band, text: f.label, clock: t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '' };
+    const f = freshness(t ? new Date(t).toISOString() : '', Date.now(), LIST_STALE_MIN);
+    const late = f.band === 'stale';
+    return { t, band: f.band === 'live' ? 'ok' : 'old', fresh: f.band, late, text: f.label,
+      lateText: late ? `Muse OS last rebuilt this list ${span(f.ageMin)} ago, later than usual, so newer asks may be missing.` : '',
+      clock: t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '' };
   }
 
   // Working now: what is live (his chats, the runners' jobs, builds), then the next jobs in line.
@@ -804,6 +816,10 @@
     const body = kids.flat(Infinity).filter(Boolean);
     return body.length ? el('div', { class: `hx-thing${list.length && !side ? ' pic' : ''}${hero && side ? ' stage' : ''}` }, body) : null;
   }
+  // An ask from the Conductor list that wants his call (decide, look and judge) but came with no choices to tap: its only
+  // button is Done, and Done closes it without saying yes or no (muse-os scripts/hub_taps.py). His call goes in the note box,
+  // so the card says that, and the door to the box is named for what it is.
+  const wantsCall = (a) => { const c = a.canon || {}; return a.kind === 'need' && (a.group === 'decisions' || a.group === 'judging') && !(c.class === 'approval' || c.approval); };
   // One line under the buttons: what his tap does. The ask's own words when it has them (hub.py --tap), else the plain rule for its kind.
   function tapLine(a, specs) {
     const c = a.canon || {}; const ap = c.approval; const extra = extraOf(a) || {};
@@ -815,7 +831,8 @@
         : pr ? `Approve · Merge adds ${what} to the project right here, with your passkey. Deny tells Muse OS to leave it.`
           : a.kind === 'q' && specs.length > 1 ? 'Your pick goes straight to Muse OS, which acts on it.'
             : a.kind === 'need' && (c.class === 'approval' || ap) ? (optsOf(a).length > 1 ? 'Your pick goes straight to Muse OS, which acts on it. Deny stops it.' : 'Approve lets Muse OS go ahead. Deny stops it.')
-              : open ? 'Open ↗ takes you there. Tap Done once you have done it, and it leaves your list.' : 'Done means you did it. It leaves your list and Muse OS carries on.';
+              : wantsCall(a) ? `${open ? 'Open ↗ shows it. ' : ''}Answer › is where you say your call, in a note. Done alone closes it with no answer.`
+                : open ? 'Open ↗ takes you there. Tap Done once you have done it, and it leaves your list.' : 'Done means you did it. It leaves your list and Muse OS carries on.';
     return el('p', { class: 'hx-tap' }, el('b', { text: 'Your tap' }), el('span', {}, inline(own || rule)));
   }
   // The buttons. Each is { text, main, tap | approve, first }; a tap goes the way it always did (POST send, POST hub/approve).
@@ -910,9 +927,9 @@
     const x = a.raw; const c = a.canon || {}; const about = `Muse Hub: ${a.title}`.slice(0, 380);
     const how = arr(x.how);
     const kids = [how.length ? md(how.join('\n'), 'hub-md hub-how') : null, a.kind === 'pr' && x.summary ? md(x.summary, 'hub-md hub-how') : null,
-      a.kind === 'ship' || (a.kind === 'q' && x.other === false) ? null : noteBox(a.item, about, a.kind === 'q' ? 'In my own words…' : 'A note on this…'),
+      a.kind === 'ship' || (a.kind === 'q' && x.other === false) ? null : noteBox(a.item, about, a.kind === 'q' ? 'In my own words…' : wantsCall(a) ? 'Your call, in your own words…' : 'A note on this…'),
       c.added || x.by ? el('p', { class: 'hub-by', text: [c.added ? `since ${c.added}` : '', x.by ? `${str(x.by)}${x.updated ? ` · ${ago(x.updated)}` : ''}` : ''].filter(Boolean).join(' · ') }) : null];
-    const label = how.length ? 'Steps' : a.kind === 'pr' ? 'What changed' : 'More';
+    const label = how.length ? 'Steps' : a.kind === 'pr' ? 'What changed' : wantsCall(a) ? 'Answer' : 'More';
     return more(a.item, kids, label);
   }
   // He told Muse OS something about it: where it stands, so he knows he's been heard (Sent → Working → Done).
@@ -954,15 +971,16 @@
   }
 
   // ---------- the top of the page: header, Needs you, Working now, Done today, Later ----------
-  // The count and one chip. The chip is the only place this view says how old its list is (until Dec 30, 2026 the age was said
-  // five times, in three sets of words: the header's line, this chip, an "as of" clock and an amber note that counted from the
-  // wrong stamp). Data that really is old gets the page's own banner above (app.js paintFresh), in plain words.
+  // The count and one statement of age. Until Dec 30, 2026 the age was said five times, in three sets of words: the header's
+  // line, this chip, an "as of" clock, an amber note that counted from the wrong stamp, and the page's banner over all of it.
+  // Now it is the chip, or, when the list really is late, one sentence in its place: never both.
   function header(m) {
     const c = m.checked;
     return el('div', { class: 'hx-top' },
       el('div', { class: 'hx-toprow' },
         el('h1', { class: 'hx-h1' }, el('span', { class: 'hx-count' }, headNodes(m)), m.canonical ? null : el('span', { class: 'hx-unsure', text: ' · count not checked' })),
-        c ? el('div', { class: `hx-live ${c.band}`, role: 'status', 'data-at': String(c.t) }, el('i', { class: 'hx-dot', 'aria-hidden': 'true' }), el('span', { class: 'hx-live-t', text: c.text })) : null));
+        c && !c.late ? el('div', { class: `hx-live ${c.band}`, role: 'status', 'data-at': String(c.t) }, el('i', { class: 'hx-dot', 'aria-hidden': 'true' }), el('span', { class: 'hx-live-t', text: c.text })) : null),
+      c && c.late ? el('p', { class: 'fresh-banner hx-late', role: 'alert', text: c.lateText }) : null);
   }
   function seg(m, L) {
     if (m.today.length < 2) return null; // one ask has nothing to unstack
@@ -1060,15 +1078,19 @@
       done.length ? el('div', { class: 'hx-bar aqua' }, el('i', { style: 'width:100%' })) : null);
     return el('div', { class: 'hx-dock' }, w, d);
   }
+  const stillAsk = (a) => a.aging === 'check' && verdict(a) !== 'kept';
   function laterRow(a) {
     const key = `hx:${a.id}`; const on = openCards.has(key);
     const body = el('div', { class: `hx-lbody${on ? ' on' : ''}` }, el('div', { class: 'hx-lbody-in' }));
     const fill = () => { const inn = body.firstElementChild; if (!inn.firstElementChild) inn.append(askCard(a, false)); };
     if (on) fill(); else body.firstElementChild.inert = true;
-    const still = a.aging === 'check' && verdict(a) !== 'kept';
-    const sub = still ? 'Still need this?' : a.quiet || a.aging === 'later' ? 'Went to Later by itself' : a.dueDay ? `Due ${dayText(a.dueDay)}` : a.blocking ? 'Blocking' : a.mins ? `${a.mins} min` : 'Can wait';
+    // Under its name: what kind of ask it is and what it costs, the words its card opens on ("Do this · 2 min · phone"). A row
+    // nobody had touched for two days used to say only "Still need this?" in amber, and on Dec 30, 2026 that was 35 rows in a
+    // row saying the same thing; the list says it once now, above those rows (laterBlock).
+    const facts = [kindOf(a), a.mins ? `${a.mins} min` : '', a.where ? WHERE_SHORT[a.where] : ''].filter(Boolean).join(' · ');
+    const sub = !stillAsk(a) && (a.quiet || a.aging === 'later') ? 'Went to Later by itself' : a.dueDay ? `Due ${dayText(a.dueDay)} · ${facts}` : a.blocking ? `Blocking · ${facts}` : facts;
     const head = el('button', { type: 'button', class: 'hx-lhead', 'aria-expanded': String(on) }, thumb(a),
-      el('span', { class: 'hx-ltext' }, el('span', { class: 'hx-ltitle' }, inline(a.title)), el('span', { class: `hx-lsub${still ? ' ask' : ''}`, text: sub })), el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }));
+      el('span', { class: 'hx-ltext' }, el('span', { class: 'hx-ltitle' }, inline(a.title)), el('span', { class: 'hx-lsub', text: sub })), el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }));
     head.addEventListener('click', () => {
       const now = !body.classList.contains('on'); if (now) fill();
       body.classList.toggle('on', now); head.setAttribute('aria-expanded', String(now)); body.firstElementChild.inert = !now;
@@ -1084,7 +1106,14 @@
     const go = el('span', { class: 'go', text: on ? 'Hide ‹' : 'See them ›' });
     const bar = el('button', { type: 'button', class: 'hx-later', 'aria-expanded': String(on) }, el('span', {}, el('b', { text: `Later: ${n} more` }), L === 'one' ? ` can wait${nx}` : ` can wait.${nx}`), go);
     const inn = el('div', { class: 'hx-laterin' }); const list = el('div', { class: 'hx-latergrid' }, inn);
-    const fill = () => { if (!inn.firstElementChild) inn.append(el('div', { class: 'hx-lrows' }, m.later.map(laterRow))); };
+    // The ones nobody has touched for two days come first (model: lr), under one line that says so; the rest follow under theirs.
+    const fill = () => {
+      if (inn.firstElementChild) return;
+      const sat = m.later.filter(stillAsk); const rest = m.later.filter((a) => !stillAsk(a));
+      const asked = sat.length ? el('p', { class: 'hx-lgroup ask' }, el('b', { text: sat.length === 1 ? 'Still need this one?' : `Still need these ${sat.length}?` }), el('span', { text: ` Nobody has touched ${sat.length === 1 ? 'it' : 'them'} for two days. Open one to keep it or drop it.` })) : null;
+      const other = sat.length && rest.length ? el('p', { class: 'hx-lgroup' }, el('b', { text: `Can wait · ${rest.length}` })) : null;
+      inn.append(el('div', { class: 'hx-lrows' }, [asked, ...sat.map(laterRow), other, ...rest.map(laterRow)].filter(Boolean)));
+    };
     if (on) fill(); else inn.inert = true;
     bar.addEventListener('click', () => {
       const now = !wrap.classList.contains('on'); if (now) fill();
@@ -1147,7 +1176,7 @@
     let frontSig = '';
     try { frontSig = window.MuseSocial && window.MuseSocial.front ? JSON.stringify(window.MuseSocial.front()) : ''; } catch { frontSig = ''; }
     const c = hub ? checkedInfo() : null;
-    return JSON.stringify([hub, frontSig, host() && host().liveBuilds ? host().liveBuilds() : [], replies.filter((r) => str(r.item).startsWith('hub:')).map((r) => [r.id, r.state, r.note]), [...sentHere.keys()], [...away.keys()], lookNow(), deckId, dockOpen, c ? c.band : '', prPics()], (k, v) => (VOLATILE.has(k) ? undefined : v));
+    return JSON.stringify([hub, frontSig, host() && host().liveBuilds ? host().liveBuilds() : [], replies.filter((r) => str(r.item).startsWith('hub:')).map((r) => [r.id, r.state, r.note]), [...sentHere.keys()], [...away.keys()], lookNow(), deckId, dockOpen, c ? c.fresh : '', prPics()], (k, v) => (VOLATILE.has(k) ? undefined : v));
   }
   function morph(swap, flavor) {
     const view = $('#view-hub');
@@ -1186,13 +1215,15 @@
     if (still || !view.firstElementChild) { swap(); return; }
     morph(swap, 'data');
   }
-  // The "Checked 2 min ago" chip stays right while the page is open, in place: its words and its dot's colour, no redraw.
+  // The age stays right while the page is open, in place: the chip's words and its dot's colour, or the late sentence's
+  // words, with no redraw. (When the list turns late, or stops being late, the top is drawn again: paint sees the band change.)
   function tickTimes() {
     const view = $('#view-hub'); if (!view || !hub) return;
-    const chip = view.querySelector('.hx-live'); const c = checkedInfo();
-    if (!chip || !c) return;
-    chip.className = `hx-live ${c.band}`;
-    const t = chip.querySelector('.hx-live-t'); if (t && t.textContent !== c.text) t.textContent = c.text;
+    const c = checkedInfo(); if (!c) return;
+    const chip = view.querySelector('.hx-live'); const late = view.querySelector('.hx-late');
+    if (chip && !c.late) { chip.className = `hx-live ${c.band}`; const t = chip.querySelector('.hx-live-t'); if (t && t.textContent !== c.text) t.textContent = c.text; }
+    if (late && c.late && late.textContent !== c.lateText) late.textContent = c.lateText;
+    if ((chip && c.late) || (late && !c.late)) paint();
   }
 
   // The pieces other tabs share (Projects, Done, Social), so every tab looks and moves the same.
@@ -1200,7 +1231,7 @@
   function empty(icon, title, body) {
     return el('div', { class: 'empty-card', role: 'status' }, el('span', { class: 'empty-i', 'aria-hidden': 'true', text: icon }), el('h3', { text: title }), body ? el('p', { text: body }) : null);
   }
-  window.MuseUI = { el, str, arr, safeUrl, inline, md, ago, freshness, freshTag, staleNote, fold, vt, skeleton, empty, pictureField };
+  window.MuseUI = { el, str, arr, safeUrl, inline, md, ago, freshness, span, LIST_STALE_MIN, freshTag, staleNote, fold, vt, skeleton, empty, pictureField };
 
   window.MuseHub = {
     apply(data, allReplies) {

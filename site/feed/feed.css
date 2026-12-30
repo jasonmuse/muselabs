@@ -1813,7 +1813,9 @@ button.hx-shot:active::before { transform: scale(.9); }
 .hx-thumb-play { position: absolute; right: 3px; bottom: 3px; display: grid; place-items: center; width: 16px; height: 16px; padding-left: 1px; border-radius: 50%; font-size: 7px; color: #fff; background: rgba(10, 9, 19, .7); }
 .hx-ltext { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .hx-ltitle { font-weight: 650; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.hx-lsub { font-size: 12.5px; color: var(--faint); } .hx-lsub.ask { font-weight: 650; color: var(--amber); }
+.hx-lsub { font-size: 12.5px; color: var(--faint); }
+.hx-lgroup { margin: 4px 4px 0; font-size: 12.5px; line-height: 1.4; color: var(--faint); } .hx-lgroup:not(:first-child) { margin-top: 10px; }
+.hx-lgroup b { font-weight: 700; color: var(--muted); } .hx-lgroup.ask b { color: var(--amber); }
 .hx-lhead .chev { font-size: 20px; color: var(--faint); transition: transform .3s var(--ease); } .hx-lhead[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .hx-lbody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .34s var(--ease); }
 .hx-lbody.on { grid-template-rows: 1fr; }
@@ -1870,7 +1872,7 @@ button.hx-shot:active::before { transform: scale(.9); }
 
 /* Honest freshness (Dec 20, 2026): one label for every place the page says how old its data is. LIVE only under 5 min. */
 .fresh-line { margin: 2px 0 0; font: 700 11px/1.3 var(--font-body); letter-spacing: .02em; color: var(--aqua); transition: color .45s var(--ease); min-height: 14px; }
-.fresh-line[data-band="aging"] { color: var(--amber); }
+.fresh-line[data-band="aging"] { color: var(--faint); } /* an age, not a warning: the list is rebuilt every few hours (hub.js LIST_STALE_MIN) */
 .fresh-line[data-band="stale"], .fresh-line[data-band="unknown"] { color: var(--amber); }
 .fresh-line[data-band="none"] { color: var(--faint); }
 .fresh-tag { font: 700 12px var(--font-body); color: var(--aqua); transition: color .45s var(--ease); }

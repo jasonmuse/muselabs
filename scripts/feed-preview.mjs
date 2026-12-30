@@ -9,7 +9,8 @@
 // topic, and a new one arrives every 15 seconds (so it flows); anything you send is answered 12 seconds later (so
 // the inbox badge lights up); saving works until you stop it; the PRs panel has three made-up PRs. Add ?empty=1 to the page's address for a first visit.
 // The Hub shows the Dec 20, 2026 look (Stack, or One at a time) with made-up asks. For its other states: ?hub=none (nothing needs you),
-// ?hub=one (a single ask), ?hub=unchecked (the Conductor list could not be read), ?hub=old (the data was checked a while ago),
+// ?hub=one (a single ask), ?hub=unchecked (the Conductor list could not be read), ?hub=old (the list is 52 minutes old, between
+// two of its rebuilds: nothing is wrong), ?hub=late (it is 6 hours old: a rebuild was missed),
 // ?hub=plain (three asks that came with no picture). The sample asks carry pictures the way muse-os scripts/hub.py files them
 // (--media): scripts/preview/sample-ask-*.jpg, drawings of made-up things.
 // The Queue (Hub › Queue, or /feed/#tab-queue) is a made-up queue that moves by itself: a job takes about a minute, so
@@ -172,7 +173,8 @@ const HUB = (mode = '') => {
   if (mode === 'none') { h.needs = []; h.startHere = []; h.steps = []; h.questions = []; h.prs = []; h.asks = { ...h.asks, hub_only: [], canonical_old: [], checking: [] }; }
   if (mode === 'one') { h.needs = []; h.startHere = []; h.steps = []; h.questions = h.questions.filter((q) => q.id === 'reel~no007'); h.prs = []; h.asks = { ...h.asks, hub_only: ['reel~no007'], canonical_old: [], checking: [] }; }
   if (mode === 'unchecked') { h.needs = null; h.startHere = null; h.activity = null; h.asks = null; }
-  if (mode === 'old') { h.as_of = min(52); h.activity = { ...h.activity, generated_at: min(52) }; h.asks = { ...h.asks, as_of: min(52), canonical_at: min(70) }; } // the list itself is 52 min old: the chip says STALE and the page's banner says so in words
+  if (mode === 'old') { h.as_of = min(52); h.activity = { ...h.activity, generated_at: min(52) }; h.asks = { ...h.asks, as_of: min(52), canonical_at: min(70) }; } // the list is 52 min old, between rebuilds: a quiet chip says the age
+  if (mode === 'late') { h.as_of = min(372); h.activity = { ...h.activity, generated_at: min(372) }; h.asks = { ...h.asks, as_of: min(372), canonical_at: min(372) }; } // 6 h 12 min: a rebuild was missed, and one sentence says so
   // ?hub=plain: three asks that came with no picture at all (a step with its steps, a quick pick, a sit-down), to see what a card says by itself.
   if (mode === 'plain') {
     h.pictures = null; h.prs = [];

@@ -127,3 +127,21 @@ test('no file yet: told plainly with a 200; GitHub down: a plain error the page 
   const down = await call('home');
   assert.ok(down.status >= 500, `got ${down.status}`);
 });
+
+test('an age reads in hours and days once it is long, and each kind of data can set where late starts', () => {
+  // (Dec 30, 2026: the needs-you list is rebuilt every three hours or so, and "STALE, data 158 min old" sat on it all day.)
+  assert.equal(freshness(back(59), NOW).label, 'STALE, data 59 min old');
+  assert.equal(freshness(back(60), NOW).label, 'STALE, data 1 h old');
+  assert.equal(freshness(back(158), NOW).label, 'STALE, data 2 h 38 min old');
+  assert.equal(freshness(back(47 * 60 + 59), NOW).label, 'STALE, data 47 h 59 min old');
+  assert.equal(freshness(back(3 * 1440 + 5), NOW).label, 'STALE, data 3 days old');
+  assert.equal(freshness(back(158), NOW).ageMin, 158, 'the number itself is still minutes');
+  // the same age, judged by a slower beat
+  assert.deepEqual(freshness(back(158), NOW, 300), { ageMin: 158, band: 'aging', label: 'data 2 h 38 min old' });
+  assert.equal(freshness(back(300), NOW, 300).band, 'aging');
+  assert.deepEqual(freshness(back(301), NOW, 300), { ageMin: 301, band: 'stale', label: 'STALE, data 5 h 1 min old' });
+  assert.equal(freshness(back(2), NOW, 300).band, 'live', 'live is live on any beat');
+  assert.equal(freshness('', NOW, 300).band, 'unknown');
+  assert.match(HUB, /const LIST_STALE_MIN = 300;/);
+  assert.match(HUB, /window\.MuseUI = \{[^}]*\bspan\b[^}]*\bLIST_STALE_MIN\b/);
+});
