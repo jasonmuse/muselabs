@@ -453,6 +453,26 @@ test('with no picture, an ask to do something draws its first steps; every card 
   assert.deepEqual([step, tap, ok].map((c) => c.querySelector('.hx-kind-e').textContent), ['👉', '👆', '👍']);
 });
 
+test('one door to a place: a link the buttons already hold is not drawn a second time as a chip above them', () => {
+  // (Dec 30, 2026: "📄 Read the plan" sat over "Open ↗" on 18 of his asks, and "Open ↗" over "Open ↗" or "Look ↗" on 4: two controls, one page.)
+  const { context, view } = browser();
+  const NOTE = 'https://github.com/jasonmuse/muse-os/blob/main/Notes/A%20sample%20plan.md';
+  context.window.MuseHub.apply({ ...baseHub, startHere: [{ ids: ['do-the-thing'], rank: 1 }, { ids: ['ok-the-cards'], rank: 2 }],
+    needs: [
+      { id: 'do-the-thing', group: 'taps', title: 'Do the sample thing', unblocks: 'It ships', link: NOTE, preview_link: 'https://example.com/preview', added: day(0) },
+      { id: 'ok-the-cards', group: 'judging', class: 'approval', approval: { kind: 'decision' }, title: 'OK the three cards', unblocks: 'They post', link: NOTE, added: day(0) }],
+    steps: [{ id: 's~site', title: 'Set up the number', due: day(0), where: 'phone', minutes: 5, url: 'https://example.com/voice' }] }, []);
+  const cards = asks(view); assert.equal(cards.length, 3);
+  const doors = (card) => card.querySelectorAll('a').map((a) => [a.classList.contains('hx-btn') ? 'button' : 'chip', a.textContent, a.getAttribute('href')]);
+  const step = cards.find((c) => /Set up the number/.test(c.textContent)); const plain = cards.find((c) => /Do the sample thing/.test(c.textContent)); const ok = cards.find((c) => /OK the three cards/.test(c.textContent));
+  assert.deepEqual(doors(step), [['button', 'Open ↗', 'https://example.com/voice']], 'a step: the button, and no chip that says it again');
+  // a plain ask whose link is a note of the vault: its other link keeps its chip, the note has one door, and the line under the buttons says what it opens
+  assert.deepEqual(doors(plain), [['chip', '👀 Preview ↗', 'https://example.com/preview'], ['button', 'Open ↗', NOTE]]);
+  assert.match(plain.querySelector('.hx-tap').textContent, /^Your tapOpen ↗ is the plan\. Tap Done once you have done it, and it leaves your list\.$/);
+  // an approval has no link among its buttons, so the chip is still the door
+  assert.deepEqual(doors(ok), [['chip', '📄 Read the plan', NOTE]]);
+});
+
 test('an ask that wants his call but came with no choices says where the call goes: Done alone closes it with no answer', () => {
   // (Dec 30, 2026: "Judge the reel: approve, deny, or ask for changes" showed one button, Done, over "Done means you did it".)
   const { context, view } = browser();

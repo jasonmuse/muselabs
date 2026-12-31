@@ -776,8 +776,12 @@
       facts ? el('span', { class: 'hx-facts', text: facts }) : null,
       dueChip(a, accent));
   }
-  function linkChips(a) {
-    const x = a.raw; const c = a.canon || {}; const seen = new Set(); const out = [];
+  // One door to a place. A step with a link, or a plain ask with one, already has "Open ↗" among its buttons, and until
+  // Dec 30, 2026 the same address sat a second time as a chip above them ("📄 Read the plan" over "Open ↗", or "Open ↗"
+  // twice): two controls with two names for one page, on 22 of his 55 asks. The button keeps it, the chip steps aside.
+  function linkChips(a, specs) {
+    const x = a.raw; const c = a.canon || {}; const out = [];
+    const seen = new Set(arr(specs).map((s) => safeUrl(s.href)).filter(Boolean));
     const add = (u, label) => { const s = safeUrl(u); if (!s || seen.has(s)) return; seen.add(s); out.push(el('a', { class: 'hx-chip aqua', href: s, target: '_blank', rel: 'noopener noreferrer', text: label })); };
     add(c.preview_link, '👀 Preview ↗');
     const u = x.url || x.link || c.link;
@@ -801,7 +805,7 @@
     const can = p.mergeable === 'conflicts' ? ['amber', 'has conflicts'] : null;
     return [p.draft ? ['', 'draft'] : null, ci || null, can].filter(Boolean).map(([cls, text]) => el('span', { class: `hx-chip${cls ? ` ${cls}` : ''}`, text }));
   }
-  function thingOf(a, hero) {
+  function thingOf(a, hero, specs) {
     const x = a.raw; const c = a.canon || {};
     const lead = a.kind === 'pr' ? str(x.needsYou) : a.kind === 'ship' ? '' : a.kind === 'need' && !x.line ? str(c.unblocks) : str(x.line) || str(c.unblocks);
     const opts = optsOf(a); const lines = longOpts(opts);
@@ -811,7 +815,7 @@
     if (!list.length) words.push(routeOf(a));
     if (a.kind === 'ship' && arr(x.points).length) words.push(el('ul', { class: 'hx-points' }, arr(x.points).map((p) => el('li', {}, inline(str(p))))));
     if (lines) words.push(el('div', { class: 'hx-lines' }, opts.map((o) => el('div', { class: `hx-line${o.star ? ' star' : ''}` }, el('i', { text: o.key }), el('span', {}, o.label, o.star ? el('span', { class: 'hx-chip aqua', text: '⭐ my pick' }) : null)))));
-    const chips = linkChips(a);
+    const chips = linkChips(a, specs);
     const pr = prOf(a);
     if (pr) chips.unshift(el('span', { class: 'hx-chip', text: `🔀 ${pr[0]} #${pr[1]}` }), ...prFacts(a));
     const chipRow = chips.length ? el('div', { class: 'hx-chips' }, chips) : null;
@@ -831,15 +835,16 @@
   function tapLine(a, specs) {
     const c = a.canon || {}; const ap = c.approval; const extra = extraOf(a) || {};
     const own = str(a.raw.tap) || str(extra.tap) || str(c.tap);
-    const open = specs.some((s) => s.href);
+    const door = specs.find((s) => s.href); const open = !!door;
+    const plan = open && vaultLink(door.href); // (a note of the vault: the plan, not the place where he does the thing)
     const pr = prOf(a); const what = pr ? `${pr[0]} #${pr[1]}` : 'it'; // (the card used to say this in a line of small print above the buttons)
     const rule = a.kind === 'ship' ? 'Ship sends it out to everyone. Muse OS does the release and answers here.'
       : a.kind === 'pr' ? `Merge adds ${what} to the project right here, with your passkey.${open ? ' Look ↗ shows it on GitHub first.' : ''}`
         : pr ? `Approve · Merge adds ${what} to the project right here, with your passkey. Deny tells Muse OS to leave it.`
           : a.kind === 'q' && specs.length > 1 ? 'Your pick goes straight to Muse OS, which acts on it.'
             : a.kind === 'need' && (c.class === 'approval' || ap) ? (optsOf(a).length > 1 ? 'Your pick goes straight to Muse OS, which acts on it. Deny stops it.' : 'Approve lets Muse OS go ahead. Deny stops it.')
-              : wantsCall(a) ? `${open ? 'Open ↗ shows it. ' : ''}Answer › is where you say your call, in a note. Done alone closes it with no answer.`
-                : open ? 'Open ↗ takes you there. Tap Done once you have done it, and it leaves your list.' : 'Done means you did it. It leaves your list and Muse OS carries on.';
+              : wantsCall(a) ? `${open ? (plan ? 'Open ↗ is the plan. ' : 'Open ↗ shows it. ') : ''}Answer › is where you say your call, in a note. Done alone closes it with no answer.`
+                : open ? `${plan ? 'Open ↗ is the plan.' : 'Open ↗ takes you there.'} Tap Done once you have done it, and it leaves your list.` : 'Done means you did it. It leaves your list and Muse OS carries on.';
     return el('p', { class: 'hx-tap' }, el('b', { text: 'Your tap' }), el('span', {}, inline(own || rule)));
   }
   // The buttons. Each is { text, main, tap | approve, first }; a tap goes the way it always did (POST send, POST hub/approve).
@@ -971,7 +976,7 @@
     put(card,
       eyebrowOf(a, acc || 'violet'),
       el('h3', { class: 'hx-title' }, inline(a.title)),
-      stillBanner(a), thingOf(a, hero), acts,
+      stillBanner(a), thingOf(a, hero, specs), acts,
       el('div', { class: 'hx-foot' }, tapLine(a, specs), moreBtn),
       skippable ? skipBtn(a) : null, moreBox, heardLine(a));
     return card;
