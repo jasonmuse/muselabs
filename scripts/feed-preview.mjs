@@ -11,7 +11,7 @@
 // The Hub shows the Dec 20, 2026 look (Stack, or One at a time) with made-up asks. For its other states: ?hub=none (nothing needs you),
 // ?hub=one (a single ask), ?hub=unchecked (the Conductor list could not be read), ?hub=old (the list is 52 minutes old, between
 // two of its rebuilds: nothing is wrong), ?hub=late (it is 6 hours old: a rebuild was missed),
-// ?hub=plain (three asks that came with no picture). The sample asks carry pictures the way muse-os scripts/hub.py files them
+// ?hub=plain (three asks that came with no picture), ?hub=many (32 more pull requests are open than the PRs sheet lists). The sample asks carry pictures the way muse-os scripts/hub.py files them
 // (--media): scripts/preview/sample-ask-*.jpg, drawings of made-up things.
 // The Queue (Hub › Queue, or /feed/#tab-queue) is a made-up queue that moves by itself: a job takes about a minute, so
 // something starts or finishes every few checks. Its other states: ?queue=stuck (a claim with nothing behind it, a file no
@@ -589,7 +589,9 @@ async function api(req, res, path, url) {
   if (req.method === 'GET' && path === 'prs') {
     await new Promise((done) => { setTimeout(done, 400); });
     const late = [...lingering].filter(([, t]) => t > Date.now() - 20e3).map(([p]) => p);
-    return json(res, 200, { prs: empty ? [] : [...prs, ...late].map(({ refuse, ...p }) => p), builds: empty ? [] : BUILDS, at: Date.now(), csrf: 'preview', passkeys: ['preview-passkey'], unlocked: 0, canAddPasskey: false });
+    const shown = empty ? [] : [...prs, ...late].map(({ refuse, ...p }) => p);
+    // ?hub=many: 32 more are open than the list holds (GitHub hands over the 40 changed most recently), so the sheet says the real number
+    return json(res, 200, { prs: shown, total: shown.length + (hubMode(req.headers.referer) === 'many' && shown.length ? 32 : 0), builds: empty ? [] : BUILDS, at: Date.now(), csrf: 'preview', passkeys: ['preview-passkey'], unlocked: 0, canAddPasskey: false });
   }
   if (req.method === 'POST' && path === 'passkey/challenge') return json(res, 200, { challenge: 'cHJldmlldy1jaGFsbGVuZ2U', rpId: 'localhost', user: { id: 'cHJldmlldw', name: 'you', displayName: 'You' }, allow: ['cHJldmlldy1wYXNza2V5'] });
   if (req.method === 'POST' && (path === 'pr/ready' || path === 'pr/merge')) {

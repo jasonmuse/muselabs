@@ -1520,7 +1520,8 @@
   // also needs his passkey (or one from the last five minutes). Every one is logged in the feed's folder in the vault.
   const PR_KEEP = 'musefeed.prs';
   let builds = []; let prs = null; let prMeta = { passkeys: [], unlocked: 0, canAddPasskey: false }; let prState = ''; let prTimer = null; let prBusy = false; let prsAt = 0;
-  try { const c = JSON.parse(store.get(PR_KEEP, 'null')); if (c && Array.isArray(c.prs) && now() - c.at < 864e5) { prs = c.prs; prsAt = c.at; } } catch { /* fine */ }
+  let prTotal = 0; // how many are open in all: GitHub lists the 40 changed most recently, and there can be more
+  try { const c = JSON.parse(store.get(PR_KEEP, 'null')); if (c && Array.isArray(c.prs) && now() - c.at < 864e5) { prs = c.prs; prsAt = c.at; prTotal = Number(c.total) || 0; } } catch { /* fine */ }
   const prKey = (p) => `${p.repo}#${p.number}`;
   // Merges, smooth (Moo, Dec 10: "Merging them is weird they like disappear and it rechecks and it jumps around and I
   // feel like sometimes it doesn't show… fix it smooth it"). A card being merged keeps its place and its node while
@@ -1536,7 +1537,7 @@
     const card = cardOf(p);
     if (card) { card.classList.add('merged'); const b = card.querySelector('.actbtn'); if (b && b !== btn) press(b, 'Merged ✓'); }
     // A moment to read "Merged ✓", then it folds away; the fresh list comes after the fold, never under it.
-    setTimeout(() => { prs = (prs || []).filter((x) => prKey(x) !== prKey(p)); paintPrs(); paintPrsBadge(); setTimeout(() => loadPrs(true), 500); }, card && !reduced ? 700 : 0);
+    setTimeout(() => { prs = (prs || []).filter((x) => prKey(x) !== prKey(p)); prTotal = Math.max(0, prTotal - 1); paintPrs(); paintPrsBadge(); setTimeout(() => loadPrs(true), 500); }, card && !reduced ? 700 : 0);
   }
   function mergeMissed(p, why) { merging.delete(prKey(p)); setWhy(p, why); }
   function mergeLetGo(p) { merging.delete(prKey(p)); } // (the passkey was cancelled: nothing was tried, the card is free again)
@@ -1565,8 +1566,9 @@
       csrf = str(r.data.csrf);
       prMeta = { passkeys: arr(r.data.passkeys).map(str), unlocked: Number(r.data.unlocked) || 0, canAddPasskey: !!r.data.canAddPasskey };
       prs = r.data.prs.filter((p) => !justMerged(p)); builds = arr(r.data.builds); prsAt = now(); prState = '';
+      prTotal = Math.max(prs.length, (Number(r.data.total) || 0) - (r.data.prs.length - prs.length)); // one he just merged is not open any more
       if (window.MuseHub && window.MuseHub.buildsChanged) window.MuseHub.buildsChanged();
-      store.set(PR_KEEP, JSON.stringify({ at: prsAt, prs }));
+      store.set(PR_KEEP, JSON.stringify({ at: prsAt, prs, total: prTotal }));
       freshQuick();
     } else if (r.status === 401) { showGate('Your sign-in ran out. Sign in again.'); return; }
     else if (r.status === 503 && r.data && r.data.error === 'pr_setup') prState = 'setup';
@@ -1577,7 +1579,8 @@
   }
   // The badge counts the pull requests that need his look, the ones Muse OS put on the Hub for him (Dec 30, 2026: it counted
   // every open PR and read 40, nearly all of them agents' drafts still being worked on). The sheet says both numbers in
-  // words, lists his first, and marks them.
+  // words, lists his first, and marks them. That 40 was not even the count: GitHub hands over the 40 changed most recently,
+  // and 72 were open. So the words count them all (the API's total), and say so when the list under them is a part.
   let lookPrs = new Set();
   const lookKey = (repo, n) => `${str(repo).split('/').pop()}#${Number(n)}`;
   function setLookPrs(hub) {
@@ -1588,13 +1591,14 @@
   }
   const needsLook = (p) => lookPrs.has(lookKey(p.repo, p.number));
   function paintPrsBadge() {
-    const all = prs ? prs.length : 0; const n = prs ? prs.filter(needsLook).length : 0; const b = $('#prs-badge');
+    const listed = prs ? prs.length : 0; const all = prs ? Math.max(listed, prTotal) : 0; const n = prs ? prs.filter(needsLook).length : 0; const b = $('#prs-badge');
     const rest = all - n;
+    const part = all > listed ? `Listed here: the ${listed} changed most recently.` : '';
     // The rest are not all drafts: some are finished and an agent merges them itself (they only reach him). Either way, not his.
     const yours = n ? `${n} ${n === 1 ? 'needs' : 'need'} your look` : 'None needs your look';
     const theirs = !rest ? '' : n ? `The other ${rest} ${rest === 1 ? 'is' : 'are'} the agents’ to finish and merge.` : `${rest === 1 ? 'The one open is' : `All ${rest} are`} the agents’ to finish and merge.`;
     $('#prs-btn').setAttribute('aria-label', all ? `Pull requests: ${yours}${rest ? `, ${rest} more ${rest === 1 ? 'is' : 'are'} the agents’ to finish` : ''}` : 'Pull requests');
-    $('#prs-sub').textContent = all ? `${yours}. ${theirs}${theirs ? ' ' : ''}Ready and Merge happen right here.` : 'Your open PRs, live from GitHub. Ready and Merge happen right here, with no Muse OS turn.';
+    $('#prs-sub').textContent = all ? [`${yours}.`, theirs, part, 'Ready and Merge happen right here.'].filter(Boolean).join(' ') : 'Your open PRs, live from GitHub. Ready and Merge happen right here, with no Muse OS turn.';
     if (n) { b.textContent = n > 99 ? '99+' : String(n); if (b.hidden) showSoftly(b); } else if (!b.hidden) hideSoftly(b);
   }
   const prNotes = {

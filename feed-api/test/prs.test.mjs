@@ -48,7 +48,7 @@ function fakeGitHub() {
       const q = JSON.parse(body);
       if (q.query.includes('markPullRequestReadyForReview')) { state.draft = false; return reply({ data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } }); }
       assert.match(q.variables.q, /user:jasonmuse/);
-      return reply({ data: { search: { nodes: [
+      return reply({ data: { search: { ...(state.count === undefined ? {} : { issueCount: state.count }), nodes: [
         { id: 'PR_1', number: 18, title: 'A PR', url: 'x', isDraft: state.draft, mergeable: 'MERGEABLE', updatedAt: '2026-12-01T00:00:00Z', headRefOid: SHA, body: BODY,
           repository: { name: 'muselabs', owner: { login: 'jasonmuse' }, squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: false },
           commits: { nodes: [{ commit: { statusCheckRollup: { state: 'SUCCESS' } } }] } },
@@ -150,6 +150,23 @@ test('the list: only his repos, with draft, CI, mergeable, the merge methods and
     ['muselabs', 'Hub calm', 'Deploy', 'https://github.com/jasonmuse/muselabs/actions/runs/7'],
     ['muse-commute', 'Xcode Cloud · Build 116', 'Xcode Cloud', 'https://appstoreconnect.apple.com/x'],
   ]);
+});
+
+test('the list says how many are open in all: GitHub hands over the 40 changed most recently, and there can be more', async () => {
+  // Dec 30, 2026: the badge read 40 while 72 were open, and nothing said the list under it was a part.
+  gh.state.count = 72;
+  const more = (await signedIn()).list;
+  assert.equal(more.prs.length, 1);
+  assert.equal(more.total, 72);
+  // the same answer from the 15-second cache
+  assert.equal((await signedIn()).list.total, 72);
+  // a count GitHub left out, or one smaller than the list it sent (someone else's PR is dropped from the list, never
+  // the other way round): the list's own length, never a number that says fewer are open than are shown
+  for (const odd of [undefined, 0, -3, 0.5, 'many', null]) {
+    resetLimits();
+    if (odd === undefined) delete gh.state.count; else gh.state.count = odd;
+    assert.equal((await signedIn()).list.total, 1, `count ${String(odd)}`);
+  }
 });
 
 test('every POST needs the CSRF token from the sign-in, on top of same origin', async () => {
