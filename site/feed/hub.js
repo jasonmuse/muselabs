@@ -550,6 +550,7 @@
   const lookNow = () => { const v = store.get(LOOK_KEY); return v === 'stack' || v === 'one' ? v : DEFAULT_LOOK; };
   const SLOTS = 3;
   const SOON_MS = 48 * 3600e3;
+  const KEPT_MS = 48 * 3600e3; // how long a 👍 Still needed holds: the vault asks again after the same 48 hours
   const PENGUIN = '/feed/penguin-16.png'; // the feed's own sprite (the Muse Penguin is one design: never redrawn)
   const KIND_EMOJI = { q: '🙋', step: '✅', need: '⭐', pr: '🔀', ship: '🚀' };
   const FIRST_EMOJI = /^((?:\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*)\s*)/u;
@@ -573,15 +574,17 @@
   let dockOpen = ''; // 'work' | 'done' | '' (which small tile is opened out in One at a time)
   let busy = 0; let deferred = false; // while a morph runs, a data repaint waits its turn
 
-  // What he already did about an ask. A ✓, 🙋 or ✕ answers it; a 👍 says "still needed". A tap from before the ask was
-  // (re)opened doesn't count.
+  // What he already did about an ask. A ✓, 🙋 or ✕ answers it; a 👍 says "still needed" for the 48 hours it starts over, and
+  // then the ask may ask again. A tap from before the ask was (re)opened doesn't count, so a card he dropped by a slip comes
+  // back when Muse OS puts it back (hub.py reopen). A Conductor card has only the day it was added, unless it was put back.
   const tapOf = (a) => { let best = null; for (const it of a.items) { const t = tapFor(it); if (t && (!best || ms(t.at) > ms(best.at))) best = t; } return best; };
   function verdict(a) {
-    if (away.has(a.key)) return 'answered';
-    const t = tapOf(a); if (!t) return '';
-    const said = str(t.text).trim(); const since = ms(a.raw.asked);
-    if (since && ms(t.at) < since - 60e3) return '';
-    if (/^👍/u.test(said)) return 'kept';
+    const since = ms(a.raw.asked) || (a.raw.added ? ms(`${day10(a.raw.added)}T00:00:00`) : 0);
+    const counts = (t) => !!t && !(since && ms(t.at) < since - 60e3);
+    if (counts(away.get(a.key))) return 'answered';
+    const t = tapOf(a); if (!counts(t)) return '';
+    const said = str(t.text).trim();
+    if (/^👍/u.test(said)) return Date.now() - ms(t.at) < KEPT_MS ? 'kept' : '';
     return /^[✓✕🙋]/u.test(said) ? 'answered' : '';
   }
   const sayTap = (text) => { const s = str(text).trim(); const q = /^🙋 question: \S+ \((.+)\)$/u.exec(s); return q ? `you picked ${q[1]}` : /^✕ Drop/u.test(s) ? 'dropped' : /^✕/u.test(s) ? 'you said no' : 'you said OK'; };

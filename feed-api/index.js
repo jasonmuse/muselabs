@@ -579,6 +579,7 @@ function needsOf(v) {
       unblocks: clean(x.unblocks, 300),
       link: https(x.link),
       added: day(x.added),
+      ...(isoOf(x.asked) ? { asked: isoOf(x.asked) } : {}), // when it was put back (live.js), if it was
       // Dec 18, 2026: approve-in-place + previews. `class` says whether this card is an approval
       // Jason can decide on the card ("approval") or a thing that is his to do ("his"); `approval`
       // is the sanitized payload an approval carries; `preview` / `preview_link` are https only.
