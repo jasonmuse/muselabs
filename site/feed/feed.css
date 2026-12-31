@@ -1871,6 +1871,12 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .q-snap { margin-top: 8px; }
 .q-t { font-variant-numeric: tabular-nums; }
 /* 📻 Hub › Radio (radio.js): add a song by link or mp3, take one off with one tap (5 seconds to undo), bring one back. */
+/* Leave room for the sixth Hub tab, including in narrow desktop columns. */
+#subnav { container: subnav / inline-size; }
+@container subnav (max-width: 430px) {
+  #subnav [data-parent="hub"] { gap: 0; flex-wrap: nowrap; overflow-x: auto; justify-content: safe space-between; }
+  #subnav [data-parent="hub"] .sub-tab { flex: none; padding: 0 clamp(2px, 8cqi - 21px, 10px); font-size: clamp(12px, 3.6cqi, 13.5px); }
+}
 .r-top .hx-toprow { flex-wrap: wrap; }
 #radio-asklist, #radio-lists { display: grid; gap: 18px; min-width: 0; }
 #radio-asklist:empty { display: none; }
