@@ -41,6 +41,7 @@
     <script src="/feed/conductor.js" defer></script>
     <script src="/feed/poster.js" defer></script>
     <script src="/feed/queue.js" defer></script>
+    <script src="/feed/radio.js" defer></script>
     <script src="/feed/app.js" defer blocking="render"></script>
   </head>
   <body>
@@ -102,6 +103,7 @@
             <button type="button" role="tab" class="sub-tab" id="sub-done" data-view="done" aria-selected="false" tabindex="-1" aria-controls="view-done">Done</button>
             <button type="button" role="tab" class="sub-tab" id="sub-home" data-view="home" aria-selected="false" tabindex="-1" aria-controls="view-home">Home</button>
             <button type="button" role="tab" class="sub-tab" id="sub-queue" data-view="queue" aria-selected="false" tabindex="-1" aria-controls="view-queue">Queue</button>
+            <button type="button" role="tab" class="sub-tab" id="sub-radio" data-view="radio" aria-selected="false" tabindex="-1" aria-controls="view-radio">Radio</button>
           </div>
           <div class="subseg" data-parent="social" role="tablist" aria-label="Social views" hidden>
             <button type="button" role="tab" class="sub-tab" id="sub-social" data-view="social" aria-selected="true" aria-controls="view-social">Posts</button>
@@ -122,6 +124,7 @@
       <div class="view hub" id="view-conductor" role="tabpanel" aria-labelledby="sub-conductor" hidden></div>
         <div class="view hub" id="view-poster" role="tabpanel" aria-labelledby="sub-poster" hidden></div>
         <div class="view hub" id="view-queue" role="tabpanel" aria-labelledby="sub-queue" hidden></div>
+        <div class="view hub" id="view-radio" role="tabpanel" aria-labelledby="sub-radio" hidden></div>
 
         <div class="view" id="view-feed" role="tabpanel" aria-labelledby="sub-feed" hidden>
           <section class="say" id="say" aria-label="Say something to Muse OS">

@@ -1870,3 +1870,42 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .q-result { color: var(--muted); }
 .q-snap { margin-top: 8px; }
 .q-t { font-variant-numeric: tabular-nums; }
+/* 📻 Hub › Radio (radio.js): add a song by link or mp3, take one off with one tap (5 seconds to undo), bring one back. */
+.r-top .hx-toprow { flex-wrap: wrap; }
+#radio-asks, #radio-lists { display: grid; gap: 18px; min-width: 0; }
+#radio-asks:empty { display: none; }
+.r-add { display: grid; gap: 10px; }
+.r-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.r-row2 .faint { flex: 1 1 220px; line-height: 1.35; }
+.r-add input[type="url"], .r-picked input[type="text"], .r-find input { flex: 1 1 200px; min-width: 0; font: inherit; font-size: 16px; color: var(--fg); background: var(--soft); border: 1px solid var(--soft-line); border-radius: 14px; padding: 10px 12px; transition: border-color .2s var(--ease), box-shadow .2s var(--ease); }
+.r-add input:focus, .r-picked input:focus, .r-find input:focus { outline: none; border-color: color-mix(in srgb, var(--aqua) 70%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--aqua) 16%, transparent); }
+.r-picked { display: grid; gap: 8px; padding: 10px; border-radius: 14px; background: var(--card-hi); border: 1px solid var(--line-hi); animation: r-in .32s var(--ease) both; }
+.r-name { display: grid; gap: 4px; }
+.r-mine { display: flex; gap: 8px; align-items: center; font-size: 15px; }
+.r-err { margin: 0; color: var(--coral); font-size: 14px; }
+.r-find { margin: 14px 0 4px; display: flex; }
+.r-songs { list-style: none; margin: 0; padding: 0; display: grid; }
+.r-song { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line); transition: opacity .3s var(--ease), transform .3s var(--ease); }
+.r-song:first-child { border-top: 0; }
+.r-song-main { flex: 1; min-width: 0; }
+.r-song-t { margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-song-m { margin: 2px 0 0; font-size: 13px; }
+.r-song.leaving { opacity: .55; transform: translateX(6px); }
+.r-song.busy { opacity: .6; }
+.r-off { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; line-height: 1; color: var(--muted); background: var(--soft); border: 1px solid var(--soft-line); transition: transform .15s var(--ease), background .2s var(--ease), color .2s var(--ease); }
+.r-off:hover { background: color-mix(in srgb, var(--coral) 22%, transparent); color: var(--fg); }
+.r-off:active, .r-on:active, .r-undo:active, .r-want:active { transform: scale(.94); }
+.r-off:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+.r-undo { color: var(--amber); }
+.r-busy { flex: none; }
+.r-want { justify-self: start; margin-top: 6px; }
+.r-bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--soft); overflow: hidden; }
+.r-bar i { display: block; height: 100%; background: var(--aqua); transition: width .35s var(--ease); }
+.r-req.failed .hub-now-sub { color: var(--coral); }
+.r-old { color: var(--amber); }
+@keyframes r-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .r-song, .r-off, .r-bar i, .r-add input, .r-picked input, .r-find input { transition: none; }
+  .r-picked { animation: none; }
+  .r-song.leaving { transform: none; }
+}
