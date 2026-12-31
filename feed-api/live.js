@@ -3,6 +3,7 @@
 // outgrows that. conductor.js, the one page that shows posting health, reads it whole and adds it as posterQueue.
 export const sources = `
   pendingJobs: object(expression:"HEAD:Jobs") { ... on Tree { entries { name type object { ... on Blob { text } } } } }
+  laterJobs: object(expression:"HEAD:Jobs/later") { ... on Tree { entries { name type object { ... on Blob { text } } } } }
   activeJobs: object(expression:"HEAD:Jobs/running") { ... on Tree { entries { name type object { ... on Blob { text } } } } }
   completions: object(expression:"HEAD") { ... on Commit { history(first:24,path:"Jobs/done") { nodes { committedDate messageHeadline } } } }
   receipts: object(expression:"HEAD:Notes/Poster/posted.jsonl") { ... on Blob { text } }
@@ -16,10 +17,14 @@ const text = x => typeof x === 'string' ? x.slice(0,150) : '';
 function jobs(tree) {
   return list(tree?.entries).filter(e => e?.type === 'blob' && /\.md$/.test(e.name) && !/^(README|RULES)\.md$/i.test(e.name)).map(e => {
     const head = /^---\s*\n([\s\S]*?)\n---/.exec(e.object?.text?.slice(0,4000) || '')?.[1] || '';
-    const machine = /^(mac|muse-pro)--/.exec(e.name)?.[1] || /^machine:[ \t]*(mac|muse-pro)\s*$/m.exec(head)?.[1] || 'any';
+    const machine = /^(mac|muse-pro|bot)--/.exec(e.name)?.[1] || /^machine:[ \t]*(mac|muse-pro|bot)\s*$/m.exec(head)?.[1] || 'any';
     const after = /^not_before:[ \t]*(.+)$/m.exec(head)?.[1];
     const title = text(/^title:[ \t]*(.+)$/m.exec(head)?.[1] || e.name.replace(/\.md$/, ''));
-    return { machine, title, after: stamp(after) ? after : '' };
+    // The runner keeps a short line in Jobs/ and sets the rest of its own line aside in Jobs/later/ under this mark. Those
+    // are still coming tonight; anything else in later/ waits for a day or a go.
+    const aside = /^parked_by:[ \t]*runner\s*$/m.test(head);
+    const priority = Number(/^priority:[ \t]*(\d+)/m.exec(head)?.[1]) || 0;
+    return { machine, title: title.replace(/^("|')(.*)\1$/, '$2'), after: stamp(after) ? after : '', aside, priority };
   });
 }
 export function live(state, repo, now=Date.now()) {
@@ -48,10 +53,11 @@ export function live(state, repo, now=Date.now()) {
   }
   if (Array.isArray(repo.pendingJobs?.entries)) {
     const claimed = jobs(repo.activeJobs);
-    const waiting = jobs(repo.pendingJobs).sort((a,b)=>a.after.localeCompare(b.after));
+    const due = j => (j.after && Date.parse(j.after)>now ? Date.parse(j.after) : 0);
+    const waiting = [...jobs(repo.pendingJobs),...jobs(repo.laterJobs).filter(j=>j.aside)].sort((a,b)=>due(a)-due(b) || b.priority-a.priority);
     out.running_now = [...claimed,...list(state.running_now).filter(r=>r?.machine==='onyx-vm' && now-Date.parse(state.generated_at)<30*60000)];
     out.queues = {...state.queues};
-    for (const m of ['mac','muse-pro','any']) {
+    for (const m of ['bot','mac','muse-pro','any']) {
       const next = waiting.filter(j=>j.machine===m);
       const running = claimed.filter(j=>j.machine===m).length;
       if (m==='any' && !running && !next.length) continue;
@@ -59,7 +65,7 @@ export function live(state, repo, now=Date.now()) {
     }
     const history = list(repo.completions?.history?.nodes).filter(c=>stamp(c?.committedDate) && Date.parse(c.committedDate)<=now && now-Date.parse(c.committedDate)<3600000);
     const recent = history.flatMap(c=>{
-      const m=/^runner: (mac|muse-pro) finished (.+?) \(ok\)$/.exec(c.messageHeadline);
+      const m=/^runner: (mac|muse-pro|bot) finished (.+?) \(ok\)$/.exec(c.messageHeadline);
       return m ? [{machine:m[1],title:text(m[2]).replaceAll('-',' '),time:c.committedDate}] : [];
     });
     out.done_today = [...recent,...list(state.done_today).filter(x=>!recent.some(c=>x?.machine===c.machine && Math.abs(Date.parse(x.time)-Date.parse(c.time))<90000))].sort((a,b)=>Date.parse(b?.time)-Date.parse(a?.time));

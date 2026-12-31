@@ -20,3 +20,14 @@ test('missing sources preserve snapshot, expired usage is unknown',()=>{
 test('the Poster queue is not a GraphQL source: past 512,000 bytes it would come back cut',()=>{
  assert.ok(!sources.includes('queue.json'));
 });
+test('bot has its own line, and jobs the runner set aside are in it, in the order they run',()=>{
+ const job=(name,head)=>({name,type:'blob',object:{text:'---\n'+head+'\n---\nPRIVATE'}});
+ const out=live({queues:{}},{
+  activeJobs:{entries:[job('bot--now.md','title: Now')]},
+  pendingJobs:{entries:[job('b.md','machine: bot\npriority: 80\ntitle: "Second: b"'),job('d.md','machine: bot\npriority: 99\nnot_before: 2999-01-01T00:00:00Z\ntitle: Last')]},
+  laterJobs:{entries:[job('c.md','machine: bot\npriority: 40\ntitle: Third\nparked_by: runner'),job('a.md','machine: bot\npriority: 95\ntitle: First\nparked_by: runner'),job('x.md','machine: bot\ntitle: Waits for a go')]},
+ });
+ assert.equal(out.running_now[0].machine,'bot');assert.equal(out.queues.bot.running,1);
+ assert.deepEqual(out.queues.bot.waiting_titles,['First','Second: b','Third','Last · after 2999-01-01T00:00:00Z']);
+ assert.ok(!JSON.stringify(out).includes('PRIVATE')&&!JSON.stringify(out).includes('Waits for a go'));
+});
