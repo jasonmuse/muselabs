@@ -517,7 +517,28 @@ function hubOf(v, rules) {
   // and fold what has aged. Each is passed field by field; an old hub.json without them gives '' and null.
   out.as_of = isoOf(v.as_of);
   out.asks = asksOf(v.asks);
+  out.pictures = askPicturesOf(v.pictures);
   return out;
+}
+// 🖼️ Every ask shows the thing (Dec 30, 2026; Moo: "There's still no pictures in any of the entries so I can't easily
+// see what I'm approving / looking at / going to need to do"). A picture or clip for an ask is one of the vault's own
+// "done/<file>" media (muse-os scripts/hub.py --media shrinks it and pushes it there); the picture route serves it
+// signed in, same origin, so the page's rules let it load. hub.json rows carry theirs as `poster` / `clip` / `media`;
+// an ask that lives only on the Conductor list gets its picture from hub.json's `pictures` map, keyed by the ask's id
+// (so nobody has to edit the Conductor's own file to show one). Only "done/…" and "pictures/…" paths pass.
+const OWN_MEDIA_PATH = /^(done|pictures)\/[A-Za-z0-9._-]{1,120}\.(jpe?g|png|webp|gif|mp4)$/;
+const ownMedia = (p) => (typeof p === 'string' && OWN_MEDIA_PATH.test(p) ? p : '');
+const mediaList = (list) => (Array.isArray(list) ? list : []).filter((m) => m && typeof m === 'object' && ownMedia(m.src)).slice(0, 6)
+  .map((m) => ({ src: m.src, kind: /\.mp4$/i.test(m.src) ? 'video' : 'image', ...(Number.isInteger(m.w) && Number.isInteger(m.h) && m.w > 0 && m.h > 0 ? { w: m.w, h: m.h } : {}), ...(ownMedia(m.poster) && !/\.mp4$/i.test(m.poster) ? { poster: m.poster } : {}), ...(clean(m.caption, 80) ? { caption: clean(m.caption, 80) } : {}) }));
+function askPicturesOf(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const [id, x] of Object.entries(v).slice(0, 200)) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._~@-]{0,99}$/.test(id) || !x || typeof x !== 'object' || Array.isArray(x)) continue;
+    const row = { poster: ownMedia(x.poster), clip: ownMedia(x.clip), media: mediaList(x.media), tap: clean(x.tap, 200) };
+    if (row.poster || row.clip || row.media.length || row.tap) out[id] = row;
+  }
+  return Object.keys(out).length ? out : null;
 }
 const isoOf = (t) => (typeof t === 'string' && Number.isFinite(Date.parse(t)) ? t.trim().slice(0, 40) : '');
 function asksOf(a) {
@@ -585,7 +606,11 @@ function needsOf(v) {
       // is the sanitized payload an approval carries; `preview` / `preview_link` are https only.
       class: x.class === 'approval' || approval ? 'approval' : 'his',
       ...(approval ? { approval } : {}),
-      preview: https(x.preview),
+      // `preview` is the vault's own "done/<file>" picture or clip (the page can load it), or an https one (kept for
+      // the link; the page's rules block outside pictures). `tap` is one line: what his tap does.
+      preview: ownMedia(x.preview) || https(x.preview),
+      ...(ownMedia(x.clip) ? { clip: x.clip } : {}),
+      ...(clean(x.tap, 200) ? { tap: clean(x.tap, 200) } : {}),
       preview_link: https(x.preview_link),
     };
   });

@@ -44,8 +44,11 @@ function hit(name, max, perMs, now) {
 }
 export function resetLimits() { buckets.clear(); listCache = null; }
 
+// The list holds the 40 changed most recently. issueCount is how many are open in all, so the page can say the real
+// number (Dec 30, 2026: the badge read 40 while 72 were open, and nothing said the list was cut short).
 const PR_QUERY = `query($q: String!) {
   search(type: ISSUE, query: $q, first: 40) {
+    issueCount
     nodes {
       ... on PullRequest {
         id number title url isDraft mergeable updatedAt headRefOid body
@@ -153,8 +156,8 @@ export function makePrRoutes(kit) {
     const user = await needUser(ctx);
     needToken(ctx.env);
     if (!hit('list', 40, 60e3, ctx.now)) return json({ error: 'too_many', wait: 60 }, 429, { 'retry-after': '60' });
-    let prs;
-    if (listCache && ctx.now - listCache.at < PR_CONFIG.listCacheMs && !ctx.url.searchParams.has('fresh')) prs = listCache.prs;
+    let prs; let total;
+    if (listCache && ctx.now - listCache.at < PR_CONFIG.listCacheMs && !ctx.url.searchParams.has('fresh')) ({ prs, total } = listCache);
     else {
       const r = await gh(ctx.env, '/graphql', {
         method: 'POST',
@@ -179,11 +182,14 @@ export function makePrRoutes(kit) {
           media: mediaOf(n.body).map((m) => m.kind),
         };
       });
-      listCache = { at: ctx.now, prs, builds: await builds(ctx.env) };
+      const count = Number(r.body.data.search.issueCount);
+      total = Number.isInteger(count) && count > prs.length ? count : prs.length; // never fewer than the list shows
+      listCache = { at: ctx.now, prs, total, builds: await builds(ctx.env) };
     }
     const keys = await passkeys(ctx.env);
     return json({
       prs,
+      total,
       builds: (listCache && listCache.builds) || [],
       at: listCache ? listCache.at : ctx.now,
       csrf: await csrfFor(ctx, user),

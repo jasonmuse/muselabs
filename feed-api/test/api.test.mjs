@@ -1056,6 +1056,38 @@ test('the Hub carries the canonical needs list from Conductor state.json, field 
   assert.deepEqual(r.json.hub.needs.map((n) => n.asked), ['2026-12-28T20:00:00Z', undefined]);
 });
 
+// 🖼️ Every ask shows the thing (Dec 30, 2026): the pictures an ask carries reach the page, and only the vault's own media do.
+test('an ask’s pictures pass: a hub.json row whole, the pictures map by id, a Conductor item’s own preview; nothing that is not the vault’s own media', async () => {
+  const s = await signIn();
+  world.files.set('hub.json', { text: JSON.stringify({
+    at: '2026-12-30T21:00:00Z',
+    steps: [{ id: 'sample~look', title: 'Look at it', poster: 'done/aaa.webp', media: [{ src: 'done/aaa.webp', kind: 'image', w: 1200, h: 675 }], tap: 'Done says it looks right.' }],
+    pictures: {
+      'sample-need': { poster: 'done/bbb.webp', clip: 'done/ccc.mp4', tap: 'Approve posts it.', secret: 'nope',
+        media: [{ src: 'done/ccc.mp4', kind: 'whatever', poster: 'done/bbb.webp', w: 1080, h: 1920, caption: 'the reel', secret: 'nope' }, { src: 'https://example.com/x.png' }, { src: '../secrets.png' }, { src: 'done/ok.webp', w: -4, h: 'tall', poster: 'done/not-a-still.mp4' }, 'junk'] },
+      'bad id!': { poster: 'done/ddd.webp' },
+      'sample-outside': { poster: 'https://example.com/outside.png', clip: 'Notes/private.mp4' },
+      'sample-junk': 'nope',
+    },
+  }), sha: 'hp1' });
+  world.files.set('conductor.json', { text: JSON.stringify({ needs_jason: [
+    { id: 'sample-need', group: 'judging', title: 'OK the reel', preview: 'done/eee.webp', clip: 'done/fff.mp4', tap: 'Approve posts it tonight.' },
+    { id: 'sample-out', group: 'taps', title: 'An outside picture', preview: 'https://example.com/p.png', clip: 'https://example.com/c.mp4', tap: 7 },
+  ] }), sha: 'cp1' });
+  const r = await call('GET', 'feed', { cookies: { mf_s: s } });
+  assert.deepEqual(r.json.hub.steps[0].media, [{ src: 'done/aaa.webp', kind: 'image', w: 1200, h: 675 }], 'a hub.json row passes whole, as before');
+  assert.equal(r.json.hub.steps[0].tap, 'Done says it looks right.');
+  assert.deepEqual(r.json.hub.pictures, { 'sample-need': { poster: 'done/bbb.webp', clip: 'done/ccc.mp4', tap: 'Approve posts it.',
+    media: [{ src: 'done/ccc.mp4', kind: 'video', w: 1080, h: 1920, poster: 'done/bbb.webp', caption: 'the reel' }, { src: 'done/ok.webp', kind: 'image' }] } },
+  'only the vault’s own done/ and pictures/ files, the kind read from the file’s name, no stray field, and an id that is not an id is dropped');
+  const [need, out] = r.json.hub.needs;
+  assert.equal(need.preview, 'done/eee.webp'); assert.equal(need.clip, 'done/fff.mp4'); assert.equal(need.tap, 'Approve posts it tonight.');
+  assert.equal(out.preview, 'https://example.com/p.png', 'an outside preview stays a link');
+  assert.equal('clip' in out, false); assert.equal('tap' in out, false);
+  world.files.set('hub.json', { text: JSON.stringify({ at: '2026-12-30T21:00:00Z', steps: [], pictures: ['nope'] }), sha: 'hp2' });
+  assert.equal((await call('GET', 'feed', { cookies: { mf_s: s } })).json.hub.pictures, null, 'a pictures block that is not a map is nothing');
+});
+
 test('the canonical needs list passes the real Conductor state shape intact: every live id style, group and link', async () => {
   // Pins the real-world id charset (PR #62 review follow-through, Dec 17, 2026): the list below is the
   // needs_jason list of the live Notes/Muse OS/Conductor state.json as read on Dec 17, 2026 (39 items,

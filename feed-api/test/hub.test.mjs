@@ -217,19 +217,32 @@ test('a card he closed on this very page comes back too, with no reload', async 
   assert.equal(asks(view).length, 1, 'put back: here again');
 });
 
-test('the top says how old the DATA is in bands: LIVE under 5 min, "data N min old" to 30, STALE over 30', () => {
-  // (Dec 20, 2026, Hub live pull Phase 2.) The label is the band label for the Conductor state's own generated_at.
+test('the top says how old the list is by the list’s own beat: LIVE under 5 min, then just its age, and late only after a missed rebuild', () => {
+  // (Dec 20, 2026, Hub live pull Phase 2: the label is the Conductor state's own generated_at, never the page's.)
+  // (Dec 30, 2026: that list is rebuilt about every 3 h 20 min, so the 30-minute line called it STALE most of every day.
+  // Its own line is 5 hours, one rebuild missed; until then the chip is quiet and says the age, and after it one sentence does.)
   const view = (minsAgo, extra = {}) => { const b = browser(); b.context.window.MuseHub.apply({ ...baseHub, needs: [], activity: { generated_at: iso(minsAgo) }, as_of: iso(1), ...extra }, []); return b.view; };
-  const chip = (v) => v.querySelector('.hx-live-t').textContent;
+  const chip = (v) => { const n = v.querySelector('.hx-live-t'); return n ? n.textContent : null; };
   assert.equal(chip(view(2)), 'LIVE, data 2 min old');
   assert.ok(view(2).querySelector('.hx-live.ok'));
   assert.equal(chip(view(12)), 'data 12 min old');
   assert.ok(!/LIVE/.test(chip(view(12))));
-  assert.ok(view(12).querySelector('.hx-live.warn'));
-  assert.equal(chip(view(45)), 'STALE, data 45 min old');
-  assert.ok(view(45).querySelector('.hx-live.old'));
+  assert.ok(view(12).querySelector('.hx-live.old'), 'quiet grey: nothing is wrong at 12 minutes');
+  assert.equal(view(12).querySelector('.hx-live.warn'), null, 'and no amber');
+  assert.equal(chip(view(45)), 'data 45 min old');
+  assert.equal(chip(view(158)), 'data 2 h 38 min old', 'between rebuilds: the age, in hours and minutes, and nothing else');
+  assert.equal(chip(view(300)), 'data 5 h old');
+  for (const m of [12, 45, 158, 300]) { const v = view(m); assert.equal(v.querySelector('.hx-late'), null); assert.doesNotMatch(v.textContent, /STALE|later than usual/); }
+  // Late: one rebuild missed. The chip stands down and one sentence under the count says it, so the age is said once.
+  const late = view(372);
+  assert.equal(late.querySelector('.hx-live'), null);
+  assert.equal(late.querySelector('.hx-late').textContent, 'Muse OS last rebuilt this list 6 h 12 min ago, later than usual, so newer asks may be missing.');
+  assert.equal(late.querySelector('.hx-late').getAttribute('role'), 'alert');
+  assert.equal(late.querySelectorAll('.fresh-banner').length, 1);
+  assert.match(view(3 * 1440 + 5).querySelector('.hx-late').textContent, /rebuilt this list 3 days ago/);
   // The data's generated_at wins over the page's own as_of: a fresh as_of never makes old state read LIVE.
-  assert.equal(chip(view(45, { as_of: iso(0) })), 'STALE, data 45 min old');
+  assert.equal(chip(view(45, { as_of: iso(0) })), 'data 45 min old');
+  assert.equal(view(372, { as_of: iso(0) }).querySelector('.hx-live'), null);
   // With no generated_at, hub.json's own stamps never stand in for it: unknown, not LIVE.
   assert.equal(chip(view(2, { activity: null })), 'freshness unknown');
   const b = browser(); b.context.window.MuseHub.apply({ steps: [], questions: [], needs: [] }, []);
@@ -360,4 +373,227 @@ test('hub.js Needs you: the Stack and One at a time labels match their looks, an
   assert.equal(view.querySelectorAll('.hx-stack').length, 0);
   assert.ok(view.querySelectorAll('.hx-deck').length, 'One at a time draws the deck');
   assert.equal(store.get('musehub.look'), 'one');
+});
+
+// ---------- 🖼️ every ask shows the thing, and says what the tap does (Dec 30, 2026) ----------
+// Moo: "There's still no pictures in any of the entries so I can't easily see what I'm approving / looking at / going to need
+// to do." These pin what a card draws: its own pictures first, the PR's own pictures for a merge, the first steps when there
+// is no picture, the kind of ask in words, and one line under the buttons that says what the tap does.
+const shotsOf = (card) => card.querySelectorAll('.hx-shot');
+const srcOf = (n) => { const im = n.querySelectorAll('img')[0]; return im ? im.attributes.src : ''; };
+const PIC = (p) => `/feed/api/picture?path=${encodeURIComponent(p)}`;
+
+test('a card leads with the ask’s own pictures, all of them in order, each in a frame that has its shape before it loads', () => {
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: [], startHere: [], steps: [
+    { id: 's~pics', title: 'Look at the two screens', due: day(0), poster: 'done/a.webp', media: [{ src: 'done/a.webp', kind: 'image', w: 390, h: 844 }, { src: 'done/b.webp', kind: 'image', w: 1200, h: 675 }] },
+  ] }, []);
+  const [card] = asks(view);
+  const shots = shotsOf(card);
+  assert.deepEqual(shots.map(srcOf), [PIC('done/a.webp'), PIC('done/b.webp')], 'both pictures, once each (the poster is the first of them, not a third)');
+  assert.deepEqual(shots.map((n) => n.attributes.style), ['--ar: 390 / 844; --w: 22.35%', '--ar: 1200 / 675; --w: 86%'], 'each frame carries its picture’s shape, so nothing jumps when it loads, and the width that gives both one height (22.35% of the row at 390:844 is as tall as 86% at 16:9)');
+  assert.equal(shots[0].classList.contains('tall'), true); assert.equal(shots[1].classList.contains('tall'), false);
+  assert.equal(shots.every((n) => n.tagName === 'BUTTON'), true, 'a picture opens big on a tap');
+  assert.equal(card.querySelectorAll('.hx-strip').length, 1); assert.equal(card.querySelectorAll('.hx-strip.one').length, 0);
+  assert.equal(card.querySelectorAll('.hx-strip.talls').length, 0, 'a row with a wide picture in it keeps the usual height');
+  assert.equal(card.querySelectorAll('.hx-strip.even').length, 1, 'pictures of different shapes share one height, so a wide one never sits between two dark bars');
+  assert.equal(card.querySelectorAll('.hx-route').length, 0, 'with a picture, the steps stay under Steps');
+  // a tap on a picture hands the page's own lightbox the pictures and which one
+  let zoomed = null; context.window.MuseHost.zoom = (list, i) => { zoomed = [list, i]; };
+  shots[1].listeners.click[0]({ currentTarget: shots[1] });
+  assert.deepEqual(JSON.parse(JSON.stringify(zoomed)), [[PIC('done/a.webp'), PIC('done/b.webp')], 1]);
+});
+
+test('a clip and its first frame are one thing: the frame shows the still with a play button, beside the words', () => {
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: [], startHere: [], questions: [
+    { id: 'q~reel', title: 'OK the reel?', due: day(0), poster: 'done/still.webp', clip: 'done/reel.mp4', media: [{ src: 'done/reel.mp4', kind: 'video', poster: 'done/still.webp', w: 1080, h: 1920 }], tap: 'Post it queues it for 9pm.', options: [{ key: 'A', label: 'Post it', star: true }, { key: 'B', label: 'Hold it' }] },
+  ] }, []);
+  const [card] = asks(view); const shots = shotsOf(card);
+  assert.equal(shots.length, 1, 'one frame: the clip, with the still as its face');
+  assert.equal(srcOf(shots[0]), PIC('done/still.webp'));
+  assert.equal(shots[0].classList.contains('vid'), true);
+  assert.equal(shots[0].querySelectorAll('.hx-play').length, 1, 'it plays on a tap, never by itself');
+  assert.equal(card.querySelectorAll('video').length, 0);
+  assert.equal(card.querySelectorAll('.hx-vid').length, 1, 'a tall clip sits beside its words');
+  assert.match(card.querySelector('.hx-tap').textContent, /^Your tapPost it queues it for 9pm\.$/, 'the ask’s own words say what the tap does');
+});
+
+test('an ask on the Conductor list gets its picture from the pictures map, by id, or from its own preview; an outside link is never drawn', () => {
+  const { context, view } = browser();
+  const needs = [
+    { ...NEEDS[0], preview: null },
+    { ...NEEDS[1], preview: 'done/own.webp' },
+    { id: 'outside-one', group: 'judging', title: 'Judge the outside thing', unblocks: 'x', link: null, added: '2026-12-15', preview: 'https://example.com/p.png' },
+  ];
+  context.window.MuseHub.apply({ ...baseHub, needs, startHere: [...START, { ids: ['outside-one'], rank: 3 }],
+    pictures: { 'reboot-muse-pro': { poster: 'done/x.webp', clip: '', media: [{ src: 'done/x.webp', kind: 'image', w: 1200, h: 675 }], tap: 'Done says you signed in.' } } }, []);
+  const [a, b, c] = asks(view);
+  assert.deepEqual(shotsOf(a).map(srcOf), [PIC('done/x.webp')]);
+  assert.equal(a.querySelectorAll('.hx-strip.one').length, 1, 'one picture fills the row');
+  assert.match(a.querySelector('.hx-tap').textContent, /Done says you signed in\./);
+  assert.deepEqual(shotsOf(b).map(srcOf), [PIC('done/own.webp')]);
+  assert.equal(shotsOf(c).length, 0, 'a picture this page may not load is not drawn as a broken box');
+});
+
+test('a pull request’s card shows the pictures in its description, the ones the PRs panel shows, and where its checks stand', () => {
+  const { context, view } = browser();
+  context.window.MuseHost.livePrs = () => [{ repo: 'tiny-game', number: 7, media: ['image', 'video'], ci: 'passing', mergeable: 'yes', draft: true }, { repo: 'other', number: 7, media: ['image'] }];
+  context.window.MuseHub.apply({ ...baseHub, needs: [], startHere: [], prs: [{ id: 'tiny-game~7', repo: 'you/tiny-game', n: 7, title: 'A level select', needsYou: 'Watch the GIF, then merge.', url: 'https://github.com/you/tiny-game/pull/7' }] }, []);
+  const [card] = asks(view); const shots = shotsOf(card);
+  assert.equal(shots.length, 2);
+  assert.equal(srcOf(shots[0]), '/feed/api/pr-media?repo=tiny-game&n=7&i=0');
+  assert.equal(shots[1].classList.contains('vid'), true); assert.equal(shots[1].querySelectorAll('.hx-play').length, 1);
+  assert.match(card.textContent, /🔀 tiny-game #7draft✓ checks pass/);
+  assert.match(card.querySelector('.hx-kind').textContent, /Merge$/);
+  assert.match(card.querySelector('.hx-tap').textContent, /^Your tapMerge adds tiny-game #7 to the project right here, with your passkey\. Look ↗ shows it on GitHub first\.$/);
+});
+
+test('a step that is about a pull request (its link, or the check that closes it) borrows that PR’s pictures and stays a step', () => {
+  const { context, view } = browser();
+  context.window.MuseHost.livePrs = () => [{ repo: 'tiny-game', number: 7, media: ['image', 'image'], ci: 'passing', mergeable: 'yes' }];
+  context.window.MuseHub.apply({ ...baseHub, needs: [], startHere: [], steps: [
+    { id: 's~link', title: 'Merge the level select', due: day(0), where: 'phone', minutes: 2, url: 'https://github.com/you/tiny-game/pull/7' },
+    { id: 's~check', title: 'Say when the level select is in', due: day(0), where: 'phone', minutes: 1, done_when: ['pr:you/tiny-game#7:merged'] },
+    { id: 's~other', title: 'Read the other one', due: day(0), where: 'phone', minutes: 1, url: 'https://github.com/you/other-game/pull/7' },
+  ] }, []);
+  const [a, b, c] = asks(view);
+  assert.deepEqual(shotsOf(a).map(srcOf), ['/feed/api/pr-media?repo=tiny-game&n=7&i=0', '/feed/api/pr-media?repo=tiny-game&n=7&i=1']);
+  assert.equal(shotsOf(b).length, 2);
+  assert.equal(shotsOf(c).length, 0, 'a PR this page has no pictures for draws none');
+  assert.doesNotMatch(a.textContent, /passkey|checks pass/); assert.equal(count(a, '✓ Done'), 1);
+});
+
+test('with no picture, an ask to do something draws its first steps; every card says its kind in words and what the tap does', () => {
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: [{ ...NEEDS[0] }, { id: 'ok-the-cards', group: 'judging', class: 'approval', approval: { kind: 'decision' }, title: 'OK the three cards', unblocks: 'They post', link: null, added: '2026-12-15' }],
+    startHere: [{ ids: ['reboot-muse-pro'], rank: 1 }, { ids: ['ok-the-cards'], rank: 2 }],
+    steps: [{ id: 's~route', title: 'Set up the number', due: day(0), where: 'phone', minutes: 5, url: 'https://example.com/voice', how: ['Open the site and sign in', 'Pick any number', 'Turn on forwarding', 'Call it once', 'Tell Muse OS the number'] }] }, []);
+  const cards = asks(view);
+  assert.equal(cards.length, 3);
+  const step = cards.find((c) => /Set up the number/.test(c.textContent));
+  const rows = step.querySelector('.hx-route').querySelectorAll('li');
+  assert.deepEqual(rows.map((r) => r.textContent), ['1Open the site and sign in', '2Pick any number', '3Turn on forwarding', '…and 2 more steps, under Steps'], 'three steps, one line each, and how many more');
+  assert.match(step.querySelector('.hx-eyebrow').textContent, /^👉Do this5 min · phoneDue today$/);
+  assert.match(step.querySelector('.hx-tap').textContent, /^Your tapOpen ↗ takes you there\. Tap Done once you have done it, and it leaves your list\.$/);
+  const tap = cards.find((c) => /Sign in to muse-pro/.test(c.textContent));
+  assert.match(tap.querySelector('.hx-kind').textContent, /Quick tap$/);
+  assert.match(tap.querySelector('.hx-tap').textContent, /Done means you did it\. It leaves your list and Muse OS carries on\.$/);
+  assert.equal(tap.querySelectorAll('.hx-route').length, 0, 'an ask with no steps of its own draws none');
+  const ok = cards.find((c) => /OK the three cards/.test(c.textContent));
+  assert.match(ok.querySelector('.hx-kind').textContent, /Approve$/);
+  assert.match(ok.querySelector('.hx-tap').textContent, /Approve lets Muse OS go ahead\. Deny stops it\.$/);
+  for (const c of cards) { assert.equal(c.querySelectorAll('.hx-eyebrow').length, 1); assert.equal(c.querySelectorAll('.hx-tap').length, 1); }
+  // each kind has its own small mark (every ask from the Conductor list used to get the same star)
+  assert.deepEqual([step, tap, ok].map((c) => c.querySelector('.hx-kind-e').textContent), ['👉', '👆', '👍']);
+});
+
+test('one door to a place: a link the buttons already hold is not drawn a second time as a chip above them', () => {
+  // (Dec 30, 2026: "📄 Read the plan" sat over "Open ↗" on 18 of his asks, and "Open ↗" over "Open ↗" or "Look ↗" on 4: two controls, one page.)
+  const { context, view } = browser();
+  const NOTE = 'https://github.com/jasonmuse/muse-os/blob/main/Notes/A%20sample%20plan.md';
+  context.window.MuseHub.apply({ ...baseHub, startHere: [{ ids: ['do-the-thing'], rank: 1 }, { ids: ['ok-the-cards'], rank: 2 }],
+    needs: [
+      { id: 'do-the-thing', group: 'taps', title: 'Do the sample thing', unblocks: 'It ships', link: NOTE, preview_link: 'https://example.com/preview', added: day(0) },
+      { id: 'ok-the-cards', group: 'judging', class: 'approval', approval: { kind: 'decision' }, title: 'OK the three cards', unblocks: 'They post', link: NOTE, added: day(0) }],
+    steps: [{ id: 's~site', title: 'Set up the number', due: day(0), where: 'phone', minutes: 5, url: 'https://example.com/voice' }] }, []);
+  const cards = asks(view); assert.equal(cards.length, 3);
+  const doors = (card) => card.querySelectorAll('a').map((a) => [a.classList.contains('hx-btn') ? 'button' : 'chip', a.textContent, a.getAttribute('href')]);
+  const step = cards.find((c) => /Set up the number/.test(c.textContent)); const plain = cards.find((c) => /Do the sample thing/.test(c.textContent)); const ok = cards.find((c) => /OK the three cards/.test(c.textContent));
+  assert.deepEqual(doors(step), [['button', 'Open ↗', 'https://example.com/voice']], 'a step: the button, and no chip that says it again');
+  // a plain ask whose link is a note of the vault: its other link keeps its chip, the note has one door, and the line under the buttons says what it opens
+  assert.deepEqual(doors(plain), [['chip', '👀 Preview ↗', 'https://example.com/preview'], ['button', 'Open ↗', NOTE]]);
+  assert.match(plain.querySelector('.hx-tap').textContent, /^Your tapOpen ↗ is the plan\. Tap Done once you have done it, and it leaves your list\.$/);
+  // an approval has no link among its buttons, so the chip is still the door
+  assert.deepEqual(doors(ok), [['chip', '📄 Read the plan', NOTE]]);
+});
+
+test('a pick folds its notes under More: they are what it found, and only an ask to do something has Steps', () => {
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: [], startHere: [],
+    questions: [{ id: 'q~merge', title: 'Merge the sample page?', line: 'Built and waiting.', due: day(0), options: [{ key: 'A', label: 'Merge it', star: true }, { key: 'B', label: 'Not yet' }], how: ['**Merge it:** it goes live.', '**Not yet:** nothing changes.'] }],
+    steps: [{ id: 's~site', title: 'Set up the number', due: day(0), where: 'phone', minutes: 5, how: ['Open the site and sign in', 'Pick any number'] }] }, []);
+  const cards = asks(view); assert.equal(cards.length, 2);
+  const pick = cards.find((c) => /Merge the sample page/.test(c.textContent)); const step = cards.find((c) => /Set up the number/.test(c.textContent));
+  assert.equal(count(pick, 'More›'), 1); assert.equal(count(pick, 'Steps›'), 0);
+  assert.equal(count(step, 'Steps›'), 1); assert.equal(count(step, 'More›'), 0);
+});
+
+test('an ask that wants his call but came with no choices says where the call goes: Done alone closes it with no answer', () => {
+  // (Dec 30, 2026: "Judge the reel: approve, deny, or ask for changes" showed one button, Done, over "Done means you did it".)
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, startHere: [{ ids: ['judge-the-reel'], rank: 1 }, { ids: ['pick-the-price'], rank: 2 }, { ids: ['ok-the-cards'], rank: 3 }], steps: [], needs: [
+    { id: 'judge-the-reel', group: 'judging', title: 'Judge the sample reel: approve, deny, or ask for changes', unblocks: 'It renders when you say yes', link: 'https://example.com/reel', added: day(0) },
+    { id: 'pick-the-price', group: 'decisions', title: 'Choose the pack price', unblocks: 'The listing goes up', link: null, added: day(0) },
+    { id: 'ok-the-cards', group: 'judging', class: 'approval', approval: { kind: 'decision' }, title: 'OK the three cards', unblocks: 'They post', link: null, added: day(0) }] }, []);
+  const cards = asks(view); assert.equal(cards.length, 3);
+  const judge = cards.find((c) => /Judge the sample reel/.test(c.textContent)); const pick = cards.find((c) => /Choose the pack price/.test(c.textContent)); const ok = cards.find((c) => /OK the three cards/.test(c.textContent));
+  assert.match(judge.querySelector('.hx-kind').textContent, /Look and judge$/);
+  assert.match(judge.querySelector('.hx-tap').textContent, /^Your tapOpen ↗ shows it\. Answer › is where you say your call, in a note\. Done alone closes it with no answer\.$/);
+  assert.match(pick.querySelector('.hx-kind').textContent, /Decide$/);
+  assert.match(pick.querySelector('.hx-tap').textContent, /^Your tapAnswer › is where you say your call, in a note\. Done alone closes it with no answer\.$/);
+  for (const c of [judge, pick]) { assert.equal(count(c, 'Answer›'), 1, 'the door to the note box is named for it'); assert.equal(count(c, 'More›'), 0); assert.equal(count(c, '✓ Done'), 1, 'the button and its words are the ones the vault acts on'); }
+  // one that came with its own buttons keeps them, and its plain "More"
+  assert.match(ok.querySelector('.hx-tap').textContent, /Approve lets Muse OS go ahead\. Deny stops it\.$/);
+  assert.equal(count(ok, 'Answer›'), 0); assert.equal(count(ok, 'More›'), 1);
+});
+
+test('Later says "still need these?" once, above the rows it is true of, and every row says what it is', () => {
+  // (Dec 30, 2026: his list had sat a while, and 35 rows in a row said only "Still need this?" in amber.)
+  const { context, view } = browser();
+  const old = ['old-a', 'old-b'];
+  context.window.MuseHub.apply({ ...baseHub, startHere: [], steps: [{ id: 'l~wait', title: 'Read the notes', noRush: true, where: 'phone', minutes: 4 }, { id: 'l~due', title: 'Renew the sample domain', noRush: true, due: day(20), minutes: 2 }],
+    needs: [{ id: 'old-a', group: 'taps', title: 'Paste the sample key', unblocks: 'x', link: null, added: '2026-12-15' }, { id: 'old-b', group: 'sitting', title: 'Finish the sample sign-up', unblocks: 'x', link: null, added: '2026-12-15' }],
+    asks: { ...baseHub.asks, canonical_old: old } }, []);
+  view.querySelectorAll('.hx-later')[0].listeners.click[0]();
+  const rows = view.querySelector('.hx-lrows').children;
+  assert.deepEqual(rows.map((r) => (r.className.includes('hx-lgroup') ? `# ${r.textContent}` : r.querySelector('.hx-ltitle').textContent)), [
+    '# Still need these 2? Nobody has touched them for two days. Open one to keep it or drop it.', 'Paste the sample key', 'Finish the sample sign-up',
+    '# Can wait · 2', 'Renew the sample domain', 'Read the notes']);
+  const subs = view.querySelectorAll('.hx-lsub').map((n) => n.textContent);
+  assert.deepEqual([subs[0], subs[1], subs[3]], ['Quick tap', 'Sit down for this', 'Do this · 4 min · phone'], 'its kind, its minutes, where');
+  assert.match(subs[2], /^Due .+ · Do this · 2 min$/, 'a date leads when it has one');
+  assert.equal(count(view.querySelector('.hx-lrows'), 'Still need this?'), 0, 'no row repeats it');
+  // one such row: the line is about that one
+  const one = browser();
+  one.context.window.MuseHub.apply({ ...baseHub, startHere: [], steps: [], needs: [{ id: 'old-a', group: 'taps', title: 'Paste the sample key', unblocks: 'x', link: null, added: '2026-12-15' }], asks: { ...baseHub.asks, canonical_old: ['old-a'] } }, []);
+  one.view.querySelectorAll('.hx-later')[0].listeners.click[0]();
+  assert.deepEqual(one.view.querySelectorAll('.hx-lgroup').map((n) => n.textContent), ['Still need this one? Nobody has touched it for two days. Open one to keep it or drop it.'], 'and with nothing else in Later, no second heading');
+});
+
+test('in Later, a row shows the ask’s own picture small (a clip shows its first frame), else the mark of its kind', () => {
+  const { context, view } = browser();
+  const later = (id, title, extra = {}) => ({ id, title, noRush: true, ...extra });
+  context.window.MuseHub.apply({ ...baseHub, needs: [], startHere: [], steps: [
+    later('l~pic', 'Try the build', { poster: 'done/p.webp' }),
+    later('l~clip', 'Watch the clip', { clip: 'done/c.mp4', poster: 'done/c-still.webp' }),
+    later('l~none', 'Sign in at the laptop'),
+  ] }, []);
+  view.querySelectorAll('.hx-later')[0].listeners.click[0]();
+  const rows = view.querySelectorAll('.hx-lhead');
+  assert.equal(rows.length, 3);
+  const thumbOf = (r) => r.querySelectorAll('.hx-thumb')[0];
+  assert.equal(srcOf(thumbOf(rows[0])), PIC('done/p.webp'));
+  assert.equal(srcOf(thumbOf(rows[1])), PIC('done/c-still.webp')); assert.equal(thumbOf(rows[1]).querySelectorAll('.hx-thumb-play').length, 1);
+  assert.equal(thumbOf(rows[2]), undefined); assert.equal(rows[2].querySelectorAll('.hx-tile')[0].textContent, '👉');
+});
+
+test('the Hub says how old its list is once, on the chip, from the Conductor’s own stamp; hub.json’s older copy of that stamp says nothing', () => {
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS, startHere: START, as_of: iso(2), activity: { generated_at: iso(3) }, asks: { as_of: iso(2), canonical_at: iso(7 * 60), canonical_old: [], checking: [], later: [], closed: [] } }, []);
+  assert.equal(view.querySelector('.hx-live-t').textContent, 'LIVE, data 3 min old');
+  assert.doesNotMatch(view.textContent, /old, so some/, 'no second line counted from the wrong stamp (it read "6 h 52 min old" beside a 12 min chip)');
+  assert.doesNotMatch(view.textContent, /as of /, 'and no third clock');
+});
+
+test('Today has one door to the Queue view and no Jobs fold of its own (the fold repeated the queue from an older copy)', () => {
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: NEEDS, startHere: START, jobs: { running: [{ id: 'j1', title: 'Render it', machine: 'mac' }], waiting: [{ id: 'j2', title: 'Next one', machine: 'mac' }], parked: [], done: [] } }, []);
+  assert.equal(view.querySelectorAll('section').filter((n) => n.attributes['data-fold'] === 'jobs').length, 0);
+  const door = view.querySelectorAll('.hx-door');
+  assert.equal(door.length, 1);
+  assert.equal(door[0].textContent, '🖥️Queuewhat the computers are running›');
+  let went = ''; context.window.MuseNav = { go: (t) => { went = t; } };
+  door[0].querySelectorAll('button')[0].listeners.click[0]({});
+  assert.equal(went, 'queue', 'it opens the Queue view');
 });
