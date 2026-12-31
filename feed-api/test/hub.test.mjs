@@ -473,6 +473,17 @@ test('one door to a place: a link the buttons already hold is not drawn a second
   assert.deepEqual(doors(ok), [['chip', '📄 Read the plan', NOTE]]);
 });
 
+test('a pick folds its notes under More: they are what it found, and only an ask to do something has Steps', () => {
+  const { context, view } = browser();
+  context.window.MuseHub.apply({ ...baseHub, needs: [], startHere: [],
+    questions: [{ id: 'q~merge', title: 'Merge the sample page?', line: 'Built and waiting.', due: day(0), options: [{ key: 'A', label: 'Merge it', star: true }, { key: 'B', label: 'Not yet' }], how: ['**Merge it:** it goes live.', '**Not yet:** nothing changes.'] }],
+    steps: [{ id: 's~site', title: 'Set up the number', due: day(0), where: 'phone', minutes: 5, how: ['Open the site and sign in', 'Pick any number'] }] }, []);
+  const cards = asks(view); assert.equal(cards.length, 2);
+  const pick = cards.find((c) => /Merge the sample page/.test(c.textContent)); const step = cards.find((c) => /Set up the number/.test(c.textContent));
+  assert.equal(count(pick, 'More›'), 1); assert.equal(count(pick, 'Steps›'), 0);
+  assert.equal(count(step, 'Steps›'), 1); assert.equal(count(step, 'More›'), 0);
+});
+
 test('an ask that wants his call but came with no choices says where the call goes: Done alone closes it with no answer', () => {
   // (Dec 30, 2026: "Judge the reel: approve, deny, or ask for changes" showed one button, Done, over "Done means you did it".)
   const { context, view } = browser();

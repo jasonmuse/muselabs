@@ -941,7 +941,8 @@
     const kids = [how.length ? md(how.join('\n'), 'hub-md hub-how') : null, a.kind === 'pr' && x.summary ? md(x.summary, 'hub-md hub-how') : null,
       a.kind === 'ship' || (a.kind === 'q' && x.other === false) ? null : noteBox(a.item, about, a.kind === 'q' ? 'In my own words…' : wantsCall(a) ? 'Your call, in your own words…' : 'A note on this…'),
       c.added || x.by ? el('p', { class: 'hub-by', text: [c.added ? `since ${c.added}` : '', x.by ? `${str(x.by)}${x.updated ? ` · ${ago(x.updated)}` : ''}` : ''].filter(Boolean).join(' · ') }) : null];
-    const label = how.length ? 'Steps' : a.kind === 'pr' ? 'What changed' : wantsCall(a) ? 'Answer' : 'More';
+    // (a pick's own lines are what it found, not something to do: on Dec 30, 2026 six of his eight picks hid them under "Steps")
+    const label = how.length && a.kind !== 'q' ? 'Steps' : a.kind === 'pr' ? 'What changed' : wantsCall(a) ? 'Answer' : 'More';
     return more(a.item, kids, label);
   }
   // He told Muse OS something about it: where it stands, so he knows he's been heard (Sent → Working → Done).
