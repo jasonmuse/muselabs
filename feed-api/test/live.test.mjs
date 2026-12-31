@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {live} from '../live.js';
+import {live,sources} from '../live.js';
 const blob=x=>({text:JSON.stringify(x)});
 test('live paths override stale claims, never leak body and order decisions by score',()=>{
  const s={running_now:[{machine:'mac'}],needs_jason:['a','b','c','d','e'].map(id=>({id,title:id}))};
@@ -12,10 +12,18 @@ test('live paths override stale claims, never leak body and order decisions by s
  assert.ok(!JSON.stringify(out).includes('PRIVATE'));assert.deepEqual(out.start_here.map(x=>x.id),['d','c','b']);
  assert.equal(out.posting_health.today.length,0);assert.equal(out.needs_jason.length,4);
 });
+test('an ask that was put back says when, so an old tap on it no longer counts',()=>{
+ const items={a:{reopened:'2026-12-28T20:00:00Z'},b:{reopened:'a while ago'},c:{resolved:'x',reopened:'2026-12-28T20:00:00Z'}};
+ const out=live({needs_jason:['a','b','c','d'].map(id=>({id,title:id}))},{decisions:blob({version:1,items})});
+ assert.deepEqual(out.needs_jason.map(n=>[n.id,n.asked]),[['a','2026-12-28T20:00:00Z'],['b',undefined],['d',undefined]]);
+});
 test('missing sources preserve snapshot, expired usage is unknown',()=>{
  const s={running_now:[{machine:'mac'}]};
  assert.deepEqual(live(s,{}),s);
  assert.match(live(s,{capacity:blob({checked:'2020-01-01'})}).usage[0].value,/unknown/);
+});
+test('the Poster queue is not a GraphQL source: past 512,000 bytes it would come back cut',()=>{
+ assert.ok(!sources.includes('queue.json'));
 });
 test('bot has its own line, and jobs the runner set aside are in it, in the order they run',()=>{
  const job=(name,head)=>({name,type:'blob',object:{text:'---\n'+head+'\n---\nPRIVATE'}});

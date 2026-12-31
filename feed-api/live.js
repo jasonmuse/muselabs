@@ -1,10 +1,11 @@
 // Read alongside the existing authenticated vault query. Return only bounded display fields.
+// The Poster's queue is not in this list: GraphQL hands back only a file's first 512,000 bytes, and the queue
+// outgrows that. conductor.js, the one page that shows posting health, reads it whole and adds it as posterQueue.
 export const sources = `
   pendingJobs: object(expression:"HEAD:Jobs") { ... on Tree { entries { name type object { ... on Blob { text } } } } }
   laterJobs: object(expression:"HEAD:Jobs/later") { ... on Tree { entries { name type object { ... on Blob { text } } } } }
   activeJobs: object(expression:"HEAD:Jobs/running") { ... on Tree { entries { name type object { ... on Blob { text } } } } }
   completions: object(expression:"HEAD") { ... on Commit { history(first:24,path:"Jobs/done") { nodes { committedDate messageHeadline } } } }
-  posterQueue: object(expression:"HEAD:Notes/Poster/queue.json") { ... on Blob { text } }
   receipts: object(expression:"HEAD:Notes/Poster/posted.jsonl") { ... on Blob { text } }
   capacity: object(expression:"HEAD:Notes/Muse OS/Capacity.json") { ... on Blob { text } }
   decisions: object(expression:"HEAD:Notes/Muse OS/Decisions.json") { ... on Blob { text } }
@@ -46,7 +47,8 @@ export function live(state, repo, now=Date.now()) {
       const score = (Number(r?.value)||1)*urgency/mins;
       const title = text(r?.action || n.title);
       scores.push({id:n.id, title, score, effort_min:mins, effort:'~'+mins+' min', why:text(r?.why)});
-      return {...n,title:title+' · ~'+mins+' min',unblocks:text(r?.why || n.unblocks)};
+      // Put back with `hub.py reopen`: the page counts only taps from after that, so the ✕ or ✓ that closed it can't hide it.
+      return {...n,title:title+' · ~'+mins+' min',unblocks:text(r?.why || n.unblocks),...(stamp(r?.reopened) ? {asked:r.reopened} : {})};
     });
     out.start_here = scores.sort((a,b)=>b.score-a.score).slice(0,3).map((s,i)=>({...s,rank:i+1}));
   }
