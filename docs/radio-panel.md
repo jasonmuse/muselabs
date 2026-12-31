@@ -1,6 +1,6 @@
 # 📻 Hub › Radio: how a tap reaches the radio
 
-Hub › Radio (`muselabs.app/feed/#tab-radio`, `site/feed/radio.js`, routes in `feed-api/radio-panel.js`) never touches the radio itself. It reads one list and writes small request files in the feed's folder of the vault. The radio's own computer does each request at its next pass and writes the result back. This page is the contract between the two; the radio side is built in the vault (muse-os `scripts/radio/`), not here.
+Hub › Radio (`muselabs.app/feed/#tab-radio`, `site/feed/radio.js`, routes in `feed-api/radio-panel.js`) never touches the radio itself. It reads one list and writes small request files in the feed's folder of the vault. The radio's own computer does each request at its next pass and writes the result back. This page is the contract between the two. The radio side is `scripts/radio/radio_panel.py` in the vault (muse-os), a step in the 2-minute song-list task on muse-pro, live since Dec 31, 2026 (see **The radio side** at the bottom).
 
 ## What the panel reads
 
@@ -55,3 +55,16 @@ The radio side writes only `state`, `note`, `updated` and `title`, and only on r
 ## Limits (the API's)
 
 An mp3 is at most 30 MB (8 pieces). One sign-in can make 40 adds and 150 removes or restores a day, 40 asks in any 10 minutes, and upload 300 MB a day; past that the API answers 429.
+
+## The radio side (built Dec 31, 2026)
+
+`scripts/radio/radio_panel.py` in the vault, run by `songs_sync.py` (the `Muse Radio - song list` task, every 2 minutes):
+
+- **Each pass:** fetch main, read `radio/requests/`, do every `queued` (or `working`) ask, oldest first, for at most a minute; the rest wait for the next pass. Take off and bring back go through the sync's own tick path (the same as a tick in the note), so the bench, the never-empty air and the note all behave the same. A song whose id changed (a levelled copy has a new size) is found by its title.
+- **Publishing:** the states and `radio.json` go up in one commit built on origin/main's tip with a throwaway index (the live vault's files and branch are never touched). A lost push race tries again on the new tip. Results wait in `songs\_panel-step.json` until main shows them, so a push that fails is published at the next pass and an add is never done twice.
+- **`radio.json`** is written when the list changes and at least once an hour, so "list from" stays under an hour old while muse-pro is up.
+- **An mp3:** the pieces joined, the size and `sha256` checked, ffprobe must say mp3 (5 s to 30 min) and ffmpeg must decode it start to end. The same bytes already on air: `done`, "It's already on air." The same bytes on the bench: that song comes back, no copy. Otherwise it gets a name used nowhere in the folder (on air, on the bench or in `_meta.json`), `mine` writes its `_meta.json` entry first, then a `.part` copy and a rename. An mp3 with `file.wants` closes that Wanted ask (`done`) when it lands.
+- **A link:** YouTube, YouTube Music and Spotify go on Wanted with the name oEmbed gives (YouTube, Spotify, SoundCloud). A direct https link to an `.mp3` (Dropbox's `?dl=0` becomes `?dl=1`) is downloaded (30 MB at most, public addresses only) and goes in like an upload. Anything else goes on Wanted.
+- **Tidying:** a finished ask's pieces come out in the same commit; finished asks older than 14 days are removed. Wanted asks stay until an mp3 closes them.
+- **Off switch:** an empty `songs\_panel-step.off`.
+- **Checked:** 18 tests on a scratch songs folder and a scratch git origin (all 120 radio tests pass); live on Dec 31, 00:51 to 00:56 ET, a take off and a bring back of one of his own songs went `queued` to `done` on main, and it was back on air (the note, `radio.json` and the radio's served playlist) four minutes after it left.
