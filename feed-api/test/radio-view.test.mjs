@@ -586,7 +586,7 @@ test('radio view: with only the song-list note’s old copy, it says so, and the
   const b = browser({ vault: pretendVault({ snapshot: null }) });
   await b.open();
   assert.match(b.find('.r-old').textContent, /^This list is the song-list note’s last copy on GitHub, so it can be a few days old\./);
-  assert.match(chip(b), /^hx-live old \| STALE, data \d+ min old$/, 'a week-old copy is never called live');
+  assert.match(chip(b), /^hx-live old \| STALE, data (?:10527 min|7 days) old$/, 'a week-old copy is never called live');
   assert.equal(b.find('.hx-date').textContent, 'list from 7d ago');
   assert.deepEqual(onAir(b), ['Sample Sunrise', 'Pocket Synth']);
   assert.deepEqual(offAir(b), ['Old Demo']);
