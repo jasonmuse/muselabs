@@ -701,11 +701,11 @@
   // One picture or clip in its frame. The frame has its shape before anything loads, so nothing jumps: the picture's own shape
   // when hub.py wrote it down, else a wide 16:9 box the picture sits whole inside. A picture opens big on a tap. A clip plays
   // right there on a tap, never by itself (a clip that is playing holds the page's redraws back, so it must be his choice).
-  function shot(m, zoom, title) {
+  function shot(m, zoom, title, pct = 0) {
     const still = m.video ? m.still : m.url;
     const known = !!still && seenPics.has(still);
     const cls = `hx-shot${m.video ? ' vid' : ''}${isTall(m) ? ' tall' : ''}${still && !known ? ' wait' : ''}`;
-    const style = `--ar: ${m.w && m.h ? `${m.w} / ${m.h}` : isTall(m) ? '9 / 16' : '16 / 9'}`;
+    const style = `--ar: ${m.w && m.h ? `${m.w} / ${m.h}` : isTall(m) ? '9 / 16' : '16 / 9'}${pct ? `; --w: ${pct}%` : ''}`;
     const box = m.video ? el('div', { class: cls, style }) : el('button', { type: 'button', class: cls, style, 'aria-label': `See it big: ${title}` });
     if (still) {
       const im = el('img', { class: `hx-shot-img${known ? ' in' : ''}`, src: still, alt: '', loading: 'lazy', decoding: 'async' });
@@ -730,9 +730,16 @@
     return box;
   }
   // The pictures of one ask, side by side: one fills the row; with more, the next one peeks in from the right and the row slides.
+  // Pictures of different shapes share one height: the widest takes the usual 86% of the row and sets it, and each of the
+  // others gets the width its own shape needs for that height (so a wide one never sits between two dark bars beside a
+  // taller one). The 1.15 and 3.2 keep a row of near-squares, or one with a long banner in it, from getting too tall or too thin.
+  const shapeOf = (m) => (m.w && m.h ? m.w / m.h : isTall(m) ? 9 / 16 : 16 / 9);
   function strip(list, title) {
     const zoom = list.filter((m) => !m.video).map((m) => m.url);
-    return el('div', { class: `hx-strip${list.length === 1 ? ' one' : ''}${list.length > 1 && list.every(isTall) ? ' talls' : ''}`, role: list.length > 1 ? 'group' : null, 'aria-label': list.length > 1 ? `${list.length} pictures of it. Slide for more.` : null }, list.map((m) => shot(m, zoom, title)));
+    const talls = list.length > 1 && list.every(isTall);
+    const even = list.length > 1 && !talls;
+    const widest = even ? Math.min(3.2, Math.max(1.15, ...list.map(shapeOf))) : 0;
+    return el('div', { class: `hx-strip${list.length === 1 ? ' one' : ''}${talls ? ' talls' : ''}${even ? ' even' : ''}`, role: list.length > 1 ? 'group' : null, 'aria-label': list.length > 1 ? `${list.length} pictures of it. Slide for more.` : null }, list.map((m) => shot(m, zoom, title, even ? Math.round((8600 * shapeOf(m)) / widest) / 100 : 0)));
   }
   // Answers shown as lines (A, B, C) when the sentences are too long for a button.
   const optsOf = (a) => {

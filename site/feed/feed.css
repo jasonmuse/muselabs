@@ -1693,6 +1693,7 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hx-shot { all: unset; box-sizing: border-box; position: relative; display: block; flex: none; overflow: hidden; width: 86%; aspect-ratio: var(--ar, 16 / 9); scroll-snap-align: start; cursor: zoom-in; background: #0d0b18; -webkit-tap-highlight-color: transparent; } /* a wide picture is sized by its width… */
 .hx-shot.tall { width: auto; height: 172px; } /* …a tall one by its height, so three phone screens sit side by side */
 .hx-strip.talls .hx-shot.tall { height: 224px; } /* nothing but phone screens: tall enough to read the screen */
+.hx-strip.even .hx-shot, .hx-strip.even .hx-shot.tall { width: var(--w, 86%); height: auto; } /* different shapes in one row share one height: the widest takes 86% of the row and sets it (hub.js works out each width) */
 .hx-strip > .hx-shot:first-child { margin-left: auto; } .hx-strip > .hx-shot:last-child { margin-right: auto; } /* fewer than fill the row: centred (auto margins give way the moment the row has to slide) */
 .hx-strip.one .hx-shot { width: 100%; max-height: 232px; }
 .hx-shot.wait, .hx-shot.miss, .hx-shot.vid { background: linear-gradient(180deg, #1c1430 0%, #3a2750 60%, #2c2452 100%); }

@@ -356,11 +356,12 @@ test('a card leads with the ask’s own pictures, all of them in order, each in 
   const [card] = asks(view);
   const shots = shotsOf(card);
   assert.deepEqual(shots.map(srcOf), [PIC('done/a.webp'), PIC('done/b.webp')], 'both pictures, once each (the poster is the first of them, not a third)');
-  assert.deepEqual(shots.map((n) => n.attributes.style), ['--ar: 390 / 844', '--ar: 1200 / 675'], 'each frame carries its picture’s shape, so nothing jumps when it loads');
+  assert.deepEqual(shots.map((n) => n.attributes.style), ['--ar: 390 / 844; --w: 22.35%', '--ar: 1200 / 675; --w: 86%'], 'each frame carries its picture’s shape, so nothing jumps when it loads, and the width that gives both one height (22.35% of the row at 390:844 is as tall as 86% at 16:9)');
   assert.equal(shots[0].classList.contains('tall'), true); assert.equal(shots[1].classList.contains('tall'), false);
   assert.equal(shots.every((n) => n.tagName === 'BUTTON'), true, 'a picture opens big on a tap');
   assert.equal(card.querySelectorAll('.hx-strip').length, 1); assert.equal(card.querySelectorAll('.hx-strip.one').length, 0);
   assert.equal(card.querySelectorAll('.hx-strip.talls').length, 0, 'a row with a wide picture in it keeps the usual height');
+  assert.equal(card.querySelectorAll('.hx-strip.even').length, 1, 'pictures of different shapes share one height, so a wide one never sits between two dark bars');
   assert.equal(card.querySelectorAll('.hx-route').length, 0, 'with a picture, the steps stay under Steps');
   // a tap on a picture hands the page's own lightbox the pictures and which one
   let zoomed = null; context.window.MuseHost.zoom = (list, i) => { zoomed = [list, i]; };
