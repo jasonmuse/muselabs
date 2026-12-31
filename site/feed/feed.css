@@ -1872,8 +1872,8 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .q-t { font-variant-numeric: tabular-nums; }
 /* 📻 Hub › Radio (radio.js): add a song by link or mp3, take one off with one tap (5 seconds to undo), bring one back. */
 .r-top .hx-toprow { flex-wrap: wrap; }
-#radio-asks, #radio-lists { display: grid; gap: 18px; min-width: 0; }
-#radio-asks:empty { display: none; }
+#radio-asklist, #radio-lists { display: grid; gap: 18px; min-width: 0; }
+#radio-asklist:empty { display: none; }
 .r-add { display: grid; gap: 10px; }
 .r-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .r-row2 .faint { flex: 1 1 220px; line-height: 1.35; }
@@ -1884,7 +1884,7 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .r-mine { display: flex; gap: 8px; align-items: center; font-size: 15px; }
 .r-err { margin: 0; color: var(--coral); font-size: 14px; }
 .r-find { margin: 14px 0 4px; display: flex; }
-.r-songs { list-style: none; margin: 0; padding: 0; display: grid; }
+.r-songs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); } /* one long title (the real list has 120 characters) never widens every row past the screen */
 .r-song { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line); transition: opacity .3s var(--ease), transform .3s var(--ease); }
 .r-song:first-child { border-top: 0; }
 .r-song-main { flex: 1; min-width: 0; }
@@ -1892,11 +1892,15 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .r-song-m { margin: 2px 0 0; font-size: 13px; }
 .r-song.leaving { opacity: .55; transform: translateX(6px); }
 .r-song.busy { opacity: .6; }
+/* Rows folded away (the rest on air, the bench: about 330 on the real list) never join a tap's glide: Chrome snapshots
+   every named element, and those took a tap from 0.2 to 0.9 s on muse-pro. An open fold's rows glide as usual. */
+#view-radio .hub-fold:not(.on) .r-song { view-transition-name: none !important; }
 .r-off { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; line-height: 1; color: var(--muted); background: var(--soft); border: 1px solid var(--soft-line); transition: transform .15s var(--ease), background .2s var(--ease), color .2s var(--ease); }
 .r-off:hover { background: color-mix(in srgb, var(--coral) 22%, transparent); color: var(--fg); }
 .r-off:active, .r-on:active, .r-undo:active, .r-want:active { transform: scale(.94); }
 .r-off:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
 .r-undo { color: var(--amber); }
+.r-on, .r-undo, .r-want { -webkit-tap-highlight-color: transparent; }
 .r-busy { flex: none; }
 .r-want { justify-self: start; margin-top: 6px; }
 .r-bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--soft); overflow: hidden; }

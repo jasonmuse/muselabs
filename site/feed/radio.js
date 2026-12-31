@@ -70,6 +70,8 @@
     if (r && r.offline) return 'You look offline. Try again when you’re back.';
     return typeof d.detail === 'string' && d.detail ? d.detail.charAt(0).toUpperCase() + d.detail.slice(1) : fallback;
   }
+  // The route found the song had already moved (muse-pro or another device got there first): a second tap won't help.
+  const moved = (r, code) => Boolean(r && r.status === 404 && r.data && r.data.error === code);
   async function post(path, body, keepalive = false) {
     const h = host(); if (!h) return { status: 0, offline: true, data: null };
     try { return await h.api(path, { method: 'POST', body, keepalive }); } catch { return { status: 0, offline: true, data: null }; }
@@ -84,6 +86,7 @@
       const r = await post('radio/remove', { song: song.id }, true);
       sending.delete(song.id);
       if (r.status === 200) { say(`“${song.title}” comes off air at muse-pro’s next pass.`); etag = ''; load(); return; }
+      if (moved(r, 'not_on_air')) { say(`“${song.title}” is already off air.`); etag = ''; load(); return; }
       say(problem(r, 'That didn’t go through. Tap it again.')); paint();
     }, UNDO);
     leaving.set(song.id, { timer, until }); paint();
@@ -95,6 +98,7 @@
     const r = await post('radio/restore', { song: song.id });
     sending.delete(song.id);
     if (r.status === 200) { say(`“${song.title}” is coming back on air.`); etag = ''; load(); return; }
+    if (moved(r, 'not_off_air')) { say(`“${song.title}” is already back on air.`); etag = ''; load(); return; }
     say(problem(r, 'That didn’t go through. Tap it again.')); paint();
   }
 
@@ -180,7 +184,8 @@
     const up = uploads.get(q.id);
     const [emoji, word] = up ? (up.error ? STATE.failed : STATE.uploading) : STATE[q.state] || STATE.queued;
     const what = q.kind === 'remove' ? 'Take off air' : q.kind === 'restore' ? 'Bring back' : 'Add';
-    const title = str(q.title) || (q.link ? `a ${str(q.source) || 'link'} link` : 'a song');
+    const src = str(q.source);
+    const title = str(q.title) || (q.link ? (/^an? /.test(src) ? src : `a ${src || 'link'} link`) : 'a song');
     const late = q.state === 'queued' && ms(q.at) && Date.now() - ms(q.at) > 10 * 60e3;
     const line = up ? (up.error || `piece ${up.n} of ${up.parts}`)
       : str(q.note) || (q.state === 'queued' ? (late ? 'muse-pro hasn’t picked this up yet. It will when it’s back; nothing is lost.' : 'muse-pro checks every 2 minutes.') : q.state === 'uploading' ? 'The upload stopped part way. Add it again.' : '');
@@ -212,7 +217,7 @@
   function addBox() {
     const { el } = window.MuseUI;
     const input = el('input', { id: 'radio-link', type: 'url', inputmode: 'url', autocomplete: 'off', placeholder: 'Paste a link: YouTube, Spotify, an mp3…', 'aria-label': 'A song link' });
-    const button = el('button', { type: 'button', class: 'btn small primary', id: 'radio-add', text: 'Add', onclick: () => addLink(input, button) });
+    const button = el('button', { type: 'button', class: 'btn small primary', id: 'radio-go', text: 'Add', onclick: () => addLink(input, button) });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addLink(input, button); } });
     input.addEventListener('input', syncAdd);
     const file = el('input', { id: 'radio-file', type: 'file', accept: 'audio/mpeg,.mp3', hidden: '' });
@@ -224,7 +229,7 @@
       el('div', { id: 'radio-picked' }),
       el('p', { class: 'r-err', id: 'radio-err', role: 'alert', hidden: '' }));
   }
-  function syncAdd() { const i = $('#radio-link'); const b = $('#radio-add'); if (i && b) b.disabled = !i.value.trim(); }
+  function syncAdd() { const i = $('#radio-link'); const b = $('#radio-go'); if (i && b) b.disabled = !i.value.trim(); }
   function pickedBox() {
     const { el } = window.MuseUI;
     const box = $('#radio-picked'); if (!box) return;
@@ -244,7 +249,7 @@
     shell = el('div', { class: 'hub-in r-in' },
       el('div', { id: 'radio-top' }),
       sec('add', '➕', 'Add a song', '', addBox()),
-      el('div', { id: 'radio-asks' }),
+      el('div', { id: 'radio-asklist' }), // (its parts are sections #radio-asks and #radio-wanted: one id, one element)
       el('div', { class: 'r-find' }, search),
       el('div', { id: 'radio-lists' }),
       el('p', { class: 'foot', text: 'Read from the vault on GitHub. Your asks go there too, and muse-pro does them at its next pass (every 2 minutes): a song you add plays from the next song change, a song you take off goes to the bench, and nothing is ever deleted.' }));
@@ -254,7 +259,8 @@
   function top() {
     const ui = window.MuseUI; const { el, arr } = ui;
     const on = arr(radio && radio.on);
-    const t = okAt; const f = ui.freshness(t ? new Date(t).toISOString() : '');
+    // How fresh: from the last answer, but the note's old copy is as old as the note (like the Queue's snapshot).
+    const t = radio && radio.live === false ? ms(radio.as_of) : okAt; const f = ui.freshness(t ? new Date(t).toISOString() : '');
     const band = f.band === 'live' ? 'ok' : f.band === 'aging' ? 'warn' : 'old';
     return el('div', { class: 'hx-top r-top' },
       el('div', { class: 'hx-toprow' },
@@ -270,7 +276,9 @@
     const list = arr(radio && radio.requests);
     const kids = [];
     const fresh = uploads.get('new');
-    const rows = [...(fresh ? [{ id: 'new', kind: 'add', state: 'uploading', title: fresh.name }] : []), ...list];
+    const listed = new Set(list.map((q) => q.id));
+    const flying = [...uploads].filter(([id]) => id !== 'new' && !listed.has(id)).map(([id, up]) => ({ id, kind: 'add', state: 'uploading', title: up.name }));
+    const rows = [...(fresh ? [{ id: 'new', kind: 'add', state: 'uploading', title: fresh.name }] : []), ...flying, ...list];
     const wanted = rows.filter((q) => q.state === 'wanted');
     const rest = rows.filter((q) => q.state !== 'wanted');
     if (rest.length) kids.push(sec('asks', '📨', 'Your asks', `${rest.filter((q) => OPEN.has(q.state)).length} moving`, el('div', { class: 'hub-panel' }, el('ul', { class: 'hub-now-list flat hub-jobs', role: 'list' }, rest.slice(0, 12).map(requestRow)))));
@@ -313,7 +321,7 @@
     const err = $('#radio-err'); if (err) { err.textContent = addError; err.hidden = !addError; }
     if (sig === painted) { const t = $('#radio-top'); if (t) t.replaceChildren(top()); return; }
     const had = painted !== ''; painted = sig;
-    const swap = () => { $('#radio-top').replaceChildren(top()); $('#radio-asks').replaceChildren(...asks()); $('#radio-lists').replaceChildren(...lists()); pickedBox(); syncAdd(); };
+    const swap = () => { $('#radio-top').replaceChildren(top()); $('#radio-asklist').replaceChildren(...asks()); $('#radio-lists').replaceChildren(...lists()); pickedBox(); syncAdd(); };
     const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
     if (had && !now && !typing && !calm() && !view.hidden && document.startViewTransition) { try { document.startViewTransition(swap); return; } catch { /* plain */ } }
     swap();

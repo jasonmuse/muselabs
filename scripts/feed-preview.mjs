@@ -14,8 +14,12 @@
 // something starts or finishes every few checks. Its other states: ?queue=stuck (a claim with nothing behind it, a file no
 // runner took, a computer that stopped taking jobs), ?queue=quiet (nothing running), ?queue=down (the route fails),
 // ?queue=none (no queue to show), and ?queue=main to go back.
+// The Radio (Hub › Radio, or /feed/#tab-radio) is a made-up station whose asks are done about 8 seconds after they are
+// sent. Its other states: ?radio=busy, ?radio=old, ?radio=down. RADIO_JSON=<path to a radio.json> starts it from that
+// list instead (its songs on air and off air, no asks), for a GIF against the radio's own list; the file is only read.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseBoard } from '../feed-api/projects.js';
@@ -661,6 +665,12 @@ const RADIO = {
     .map(([id, title, length, made, why]) => ({ id, title, length, made, why })),
   requests: [{ id: '20261230-201500-aa11bb', at: min(45), kind: 'add', state: 'wanted', link: 'https://youtu.be/sample', source: 'YouTube', title: 'Sample Artist - A Song From YouTube', note: 'YouTube links aren’t ripped. Add the mp3 and it goes on air.', updated: min(44) }],
 };
+if (process.env.RADIO_JSON) { // a real list (the radio PC's radio.json), read once; its songs pass the route's own allowlist
+  const real = JSON.parse(readFileSync(process.env.RADIO_JSON, 'utf8'));
+  RADIO.on = (Array.isArray(real.on_air) ? real.on_air : []).map(({ id, title, length, made }) => ({ id, title, length, made }));
+  RADIO.off = (Array.isArray(real.off_air) ? real.off_air : []).map(({ id, title, length, made, why }) => ({ id, title, length, made, why }));
+  RADIO.requests = [];
+}
 let radioNow = ''; // the page's ?radio= (busy, old, down), kept from its last load like ?queue=
 const radioId = () => { const d = new Date(); return `${d.toISOString().slice(0, 10).replace(/-/g, '')}-${d.toISOString().slice(11, 19).replace(/:/g, '')}-${Math.random().toString(16).slice(2, 8)}`; };
 function radioTick() {
