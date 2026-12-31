@@ -12,6 +12,11 @@ test('live paths override stale claims, never leak body and order decisions by s
  assert.ok(!JSON.stringify(out).includes('PRIVATE'));assert.deepEqual(out.start_here.map(x=>x.id),['d','c','b']);
  assert.equal(out.posting_health.today.length,0);assert.equal(out.needs_jason.length,4);
 });
+test('an ask that was put back says when, so an old tap on it no longer counts',()=>{
+ const items={a:{reopened:'2026-12-28T20:00:00Z'},b:{reopened:'a while ago'},c:{resolved:'x',reopened:'2026-12-28T20:00:00Z'}};
+ const out=live({needs_jason:['a','b','c','d'].map(id=>({id,title:id}))},{decisions:blob({version:1,items})});
+ assert.deepEqual(out.needs_jason.map(n=>[n.id,n.asked]),[['a','2026-12-28T20:00:00Z'],['b',undefined],['d',undefined]]);
+});
 test('missing sources preserve snapshot, expired usage is unknown',()=>{
  const s={running_now:[{machine:'mac'}]};
  assert.deepEqual(live(s,{}),s);
@@ -19,4 +24,15 @@ test('missing sources preserve snapshot, expired usage is unknown',()=>{
 });
 test('the Poster queue is not a GraphQL source: past 512,000 bytes it would come back cut',()=>{
  assert.ok(!sources.includes('queue.json'));
+});
+test('bot has its own line, and jobs the runner set aside are in it, in the order they run',()=>{
+ const job=(name,head)=>({name,type:'blob',object:{text:'---\n'+head+'\n---\nPRIVATE'}});
+ const out=live({queues:{}},{
+  activeJobs:{entries:[job('bot--now.md','title: Now')]},
+  pendingJobs:{entries:[job('b.md','machine: bot\npriority: 80\ntitle: "Second: b"'),job('d.md','machine: bot\npriority: 99\nnot_before: 2999-01-01T00:00:00Z\ntitle: Last')]},
+  laterJobs:{entries:[job('c.md','machine: bot\npriority: 40\ntitle: Third\nparked_by: runner'),job('a.md','machine: bot\npriority: 95\ntitle: First\nparked_by: runner'),job('x.md','machine: bot\ntitle: Waits for a go')]},
+ });
+ assert.equal(out.running_now[0].machine,'bot');assert.equal(out.queues.bot.running,1);
+ assert.deepEqual(out.queues.bot.waiting_titles,['First','Second: b','Third','Last · after 2999-01-01T00:00:00Z']);
+ assert.ok(!JSON.stringify(out).includes('PRIVATE')&&!JSON.stringify(out).includes('Waits for a go'));
 });

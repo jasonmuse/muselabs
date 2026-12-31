@@ -304,8 +304,9 @@
   // Dec 20 (overhaul round 2): the bar holds four tabs, and the nine pages it used to hold are views inside them: the
   // Hub (Today, Agents, Done, Home), Social (Posts, Queue), Projects, and Feed (For you, News). `tab` is still the page
   // he's on, by its old name, so every old link (#tab-done, #tab-conductor…) and every saved place still opens it.
-  const TABS = ['hub', 'conductor', 'done', 'home', 'social', 'poster', 'projects', 'feed', 'stream']; // (their order is the glide's direction)
-  const PARENT = { hub: 'hub', conductor: 'hub', done: 'hub', home: 'hub', social: 'social', poster: 'social', projects: 'projects', feed: 'feed', stream: 'feed' };
+  // Dec 28: the Hub has a fifth view, Queue (Muse Runner's queue, read live: queue.js); #tab-queue opens it.
+  const TABS = ['hub', 'conductor', 'done', 'home', 'queue', 'social', 'poster', 'projects', 'feed', 'stream']; // (their order is the glide's direction)
+  const PARENT = { hub: 'hub', conductor: 'hub', done: 'hub', home: 'hub', queue: 'hub', social: 'social', poster: 'social', projects: 'projects', feed: 'feed', stream: 'feed' };
   const BAR = [...document.querySelectorAll('#tabs .seg-tab')].map((b) => b.id.replace(/^tab-/, ''));
   const seg = $('#tabs .seg'); // the bar the tabs sit in (placeThumb)
   let pillSet = false; // has the pill been put under its tab yet (placeThumb)
@@ -713,6 +714,7 @@
     if (window.MuseHub) window.MuseHub.apply(data.hub || data.working ? { ...(data.hub || {}), working: data.working || null, doneCards: data.done && Array.isArray(data.done.cards) ? data.done.cards.slice(0, 40).map((c) => ({ id: c.id, emoji: c.emoji, title: c.title, project: c.project, at: c.at })) : [] } : null, replies, instant);
     for (const t of Object.values(window.MuseTabs || {})) if (t && t.apply) t.apply(data, replies, instant);
     stateAt = str(data.hub && data.hub.activity && data.hub.activity.generated_at); paintFresh(); setStatus();
+    setLookPrs(data.hub); paintPrsBadge(); if (!$('#prs').hidden) paintPrs();
     const arrived = first ? [] : [...items.keys()].filter((id) => !had.has(id));
     lastNew = arrived.length;
     if (lastNew) newSince = { n: lastNew, at: now() };
@@ -764,12 +766,20 @@
   function paintFresh() {
     const ui = window.MuseUI; const line = $('#fresh-line'); const wrap = $('#stale-wrap');
     if (!ui || !ui.freshness || !line || !wrap) return;
-    const f = ui.freshness(everLoaded ? stateAt : '');
+    // This stamp is the needs-you list's, so it is judged by that list's own beat (hub.js LIST_STALE_MIN), not the 30 minutes
+    // of a snapshot rewritten every few minutes: by that line the banner sat on every tab for most of every day.
+    const f = ui.freshness(everLoaded ? stateAt : '', Date.now(), ui.LIST_STALE_MIN);
     const bad = everLoaded && (f.band === 'stale' || f.band === 'unknown');
     line.textContent = everLoaded ? f.label : '';
     line.dataset.band = everLoaded ? f.band : 'none';
-    if (bad) $('#stale-banner').textContent = f.band === 'unknown' ? 'The Muse OS data has no update time, so it may be old.' : `The Muse OS data is ${f.ageMin} minutes old, so some of this may have moved.`;
-    reveal(wrap, bad);
+    // Today and Agents print this same age, from this same stamp, right under the header (the Hub's chip or its one late
+    // sentence, the agents' tag and note), and Queue prints the age of its own, different data. So on those views this line
+    // and this banner both stand down: one statement of age per screen, never two that disagree (Dec 30, 2026: the banner
+    // said "52 minutes old" over a Queue chip that said LIVE and an agents' tag that said 5 minutes).
+    const own = ['hub', 'conductor', 'queue'].includes($('#tabs').dataset.tab);
+    line.hidden = own;
+    if (bad) $('#stale-banner').textContent = f.band === 'unknown' ? 'The Muse OS data has no update time, so it may be old.' : `The Muse OS data is ${ui.span(f.ageMin)} old, so some of this may have moved.`;
+    reveal(wrap, bad && !own);
   }
   setInterval(() => { paintFresh(); setStatus(); }, 20e3);
   function setStatus() {
@@ -784,7 +794,10 @@
         // "Live" is the data's claim, not the connection's: when the state behind the page isn't under 5 minutes old the
         // line says "Synced" (the page did reach the API), so it never says LIVE above a STALE label (Dec 20, 2026).
         const lead = window.MuseUI && window.MuseUI.freshness && window.MuseUI.freshness(stateAt).band === 'live' ? 'Live' : 'Synced';
-        label = syncing ? `${lead} · checking…` : refreshing() ? `${lead} · fresh one coming` : brought ? `${lead} · ${newSince.n} new` : !syncedAt || now() - syncedAt < 60e3 ? `${lead} · just now` : `${lead} · ${ago(syncedAt)}`;
+        // The views that print the age of their own data (the Hub's chip, the agents' tag, the Queue's line) keep only the
+        // word up here: "just now" beside "data 4 min old" read as two ages for one page (Dec 30, 2026).
+        const ownAge = ['hub', 'conductor', 'queue'].includes($('#tabs').dataset.tab);
+        label = syncing ? `${lead} · checking…` : refreshing() ? `${lead} · fresh one coming` : brought ? `${lead} · ${newSince.n} new` : ownAge ? lead : !syncedAt || now() - syncedAt < 60e3 ? `${lead} · just now` : `${lead} · ${ago(syncedAt)}`;
       }
     }
     $('#statusline').dataset.mode = mode;
@@ -1507,7 +1520,8 @@
   // also needs his passkey (or one from the last five minutes). Every one is logged in the feed's folder in the vault.
   const PR_KEEP = 'musefeed.prs';
   let builds = []; let prs = null; let prMeta = { passkeys: [], unlocked: 0, canAddPasskey: false }; let prState = ''; let prTimer = null; let prBusy = false; let prsAt = 0;
-  try { const c = JSON.parse(store.get(PR_KEEP, 'null')); if (c && Array.isArray(c.prs) && now() - c.at < 864e5) { prs = c.prs; prsAt = c.at; } } catch { /* fine */ }
+  let prTotal = 0; // how many are open in all: GitHub lists the 40 changed most recently, and there can be more
+  try { const c = JSON.parse(store.get(PR_KEEP, 'null')); if (c && Array.isArray(c.prs) && now() - c.at < 864e5) { prs = c.prs; prsAt = c.at; prTotal = Number(c.total) || 0; } } catch { /* fine */ }
   const prKey = (p) => `${p.repo}#${p.number}`;
   // Merges, smooth (Moo, Dec 10: "Merging them is weird they like disappear and it rechecks and it jumps around and I
   // feel like sometimes it doesn't show… fix it smooth it"). A card being merged keeps its place and its node while
@@ -1523,7 +1537,7 @@
     const card = cardOf(p);
     if (card) { card.classList.add('merged'); const b = card.querySelector('.actbtn'); if (b && b !== btn) press(b, 'Merged ✓'); }
     // A moment to read "Merged ✓", then it folds away; the fresh list comes after the fold, never under it.
-    setTimeout(() => { prs = (prs || []).filter((x) => prKey(x) !== prKey(p)); paintPrs(); paintPrsBadge(); setTimeout(() => loadPrs(true), 500); }, card && !reduced ? 700 : 0);
+    setTimeout(() => { prs = (prs || []).filter((x) => prKey(x) !== prKey(p)); prTotal = Math.max(0, prTotal - 1); paintPrs(); paintPrsBadge(); setTimeout(() => loadPrs(true), 500); }, card && !reduced ? 700 : 0);
   }
   function mergeMissed(p, why) { merging.delete(prKey(p)); setWhy(p, why); }
   function mergeLetGo(p) { merging.delete(prKey(p)); } // (the passkey was cancelled: nothing was tried, the card is free again)
@@ -1552,8 +1566,9 @@
       csrf = str(r.data.csrf);
       prMeta = { passkeys: arr(r.data.passkeys).map(str), unlocked: Number(r.data.unlocked) || 0, canAddPasskey: !!r.data.canAddPasskey };
       prs = r.data.prs.filter((p) => !justMerged(p)); builds = arr(r.data.builds); prsAt = now(); prState = '';
+      prTotal = Math.max(prs.length, (Number(r.data.total) || 0) - (r.data.prs.length - prs.length)); // one he just merged is not open any more
       if (window.MuseHub && window.MuseHub.buildsChanged) window.MuseHub.buildsChanged();
-      store.set(PR_KEEP, JSON.stringify({ at: prsAt, prs }));
+      store.set(PR_KEEP, JSON.stringify({ at: prsAt, prs, total: prTotal }));
       freshQuick();
     } else if (r.status === 401) { showGate('Your sign-in ran out. Sign in again.'); return; }
     else if (r.status === 503 && r.data && r.data.error === 'pr_setup') prState = 'setup';
@@ -1562,9 +1577,28 @@
     paintPrsBadge();
     if (!$('#prs').hidden) paintPrs();
   }
+  // The badge counts the pull requests that need his look, the ones Muse OS put on the Hub for him (Dec 30, 2026: it counted
+  // every open PR and read 40, nearly all of them agents' drafts still being worked on). The sheet says both numbers in
+  // words, lists his first, and marks them. That 40 was not even the count: GitHub hands over the 40 changed most recently,
+  // and 72 were open. So the words count them all (the API's total), and say so when the list under them is a part.
+  let lookPrs = new Set();
+  const lookKey = (repo, n) => `${str(repo).split('/').pop()}#${Number(n)}`;
+  function setLookPrs(hub) {
+    const next = new Set();
+    for (const p of arr(hub && hub.prs)) if (p && p.needsYou) next.add(lookKey(p.repo || str(p.id).split('~')[0], p.n));
+    for (const n of arr(hub && hub.needs)) { const ap = n && n.approval; if (ap && ap.kind === 'merge' && ap.repo && ap.pr) next.add(lookKey(ap.repo, ap.pr)); }
+    lookPrs = next;
+  }
+  const needsLook = (p) => lookPrs.has(lookKey(p.repo, p.number));
   function paintPrsBadge() {
-    const n = prs ? prs.length : 0; const b = $('#prs-badge');
-    $('#prs-btn').setAttribute('aria-label', n ? `Pull requests: ${n} open` : 'Pull requests');
+    const listed = prs ? prs.length : 0; const all = prs ? Math.max(listed, prTotal) : 0; const n = prs ? prs.filter(needsLook).length : 0; const b = $('#prs-badge');
+    const rest = all - n;
+    const part = all > listed ? `Listed here: the ${listed} changed most recently.` : '';
+    // The rest are not all drafts: some are finished and an agent merges them itself (they only reach him). Either way, not his.
+    const yours = n ? `${n} ${n === 1 ? 'needs' : 'need'} your look` : 'None needs your look';
+    const theirs = !rest ? '' : n ? `The other ${rest} ${rest === 1 ? 'is' : 'are'} the agents’ to finish and merge.` : `${rest === 1 ? 'The one open is' : `All ${rest} are`} the agents’ to finish and merge.`;
+    $('#prs-btn').setAttribute('aria-label', all ? `Pull requests: ${yours}${rest ? `, ${rest} more ${rest === 1 ? 'is' : 'are'} the agents’ to finish` : ''}` : 'Pull requests');
+    $('#prs-sub').textContent = all ? [`${yours}.`, theirs, part, 'Ready and Merge happen right here.'].filter(Boolean).join(' ') : 'Your open PRs, live from GitHub. Ready and Merge happen right here, with no Muse OS turn.';
     if (n) { b.textContent = n > 99 ? '99+' : String(n); if (b.hidden) showSoftly(b); } else if (!b.hidden) hideSoftly(b);
   }
   const prNotes = {
@@ -1604,7 +1638,7 @@
   }
   const prNodes = new Map();
   function prNode(p) {
-    const sig = JSON.stringify([p, prWhy.get(prKey(p)) || '']);
+    const sig = JSON.stringify([p, prWhy.get(prKey(p)) || '', needsLook(p)]);
     const had = prNodes.get(prKey(p));
     if (had && (had.sig === sig || merging.has(prKey(p)) || justMerged(p))) return had.node; // (mid-merge: the card stays as it is)
     const ci = { passing: ['ok', 'CI passing'], failing: ['bad', 'CI failing'], running: ['wait', 'CI running'], none: ['', 'No CI'] }[p.ci] || ['', 'No CI'];
@@ -1616,6 +1650,7 @@
       el('div', { class: 'pr-title', text: p.title }),
       prMedia(p),
       el('div', { class: 'pr-chips' },
+        needsLook(p) ? el('span', { class: 'chip you', text: '👀 Needs your look' }) : null,
         el('span', { class: `chip ${p.draft ? 'wait' : 'ok'}`, text: p.draft ? 'Draft' : 'Ready' }),
         el('span', { class: `chip ${ci[0]}`, text: ci[1] }),
         el('span', { class: `chip ${mg[0]}`, text: mg[1] })),
@@ -1637,7 +1672,7 @@
       list.replaceChildren(...[0, 1, 2].map((i) => el('li', { class: 'pr skel', 'aria-hidden': 'true', style: `--i:${i}` }, el('div', { class: 'sk sk-tag' }), el('div', { class: 'sk sk-title' }), el('div', { class: 'sk sk-line short' }))));
       return;
     }
-    const want = prs.map(prNode); const keep = new Set(want);
+    const want = [...prs].sort((a, b) => Number(needsLook(b)) - Number(needsLook(a))).map(prNode); const keep = new Set(want); // his first, the rest in GitHub's order
     const before = reduced ? null : new Map([...list.querySelectorAll('.pr[data-key]:not(.leaving)')].map((n) => [n, n.getBoundingClientRect().top]));
     for (const n of [...list.children]) {
       if (keep.has(n)) continue;
@@ -2072,6 +2107,9 @@
   const seeSoon = () => { clearTimeout(seenTimer); seenTimer = setTimeout(markSeen, 900); };
   function openInbox() {
     if (!$('#inbox').hidden) return;
+    // The badge is answers he has not read yet (it stops at "9+"); the sheet says the real number and where they are.
+    const fresh = unseen().length;
+    $('#inbox-sub').textContent = fresh ? `${fresh} new ${fresh === 1 ? 'answer' : 'answers'} since you last looked, marked “new” below. Everything you sent Muse OS is here too.` : 'Everything you sent Muse OS, and what came back.';
     paintInbox();
     $('#inbox-list').scrollTop = 0;
     showSoftly($('#inbox')); $('#inbox-close').focus({ preventScroll: true });
@@ -2105,7 +2143,7 @@
       if (tab === 'stream') { paintTopics(); openStream(); } else { stopDrip(); if (!opening) scrollTo({ top: tab === 'feed' ? feedY : 0, behavior: 'instant' }); }
       if (tab === 'hub' && window.MuseHub) window.MuseHub.shown();
       const extra = window.MuseTabs && window.MuseTabs[tab]; if (extra && extra.shown) extra.shown();
-      placeThumb(); paintNewPill(); paintStreamDot();
+      placeThumb(); paintNewPill(); paintStreamDot(); paintFresh(); setStatus();
     };
     if (instant) { go(); return; }
     const root = document.documentElement;
@@ -2862,7 +2900,7 @@
   // muselabs.app/feed#home (🏠 Home mode, the heads-up text links here): the Hub, scrolled to Unblock.
   addEventListener('hashchange', () => { if (!signedIn) return; if (location.hash === '#home') setTab('hub'); else if (hashTab() && hashTab() !== tab) setTab(hashTab()); });
   window.MuseNav = { go: (name) => { if (TABS.includes(name)) setTab(name); } }; // (what the pages use to open another: a door button, never a tab's own button)
-  window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), liveBuilds: () => builds, refreshPrs: () => loadPrs(), check: () => load() };
+  window.MuseHost = { api, toast, remember, sendError, nextCheck, prAction, zoom: (list, i) => { if (Array.isArray(list) && list.length) openLightbox(list, Math.min(Math.max(0, Number(i) || 0), list.length - 1)); }, prsReady: () => prState !== 'setup', livePrs: () => (Array.isArray(prs) ? prs : null), liveBuilds: () => builds, refreshPrs: () => loadPrs(), check: () => load() };
   setStatus(); boot();
   if (back) { // boot() has put the saved feed on screen by now: back to the same place, with the same words up top
     if (back.y > 0) scrollTo({ top: back.y, behavior: 'instant' });

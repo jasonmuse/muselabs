@@ -28,7 +28,7 @@ test('the bar holds four tabs, each in the same shape, and every view sits under
   }
   // Every page keeps its view, and every view is reachable: a bar tab, or a button in the little bar under it. Nothing is a dead tab.
   const views = [...HTML.matchAll(/\bid="view-([a-z]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(views, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'social', 'stream']);
+  assert.deepEqual(views, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'queue', 'social', 'stream']);
   const subs = [...HTML.matchAll(/class="sub-tab"[^>]*data-view="([a-z]+)"/g)].map((m) => m[1]);
   const reach = new Set([...tabs.map((t) => t.id), ...subs]);
   for (const v of views) assert.ok(reach.has(v), `view ${v} has no way in`);
@@ -38,7 +38,7 @@ test('the app opens every old name: #tab-done, #tab-conductor, #tab-poster, #tab
   const m = /const TABS = \[([^\]]+)\]/.exec(APP);
   assert.ok(m, 'app.js lists the views');
   const names = [...m[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]).sort();
-  assert.deepEqual(names, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'social', 'stream']);
+  assert.deepEqual(names, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'queue', 'social', 'stream']);
   assert.match(APP, /const hashTab = \(\) => \{ const m = \/\^#tab-\(\[a-z\]\+\)\$\/\.exec\(location\.hash\); return m && TABS\.includes\(m\[1\]\)/, 'a link can still name any of them');
   assert.match(APP, /window\.MuseNav = /, 'the pages open each other through MuseNav, not through a tab button');
 });
@@ -90,4 +90,17 @@ test('the pill glides in 200–450 ms and is not animated at all with Reduce Mot
   assert.ok(ms.length >= 2 && ms.every((d) => d >= 200 && d <= 450), `thumb transitions are ${ms.join(', ')} ms`);
   assert.match(CSS, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\*, \*::before, \*::after \{ transition: none !important; \}/, 'Reduce Motion turns transitions off');
   assert.match(APP, /if \(!animate \|\| reduced\) \{ seg\.scrollLeft = left; return; \}/, "the bar's own scroll honours Reduce Motion");
+});
+
+// Dec 30, 2026: on Moo's phone the page sits in a column narrower than the screen (a strip of system buttons beside it), so
+// rules that asked the screen's width were wrong: the fifth Hub view wrapped onto a second row and the greeting was cut short.
+test('the sub-tabs stay on one row and size by the column they sit in, not the screen; so does the header', () => {
+  assert.match(rule('.subnav'), /container:\s*subnav\s*\/\s*inline-size/);
+  assert.match(rule('.subseg'), /flex-wrap:\s*nowrap/, 'a row of views never wraps onto a second row');
+  assert.match(rule('.subseg'), /overflow-x:\s*auto/, 'if they truly cannot fit, the row slides');
+  const hub = rule('.subseg[data-parent="hub"] .sub-tab');
+  assert.match(hub, /padding:\s*0 10px;\s*padding:\s*0 clamp\([^)]*cqi[^)]*\)/, 'the pills tighten with the column (a plain size first, for a browser without cqi)');
+  assert.match(rule('.top'), /container:\s*top\s*\/\s*inline-size/);
+  assert.match(CSS, /@container top \(min-width: 440px\) \{ \.fresh \{/, 'the Fresh feed label shows by the header’s own width');
+  assert.doesNotMatch(CSS, /@media \(min-width: 440px\) \{ \.fresh \{/);
 });

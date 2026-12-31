@@ -9,7 +9,14 @@
 // topic, and a new one arrives every 15 seconds (so it flows); anything you send is answered 12 seconds later (so
 // the inbox badge lights up); saving works until you stop it; the PRs panel has three made-up PRs. Add ?empty=1 to the page's address for a first visit.
 // The Hub shows the Dec 20, 2026 look (Stack, or One at a time) with made-up asks. For its other states: ?hub=none (nothing needs you),
-// ?hub=one (a single ask), ?hub=unchecked (the Conductor list could not be read), ?hub=old (the data was checked a while ago).
+// ?hub=one (a single ask), ?hub=unchecked (the Conductor list could not be read), ?hub=old (the list is 52 minutes old, between
+// two of its rebuilds: nothing is wrong), ?hub=late (it is 6 hours old: a rebuild was missed),
+// ?hub=plain (three asks that came with no picture), ?hub=many (32 more pull requests are open than the PRs sheet lists). The sample asks carry pictures the way muse-os scripts/hub.py files them
+// (--media): scripts/preview/sample-ask-*.jpg, drawings of made-up things.
+// The Queue (Hub › Queue, or /feed/#tab-queue) is a made-up queue that moves by itself: a job takes about a minute, so
+// something starts or finishes every few checks. Its other states: ?queue=stuck (a claim with nothing behind it, a file no
+// runner took, a computer that stopped taking jobs), ?queue=quiet (nothing running), ?queue=down (the route fails),
+// ?queue=none (no queue to show), and ?queue=main to go back.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -17,6 +24,9 @@ import { fileURLToPath } from 'node:url';
 import { parseBoard } from '../feed-api/projects.js';
 import { conductorOf } from '../feed-api/conductor.js';
 import { posterOf } from '../feed-api/poster.js';
+import { createHash } from 'node:crypto';
+import { liveQueue, learn } from '../feed-api/queue.js';
+import { queueOf } from '../feed-api/index.js';
 
 const ROOT = fileURLToPath(new URL('../site/', import.meta.url));
 const PORT = Number(process.env.PORT) || 8788;
@@ -111,9 +121,11 @@ const HUB = (mode = '') => {
       ],
       questions: [
         { id: 'pond-quest~blurb', title: '🛒 Pick the store-page words for Pond Quest', line: 'Three made-up blurbs. B is my pick: it says what you do in its first line.', due: ahead(1), where: 'phone', minutes: 1, by: 'a sample chat', updated: min(50),
+          poster: 'done/sample-ask-store.jpg', media: [{ src: 'done/sample-ask-store.jpg', kind: 'image', w: 640, h: 360 }],
           options: [{ key: 'A', label: 'A cozy pond-hopping puzzle. Free, no ads, no rush.' }, { key: 'B', label: 'Hop between lily pads and solve tiny puzzles. Free, no ads.', star: true }, { key: 'C', label: 'Frogs, lanterns and one very small flood.' }] },
         { id: 'reel~no007', title: '🎬 OK the sample reel No.007?', line: 'A 24-second made-up reel about a glowing pixel critter. It posts tomorrow at 9pm if you say OK.', due: ahead(1), where: 'phone', minutes: 2, by: 'a sample chat', updated: min(20),
-          poster: 'pictures/sample-story-2.jpg', clip: 'done/sample-pr.mp4', options: [{ key: 'A', label: 'Post it', star: true }, { key: 'B', label: 'Ask for changes' }, { key: 'C', label: 'Hold it' }] },
+          poster: 'done/sample-ask-reel.jpg', clip: 'done/sample-ask-reel.mp4', media: [{ src: 'done/sample-ask-reel.mp4', kind: 'video', poster: 'done/sample-ask-reel.jpg', w: 360, h: 640 }], tap: 'Post it queues the reel for tomorrow at 9pm. The other two stop it.',
+          options: [{ key: 'A', label: 'Post it', star: true }, { key: 'B', label: 'Ask for changes' }, { key: 'C', label: 'Hold it' }] },
         { id: 'demo-q', title: 'Which sample color?', line: 'No rush.', options: [{ key: 'A', label: 'Teal', star: true }, { key: 'B', label: 'Violet' }], noRush: true, by: 'a sample chat', updated: min(60 * 30) },
       ],
       prs: [
@@ -123,6 +135,7 @@ const HUB = (mode = '') => {
         { id: 'sample-site~12', repo: 'you/sample-site', n: 12, title: 'Pretend shop page', url: 'https://github.com/' },
       ],
       ship: [], open: [],
+      pictures: { 'sample-try-build': { poster: 'done/sample-ask-phone-2.jpg', clip: '', tap: 'Done tells Muse OS the widget looks right. A note says what is off.', media: [{ src: 'done/sample-ask-phone-1.jpg', kind: 'image', w: 390, h: 844 }, { src: 'done/sample-ask-phone-2.jpg', kind: 'image', w: 390, h: 844 }] } },
       notes: [
         { id: 'n1', at: min(18), kind: 'thought', text: 'a made-up note: can the sample list be shorter?', state: 'working' },
         { id: 'n3', at: min(200), kind: 'thought', text: 'a pretend idea that was passed on', state: 'declined', answeredAt: min(150) },
@@ -155,12 +168,21 @@ const HUB = (mode = '') => {
     },
     working: { sessions, jobs: [{ id: 'demo-job', title: 'Render the sample trailer', machine: 'muse-pro', started: min(4), eta: '~4 min', progress: 0.3 }] },
   };
-  // The Hub's other states (the page's address says which: ?hub=none | one | unchecked | old).
+  // The Hub's other states (the page's address says which: ?hub=none | one | unchecked | old | plain).
   const h = out.hub;
   if (mode === 'none') { h.needs = []; h.startHere = []; h.steps = []; h.questions = []; h.prs = []; h.asks = { ...h.asks, hub_only: [], canonical_old: [], checking: [] }; }
   if (mode === 'one') { h.needs = []; h.startHere = []; h.steps = []; h.questions = h.questions.filter((q) => q.id === 'reel~no007'); h.prs = []; h.asks = { ...h.asks, hub_only: ['reel~no007'], canonical_old: [], checking: [] }; }
   if (mode === 'unchecked') { h.needs = null; h.startHere = null; h.activity = null; h.asks = null; }
-  if (mode === 'old') { h.as_of = min(52); h.asks = { ...h.asks, as_of: min(52), canonical_at: min(70) }; }
+  if (mode === 'old') { h.as_of = min(52); h.activity = { ...h.activity, generated_at: min(52) }; h.asks = { ...h.asks, as_of: min(52), canonical_at: min(70) }; } // the list is 52 min old, between rebuilds: a quiet chip says the age
+  if (mode === 'late') { h.as_of = min(372); h.activity = { ...h.activity, generated_at: min(372) }; h.asks = { ...h.asks, as_of: min(372), canonical_at: min(372) }; } // 6 h 12 min: a rebuild was missed, and one sentence says so
+  // ?hub=plain: three asks that came with no picture at all (a step with its steps, a quick pick, a sit-down), to see what a card says by itself.
+  if (mode === 'plain') {
+    h.pictures = null; h.prs = [];
+    h.needs = h.needs.filter((n) => n.id === 'sample-sign-in' || n.id.startsWith('sample-old')); h.startHere = [{ ids: ['sample-sign-in'], rank: 1 }];
+    h.steps = h.steps.filter((x) => x.id === 'demo~tonight' || /~later/.test(x.id)).map((x) => (x.id === 'demo~tonight' ? { ...x, due: ahead(0), how: ['Open the sample site and sign in', 'Pick a name for the channel (anything, it can change)', 'Upload the round picture from your camera roll', 'Tap Create, then ✓ here'] } : x));
+    h.questions = h.questions.filter((q) => q.id === 'demo-q').map((q) => ({ ...q, due: ahead(1), noRush: false, line: 'For the made-up buttons. Teal is my pick: it reads best on the dark page.' }));
+    h.asks = { ...h.asks, canonical_old: [], checking: [] };
+  }
   return out;
 };
 const BUILDS = [{ repo: 'sample-app', title: 'Deploy: new icons', what: 'Deploy', started: min(2), url: 'https://github.com/' }];
@@ -291,10 +313,12 @@ const replies = [
 ];
 const saved = [];
 const sha = (c) => c.repeat(40);
+// A sample PR's own pictures (the ones in its description), where they are drawings of the thing and not a color wash.
+const PR_PICS = { 'tiny-game#7': ['sample-ask-level-1.jpg', 'sample-ask-level-2.jpg'] };
 const prs = [
   { repo: 'muselabs', number: 19, title: 'Muse Feed: a PRs panel, Merge with a passkey, and a Stream with the newest on top', url: 'https://github.com/', draft: false, ci: 'passing', mergeable: 'yes', sha: sha('a'), methods: ['squash'], updated: min(5), media: ['video', 'image', 'image', 'image'] },
   { repo: 'sample-app', number: 42, title: 'A made-up fix for a made-up bug', url: 'https://github.com/', draft: true, ci: 'running', mergeable: 'checking', sha: sha('b'), methods: ['squash', 'merge'], updated: min(30), media: ['image', 'image'] },
-  { repo: 'tiny-game', number: 7, title: 'A pretend level select screen', url: 'https://github.com/', draft: false, ci: 'failing', mergeable: 'conflicts', sha: sha('c'), methods: ['merge'], updated: min(120) },
+  { repo: 'tiny-game', number: 7, title: 'A pretend level select screen', url: 'https://github.com/', draft: false, ci: 'passing', mergeable: 'yes', sha: sha('c'), methods: ['merge'], updated: min(120), media: ['image', 'image'] },
   { repo: 'pond-radio', number: 3, title: 'A pretend fix that GitHub turns down (to see a merge that didn’t land)', url: 'https://github.com/', draft: false, ci: 'running', mergeable: 'yes', sha: sha('d'), methods: ['squash'], updated: min(200), refuse: true },
   { repo: 'sample-site', number: 12, title: 'A made-up page tweak below the others', url: 'https://github.com/', draft: false, ci: 'passing', mergeable: 'yes', sha: sha('e'), methods: ['squash'], updated: min(240) },
 ];
@@ -398,6 +422,118 @@ const social = () => ({
   live: { state: 'idle', what: '' },
 });
 
+// ---------- 🧵 Queue: a made-up queue that moves by itself ----------
+// Pretend job files and pretend runner commits, read by the real route's own code (liveQueue, learn, queueOf), so the
+// view is drawn from exactly what the live site would send. Every job, name and result here is invented.
+let queueNow = '';
+const queueMode = (referer) => { const m = /[?&]queue=(\w+)/.exec(referer || ''); return m ? m[1] : queueNow; };
+const QUEUE_POOL = [ // title, computer, priority, project
+  ['Review the open pull requests', 'bot', 75, 'sample-app'], ['Render the trailer', 'mac', 40, 'tiny-game'], ['Check the nightly build', 'muse-pro', 60, 'tiny-game'],
+  ['Run the tests on Windows', 'bot', 55, 'sample-app'], ['Tidy the sample notes', 'any', 5, ''], ['Paint six icons', 'bot', 20, 'sample-app'],
+  ['Export the made-up report', 'muse-pro', 30, ''], ['Rehearse the merge', 'bot', 45, 'tiny-game'], ['Sort the pretend screenshots', 'any', 0, ''],
+  ['Write the release notes', 'bot', 35, 'sample-app'], ['Record a sample clip', 'muse-pro', 50, 'tiny-game'], ['Count the pixels', 'bot', 25, ''],
+  ['Try the build on a clean copy', 'bot', 65, 'tiny-game'], ['Resize the store pictures', 'mac', 30, 'sample-app'], ['Read the pretend crash log', 'muse-pro', 70, 'sample-app'],
+  ['Check every link on the sample site', 'bot', 15, ''], ['Back up the made-up saves', 'any', 10, ''], ['Trim the sample video', 'muse-pro', 10, 'tiny-game'],
+  ['Compare two pretend builds', 'muse-pro', 20, 'tiny-game'], ['Refresh the sample data', 'bot', 85, ''], ['Spell-check the store page', 'any', 0, 'sample-app'],
+  ['Pack the demo levels', 'bot', 50, 'tiny-game'], ['Draw a placeholder icon', 'any', 0, ''], ['Measure the load time', 'muse-pro', 40, 'sample-app'],
+];
+const QUEUE_LANES = { mac: 1, 'muse-pro': 2, bot: 3 };
+const QUEUE_SAID = ['All checks passed; **nothing** needed a second look.', 'Done: 6 files changed, the made-up tests are green.', '- Found two small things and fixed both.', 'Finished, with a short note in the sample log.'];
+const queueSims = new Map(); // mode → its pretend vault
+function queueSim(mode) {
+  if (queueSims.has(mode)) return queueSims.get(mode);
+  const now = Date.now();
+  const sim = { mode, files: new Map(), commits: [], queued: new Map(), ends: new Map(), n: 0, at: now, snapAt: now - 12 * 60e3, known: { heads: new Map(), done: new Map() } };
+  const head = (o) => `---\n${Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\nA made-up job for the preview.\n`;
+  sim.add = (folder, at, extra = {}) => {
+    const [title, machine, priority, project] = QUEUE_POOL[sim.n % QUEUE_POOL.length]; sim.n += 1;
+    const id = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${sim.n}`;
+    sim.files.set(`Jobs/${folder}${id}.md`, head({ title: `"${title}"`, machine, priority: priority || '', project, by: 'A made-up chat', ...extra }));
+    sim.queued.set(id, at);
+    return { id, machine };
+  };
+  sim.say = (at, line) => sim.commits.push({ committedDate: new Date(at).toISOString(), messageHeadline: line });
+  sim.finish = (path, at, ok = true) => {
+    const [, machine, id] = /^Jobs\/running\/(mac|muse-pro|bot)--(.+)\.md$/.exec(path);
+    const stamp = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York', dateStyle: 'short', timeStyle: 'short' }).format(new Date(at));
+    sim.files.set(`Jobs/done/${id}.md`, `${sim.files.get(path)}\n## Result · ${machine} · ${stamp} · ${ok ? '✅ done' : '⚠️ failed (exit 1)'}\n\n${ok ? QUEUE_SAID[sim.n % QUEUE_SAID.length] : 'Stopped: the made-up build did not start.'}\n`);
+    sim.files.delete(path); sim.ends.delete(path);
+    sim.say(at, `runner: ${machine} finished ${id} (${ok ? 'ok' : 'failed'})`);
+  };
+  sim.take = (id, machine, at, length) => {
+    const path = `Jobs/running/${machine}--${id}.md`;
+    sim.files.set(path, sim.files.get(`Jobs/${id}.md`)); sim.files.delete(`Jobs/${id}.md`);
+    sim.ends.set(path, at + length); sim.say(at, `runner: ${machine} took ${id}`);
+    return path;
+  };
+  // A little history: eleven finished jobs over the last two hours, one of them failed.
+  for (let i = 11; i >= 1; i -= 1) { const j = sim.add('', now - i * 11 * 60e3 - 9 * 60e3); const m = j.machine === 'any' ? 'bot' : j.machine; sim.finish(sim.take(j.id, m, now - i * 11 * 60e3 - 6 * 60e3, 0), now - i * 11 * 60e3, i !== 4); }
+  for (let i = 0; i < 9; i += 1) sim.add('', now - (40 - i * 4) * 60e3);
+  sim.files.set('Jobs/later-this-week.md', head({ title: '"Start the weekly export"', machine: 'muse-pro', priority: 90, not_before: new Date(now + 26 * 3600e3).toISOString() }));
+  sim.files.set('Jobs/onyx-sample-sweep.md', head({ title: '"Sweep the sample outbox"', machine: 'onyx-vm' }));
+  sim.files.set('Jobs/a-job-for-nobody.md', head({ title: '"Try the pretend model"', machine: 'bot', agent: 'bench' }));
+  for (const [i, t] of ['Archive last month’s sample clips', 'Redo the pretend thumbnails', 'Clean the made-up cache', 'Draft a sample changelog'].entries()) sim.files.set(`Jobs/later/backlog-${i + 1}.md`, head({ title: `"${t}"`, machine: i % 2 ? 'any' : 'muse-pro' }));
+  sim.files.set('Jobs/later/held-sample.md', head({ title: '"A parked job that is on hold"', machine: 'mac', hold: 'waiting for a go' }));
+  if (mode === 'stuck') {
+    sim.files.set('Jobs/running/bot--a-claim-from-long-ago.md', head({ title: '"A job whose computer restarted"', machine: 'bot' })); sim.say(now - 82 * 60e3, 'runner: bot took a-claim-from-long-ago');
+    sim.files.set('Jobs/running/muse-pro--swept-in-by-a-sync.md', head({ title: '"A file a sync moved here"', machine: 'muse-pro', interrupted: 1 }));
+    sim.files.set('Jobs/running/odd-one.md', head({ title: '"A file with no computer in its name"' }));
+    sim.files.set('Jobs/a-job-the-mac-left.md', head({ title: '"A job the Mac has not picked up"', machine: 'mac', priority: 95 })); sim.queued.set('a-job-the-mac-left', now - 3 * 3600e3);
+  }
+  queueSims.set(mode, sim);
+  return sim;
+}
+// Move the pretend queue on to `now`: jobs end, free computers take the next one in the runners' own order, new ones are filed.
+function queueStep(sim, now) {
+  const rank = (text) => -(Number((/^priority: (\d+)/m.exec(text) || [])[1]) || 0);
+  for (let t = Math.max(sim.at, now - 600e3); t <= now; t += 5000) {
+    for (const [path, end] of [...sim.ends]) if (end <= t) sim.finish(path, end, sim.n % 9 !== 0);
+    if (sim.mode === 'quiet') continue;
+    for (const m of Object.keys(QUEUE_LANES)) {
+      if (sim.mode === 'stuck' && m === 'mac') continue; // the Mac stopped taking jobs
+      const busy = [...sim.ends.keys()].filter((p) => p.startsWith(`Jobs/running/${m}--`)).length;
+      if (busy >= QUEUE_LANES[m]) continue;
+      const mine = [...sim.files].filter(([p, text]) => /^Jobs\/[^/]+\.md$/.test(p) && new RegExp(`^machine: (${m}|any)$`, 'm').test(text) && !/^(not_before|agent): /m.test(text))
+        .sort((a, b) => rank(a[1]) - rank(b[1]) || (a[0] < b[0] ? -1 : 1));
+      if (mine.length) { sim.k = (sim.k || 0) + 1; sim.take(mine[0][0].slice(5, -3), m, t, 45e3 + ((sim.k * 23) % 50) * 1000); } // 45 to 95 seconds each, never two ending together
+    }
+    while ([...sim.files.keys()].filter((p) => /^Jobs\/[^/]+\.md$/.test(p)).length < 9) sim.add('', t);
+  }
+  sim.at = now + 1;
+}
+const oidOf = (text) => createHash('sha1').update(text).digest('hex');
+function sampleQueue(mode) {
+  const sim = queueSim(mode); const now = Date.now();
+  queueStep(sim, now);
+  const entries = (dir, more) => [...sim.files].filter(([p]) => p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/')).map(([p, text]) => ({ name: p.slice(dir.length + 1), type: 'blob', ...more(text) }));
+  const repo = {
+    root: { oid: oidOf([...sim.files.keys()].join()), entries: entries('Jobs', (text) => ({ object: { text } })) },
+    running: { entries: entries('Jobs/running', (text) => ({ object: { text } })) },
+    later: { entries: entries('Jobs/later', (text) => ({ oid: oidOf(text) })) },
+    tip: { history: { nodes: sim.commits.slice().sort((a, b) => (a.committedDate < b.committedDate ? 1 : -1)).slice(0, 100) } },
+  };
+  // The vault's snapshot, twelve minutes old: when each waiting job was queued, and which parked jobs are ready.
+  const backlog = [...sim.files].filter(([p]) => /^Jobs\/later\/backlog-/.test(p)).map(([p, text]) => ({ id: p.slice(11, -3), title: /^title: "(.*)"$/m.exec(text)[1], machine: /^machine: (.+)$/m.exec(text)[1], lands: QUEUE_LANES[/^machine: (.+)$/m.exec(text)[1]] ? /^machine: (.+)$/m.exec(text)[1] : '', from: 'backlog', url: `https://github.com/example/sample-vault/blob/main/${p}` }));
+  const snap = {
+    v: 1, as_of: new Date(sim.snapAt).toISOString(), by: 'a made-up snapshot', jobs_tree: 'not-this-one',
+    next: [...[...sim.queued].map(([id, at]) => ({ id, from: 'waiting', queued: new Date(at).toISOString() })), ...backlog],
+    done: [], machines: Object.entries(QUEUE_LANES).map(([id, lanes]) => ({ id, lanes, seen: id === 'mac' && mode === 'stuck' ? new Date(now - 4 * 864e5).toISOString() : '', last_finished: '' })),
+    parked: { total: 5, overflow: 0, ready: 4 },
+  };
+  const base = 'https://github.com/example/sample-vault/blob/main/Jobs/';
+  const read = () => liveQueue(snap, repo, now, base, sim.known);
+  let { doc, missing } = read();
+  for (let round = 0; round < 2 && (missing.later.length || missing.done.length || missing.after.length); round += 1) { // the route's later reads, from the pretend files
+    const files = {};
+    missing.later.forEach((oid, i) => { const hit = [...sim.files].find(([p, text]) => p.startsWith('Jobs/later/') && oidOf(text) === oid); files[`l${i}`] = hit ? { text: hit[1] } : null; });
+    missing.done.forEach((id, i) => { files[`d${i}`] = sim.files.has(`Jobs/done/${id}.md`) ? { text: sim.files.get(`Jobs/done/${id}.md`) } : null; });
+    missing.after.forEach((n, i) => { files[`a${i}`] = sim.files.has(`Jobs/done/${n}.md`) ? { oid: 'x' } : null; });
+    learn(sim.known, missing, files, doc, repo.root.oid);
+    ({ doc, missing } = read());
+  }
+  return queueOf(doc);
+}
+
 // ---------- the stand-in API ----------
 function json(res, status, body, extra = {}) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra });
@@ -453,7 +589,9 @@ async function api(req, res, path, url) {
   if (req.method === 'GET' && path === 'prs') {
     await new Promise((done) => { setTimeout(done, 400); });
     const late = [...lingering].filter(([, t]) => t > Date.now() - 20e3).map(([p]) => p);
-    return json(res, 200, { prs: empty ? [] : [...prs, ...late].map(({ refuse, ...p }) => p), builds: empty ? [] : BUILDS, at: Date.now(), csrf: 'preview', passkeys: ['preview-passkey'], unlocked: 0, canAddPasskey: false });
+    const shown = empty ? [] : [...prs, ...late].map(({ refuse, ...p }) => p);
+    // ?hub=many: 32 more are open than the list holds (GitHub hands over the 40 changed most recently), so the sheet says the real number
+    return json(res, 200, { prs: shown, total: shown.length + (hubMode(req.headers.referer) === 'many' && shown.length ? 32 : 0), builds: empty ? [] : BUILDS, at: Date.now(), csrf: 'preview', passkeys: ['preview-passkey'], unlocked: 0, canAddPasskey: false });
   }
   if (req.method === 'POST' && path === 'passkey/challenge') return json(res, 200, { challenge: 'cHJldmlldy1jaGFsbGVuZ2U', rpId: 'localhost', user: { id: 'cHJldmlldw', name: 'you', displayName: 'You' }, allow: ['cHJldmlldy1wYXNza2V5'] });
   if (req.method === 'POST' && (path === 'pr/ready' || path === 'pr/merge')) {
@@ -468,7 +606,7 @@ async function api(req, res, path, url) {
   if (req.method === 'GET' && (path === 'thumb' || path === 'pr-media')) {
     let file = null;
     if (path === 'thumb') { const st = Object.values(stories).flat().find((x) => x.id === url.searchParams.get('id')); file = st && st.image; }
-    else { const pr = prs.find((x) => x.repo === url.searchParams.get('repo') && x.number === Number(url.searchParams.get('n'))); const i = Number(url.searchParams.get('i')); const k = pr && pr.media && pr.media[i]; file = k === 'video' ? 'sample-pr.mp4' : k ? `sample-story-${(i % 6) + 1}.jpg` : null; }
+    else { const pr = prs.find((x) => x.repo === url.searchParams.get('repo') && x.number === Number(url.searchParams.get('n'))); const i = Number(url.searchParams.get('i')); const k = pr && pr.media && pr.media[i]; file = k === 'video' ? 'sample-pr.mp4' : k ? (PR_PICS[`${pr.repo}#${pr.number}`] || [])[i] || `sample-story-${(i % 6) + 1}.jpg` : null; }
     if (!file) return json(res, 404, { error: 'not_found' });
     await new Promise((done) => { setTimeout(done, 200 + Math.random() * 600); }); // pictures arrive at their own pace
     const data = await readFile(fileURLToPath(new URL(`./preview/${file}`, import.meta.url)));
@@ -514,6 +652,16 @@ async function api(req, res, path, url) {
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag }); return res.end(); }
     return json(res, 200, out, { etag });
   }
+  // The Queue: the made-up queue as it stands this second (it moves between checks), or one of its other states.
+  if (req.method === 'GET' && path === 'queue') {
+    await new Promise((done) => { setTimeout(done, 400); });
+    const mode = queueMode(req.headers.referer);
+    if (mode === 'down') return json(res, 502, { error: 'vault_down' });
+    const out = { queue: empty || mode === 'none' ? null : sampleQueue(mode) };
+    const etag = tag([createHash('sha1').update(JSON.stringify(out)).digest('hex')]);
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag }); return res.end(); }
+    return json(res, 200, out, { etag });
+  }
   if (req.method === 'POST' && path === 'prefs') return json(res, 200, { ok: true });
   if (req.method === 'POST' && path === 'auth/out') return json(res, 200, { ok: true });
   return json(res, 404, { error: 'not_found' });
@@ -524,6 +672,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname.startsWith('/feed/api/')) return api(req, res, url.pathname.slice('/feed/api/'.length).replace(/\/+$/, ''), url);
   let path = decodeURIComponent(url.pathname);
   if (path.endsWith('/')) path += 'index.html';
+  if (/^\/feed\/(index\.html)?$/.test(url.pathname) && url.searchParams.has('queue')) queueNow = /^\w+$/.test(url.searchParams.get('queue')) && url.searchParams.get('queue') !== 'main' ? url.searchParams.get('queue') : '';
   if (/^\/feed\/(index\.html)?$/.test(url.pathname) && url.searchParams.has('hub')) hubNow = /^\w+$/.test(url.searchParams.get('hub')) && url.searchParams.get('hub') !== 'main' ? url.searchParams.get('hub') : ''; // (?hub=main goes back to the full sample)
   const file = normalize(join(ROOT, path));
   if (!file.startsWith(normalize(ROOT))) { res.writeHead(403); return res.end(); }

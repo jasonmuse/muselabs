@@ -98,7 +98,10 @@ a { color: var(--aqua); }
 .faint { color: var(--faint); }
 
 /* The header: one slim row (Moo, Nov 25: "look how much shi in the way before we can even get to the feed ?"). */
-.top { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+/* The header and the sub-tabs measure the column they sit in, not the screen (Dec 30, 2026). His phone shows the page in a
+   column narrower than its screen, beside a strip of system buttons; rules that asked the screen's width thought there was
+   room, so the fifth sub-tab wrapped onto a second row and the greeting was cut to "Aftern…". */
+.top { display: flex; align-items: center; gap: 10px; min-height: 44px; container: top / inline-size; }
 /* The penguin is 16x16 pixel art, drawn at a whole number of screen pixels per sprite pixel (app.js sets --peng
    from the screen's density), so every pixel is square: at 40px it was 2.5 screen pixels each, and some came out
    wider than others (Moo, Dec 1: "left eye pixel stretched"). Nothing moves or resizes it by a fraction. */
@@ -126,7 +129,7 @@ h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(20px, 
 .fresh.coming:hover { background: color-mix(in srgb, var(--aqua) 26%, transparent); }
 /* On a phone the words stay folded (so the greeting keeps its room): the sparkle twinkles and the live line says
    a fresh one is coming. With room to spare, the words show and roll over to "On its way…". */
-@media (min-width: 440px) { .fresh { padding: 0 12px 0 10px; } .fresh .fresh-l { grid-template-columns: 1fr; opacity: 1; margin-left: 6px; } }
+@container top (min-width: 440px) { .fresh { padding: 0 12px 0 10px; } .fresh .fresh-l { grid-template-columns: 1fr; opacity: 1; margin-left: 6px; } }
 /* A skinny window (a phone, or a narrow window beside his work): the top takes less room in both directions, so the
    greeting and the live line keep whole words (Moo, Dec 1: "same with all theta header stuff at the top of the page"). */
 @media (max-width: 420px) {
@@ -558,8 +561,9 @@ html { overscroll-behavior-y: none; }
   background: var(--aqua); color: var(--on-link); font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; pointer-events: none; } /* (inside the pill's height, so it looks the same whether its tab is the one he's on or not; it starts at the label's end and grows outward, never over the label) */
 /* The views inside a tab (Dec 20): Hub holds Today, Agents, Done and Home; Social holds Posts and Queue; Feed holds For you and News.
    A quiet row under the bar: no pill to glide, the page below it does the moving. Like the bar's counts, News's count hangs off its label. */
-.subnav { margin: 2px 0 14px; }
-.subseg { display: flex; gap: 6px; flex-wrap: wrap; }
+.subnav { margin: 2px 0 14px; container: subnav / inline-size; }
+.subseg { display: flex; gap: 6px; gap: clamp(3px, 1.3cqi, 6px); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } /* one row, always: the pills tighten with the column, and slide only if they truly cannot fit */
+.subseg::-webkit-scrollbar { display: none; }
 .sub-tab { all: unset; box-sizing: border-box; position: relative; height: 32px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 999px; cursor: pointer; white-space: nowrap;
   font-size: 13.5px; font-weight: 700; color: var(--muted); border: 1px solid transparent; -webkit-tap-highlight-color: transparent;
   transition: color .3s var(--ease), background-color .3s var(--ease), border-color .3s var(--ease), transform .18s var(--ease); }
@@ -851,6 +855,7 @@ html.vt-tab::view-transition-new(tabs) { animation: none; }
 .chip.ok { color: var(--fg); } .chip.ok::before { background: var(--aqua); }
 .chip.bad { color: var(--fg); } .chip.bad::before { background: var(--coral); }
 .chip.wait::before { background: var(--amber); }
+.chip.you { color: var(--fg); background: color-mix(in srgb, var(--violet) 16%, transparent); border-color: color-mix(in srgb, var(--violet) 40%, transparent); } .chip.you::before { content: none; }
 .pr-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 /* A merge: the card says Merged ✓ in green for a moment, then folds away (app.js › foldAway). One that didn't land
    keeps a line saying why, which eases open and shut. */
@@ -1624,7 +1629,6 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hx-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 18%, transparent), 0 0 12px color-mix(in srgb, currentColor 65%, transparent); }
 .hx-asof { margin: 7px 0 0; display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 13px; }
 .hx-date { margin-left: auto; color: var(--faint); }
-.hx-note { margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; color: var(--amber); background: color-mix(in srgb, var(--amber) 11%, transparent); border: 1px solid color-mix(in srgb, var(--amber) 34%, transparent); }
 .hx-sec { display: block; margin-top: 24px; min-width: 0; }
 .hx-needs { margin-top: 20px; }
 .hx-h2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; margin: 0 2px 10px; color: var(--faint); font-weight: 400; }
@@ -1640,14 +1644,22 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hx-ask { position: relative; overflow: hidden; min-width: 0; padding: 16px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--lift); }
 .hx-ask::before { content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; width: 3px; border-radius: 0 3px 3px 0; background: var(--violet); }
 .hx-ask.amber::before { background: var(--amber); } .hx-ask.aqua::before { background: var(--aqua); }
-.hx-head { display: flex; gap: 12px; align-items: flex-start; }
-.hx-htext { flex: 1; min-width: 0; }
+/* The first line of a card says, in words, what kind of ask it is and what it costs him; its date sits at the right. */
+.hx-eyebrow { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 22px; margin-bottom: 6px; font: 650 12.5px/1.3 var(--font-body); color: var(--faint); }
+.hx-kind { display: inline-flex; align-items: center; gap: 6px; flex: none; font: 800 11.5px/1 var(--font-body); letter-spacing: .07em; text-transform: uppercase; color: var(--violet); }
+.hx-ask.amber .hx-kind { color: var(--amber); } .hx-ask.aqua .hx-kind { color: var(--aqua); }
+.hx-kind-e { font-size: 15px; line-height: 1; letter-spacing: 0; } img.hx-kind-e { width: 16px; height: 16px; image-rendering: pixelated; }
+.hx-facts { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hx-facts::before { content: "·"; margin-right: 7px; }
+.hx-eyebrow .hx-chip { flex: none; margin-left: auto; }
 .hx-title { margin: 0; font: 700 18px/1.2 var(--font-display); letter-spacing: -.01em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .hx-title a { color: inherit; }
-.hx-due { flex: none; margin-top: 1px; }
-.hx-meta { margin-top: 7px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
-.hx-meta .hub-more-btn { margin-left: auto; min-height: 0; padding: 4px 4px 4px 8px; border: 0; background: none; box-shadow: none; font-size: 13px; font-weight: 650; color: var(--faint); }
-.hx-meta .hub-more-btn:hover { color: var(--muted); background: none; }
+/* One line under the buttons: what his tap does. "Steps ›" sits at its right. */
+.hx-foot { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; }
+.hx-tap { flex: 1; min-width: 0; margin: 0; font-size: 12.5px; line-height: 1.42; color: var(--faint); overflow-wrap: anywhere; }
+.hx-tap b { margin-right: 7px; font: 800 10.5px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.hx-tap a { color: var(--link); font-weight: 600; text-decoration: none; }
+.hx-foot .hub-more-btn { flex: none; min-height: 0; margin: -4px -4px 0 0; padding: 4px 4px 4px 8px; border: 0; background: none; box-shadow: none; font-size: 13px; font-weight: 650; color: var(--faint); }
+.hx-foot .hub-more-btn:hover { color: var(--muted); background: none; }
 .hx-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font: 700 12px/1.3 var(--font-body); color: var(--muted); text-decoration: none; white-space: nowrap; background: var(--soft); border: 1px solid var(--soft-line); }
 .hx-chip.violet { color: var(--violet); background: color-mix(in srgb, var(--violet) 12%, transparent); border-color: color-mix(in srgb, var(--violet) 30%, transparent); }
 .hx-chip.amber { color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
@@ -1667,15 +1679,45 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hx-line i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; font: 400 12px var(--font-pixel); font-style: normal; color: var(--fg); background: var(--soft); border: 1px solid var(--soft-line); }
 .hx-line.star { color: var(--fg); } .hx-line.star i { background: var(--aqua); color: var(--on-link); border-color: transparent; }
 .hx-line .hx-chip { margin-left: 6px; }
+/* The first steps of an ask that came with no picture: what he is going to do, one line each. */
+.hx-route { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.hx-route li { display: grid; grid-template-columns: 22px 1fr; gap: 9px; align-items: center; min-width: 0; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
+.hx-route i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 700 11.5px/1 var(--font-body); font-style: normal; color: var(--fg); background: var(--soft); border: 1px solid var(--soft-line); }
+.hx-route span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-route li.more { font-size: 12.5px; color: var(--faint); } .hx-route li.more i { color: var(--faint); background: none; border-color: transparent; }
+/* The thing itself. Its pictures lead the card, edge to edge in their own box, each in a frame that has its shape before it
+   loads (nothing jumps): one picture fills the row; with more, the next one peeks in from the right and the row slides. */
+.hx-thing.pic { padding-top: 0; overflow: hidden; }
+.hx-strip { display: flex; align-items: center; gap: 3px; margin: 0 -13px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; background: #0d0b18; }
+.hx-strip::-webkit-scrollbar { display: none; }
+.hx-shot { all: unset; box-sizing: border-box; position: relative; display: block; flex: none; overflow: hidden; width: 86%; aspect-ratio: var(--ar, 16 / 9); scroll-snap-align: start; cursor: zoom-in; background: #0d0b18; -webkit-tap-highlight-color: transparent; } /* a wide picture is sized by its width… */
+.hx-shot.tall { width: auto; height: 172px; } /* …a tall one by its height, so three phone screens sit side by side */
+.hx-strip.talls .hx-shot.tall { height: 224px; } /* nothing but phone screens: tall enough to read the screen */
+.hx-strip.even .hx-shot, .hx-strip.even .hx-shot.tall { width: var(--w, 86%); height: auto; } /* different shapes in one row share one height: the widest takes 86% of the row and sets it (hub.js works out each width) */
+.hx-strip > .hx-shot:first-child { margin-left: auto; } .hx-strip > .hx-shot:last-child { margin-right: auto; } /* fewer than fill the row: centred (auto margins give way the moment the row has to slide) */
+.hx-strip.one .hx-shot { width: 100%; max-height: 232px; }
+.hx-shot.wait, .hx-shot.miss, .hx-shot.vid { background: linear-gradient(180deg, #1c1430 0%, #3a2750 60%, #2c2452 100%); }
+.hx-shot.vid { cursor: default; }
+.hx-shot:focus-visible { outline: 2px solid var(--aqua); outline-offset: -2px; }
+.hx-shot-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .35s var(--ease); }
+.hx-shot-img.in { opacity: 1; }
+.hx-shot.wait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, #fff 10%, transparent) 50%, transparent 70%) 0 0 / 250% 100%; }
+/* "this opens big": a small mark in the corner of every picture */
+button.hx-shot::before { content: "⤢"; position: absolute; z-index: 1; right: 7px; bottom: 7px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 700 13px/1 var(--font-body); color: #fff; background: rgba(10, 9, 19, .62); border: 1px solid rgba(255, 255, 255, .28); transition: transform .2s var(--ease), opacity .25s var(--ease); }
+button.hx-shot:active::before { transform: scale(.9); }
+.hx-shot.miss { display: grid; place-items: center; cursor: default; } .hx-shot.miss::before { content: none; }
+.hx-shot-miss { padding: 0 14px; font-size: 12.5px; text-align: center; color: var(--faint); }
+/* One tall picture or reel sits beside its words. */
 .hx-vid { display: grid; grid-template-columns: 84px 1fr; gap: 13px; align-items: center; min-width: 0; }
+.hx-vid .hx-shot, .hx-vid .hx-shot.tall { width: 100%; height: auto; aspect-ratio: var(--ar, 9 / 16); border-radius: 12px; border: 1px solid var(--line-hi); } /* its column sets the width */
+/* A clip that is playing grows so it can be watched, and its words make room (the column slides open, it never jumps). */
+.hx-vid:has(.hx-shot.playing) { grid-template-columns: 148px 1fr; }
+@media (prefers-reduced-motion: no-preference) { .hx-vid { transition: grid-template-columns .34s cubic-bezier(.2, .8, .2, 1); } }
 .hx-vtext { display: grid; gap: 8px; align-content: center; min-width: 0; }
-.hx-poster { position: relative; overflow: hidden; width: 100%; aspect-ratio: 16 / 9; max-height: 190px; border-radius: 12px; border: 1px solid var(--line-hi); background: linear-gradient(180deg, #1c1430 0%, #4a2f5e 60%, #2c2452 100%); }
-.hx-poster.vid { width: 84px; aspect-ratio: 9 / 16; max-height: none; }
-.hx-poster-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: auto; }
 .hx-play { all: unset; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 36px; height: 36px; margin: -18px 0 0 -18px; display: grid; place-items: center; padding-left: 2px; border-radius: 50%; color: #fff; font-size: 13px; cursor: pointer; background: rgba(10, 9, 19, .62); border: 1.5px solid rgba(255, 255, 255, .75); transition: transform .2s var(--ease), opacity .25s var(--ease); -webkit-tap-highlight-color: transparent; }
 .hx-play:active { transform: scale(.92); }
-.hx-poster.playing .hx-play { opacity: 0; pointer-events: none; }
-.hx-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.hx-shot.playing .hx-play { opacity: 0; pointer-events: none; }
+.hx-video { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .hx-acts { position: relative; margin-top: 14px; }
 .hx-btns { display: grid; gap: 8px; transition: opacity .2s var(--ease), transform .2s var(--ease); }
 .hx-acts.one .hx-btns { grid-template-columns: 1fr; } .hx-acts.two .hx-btns { grid-template-columns: 1fr 1fr; } .hx-acts.three .hx-btns { grid-template-columns: repeat(3, 1fr); }
@@ -1695,8 +1737,6 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hx-still p { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); } .hx-still b { color: var(--amber); }
 .hx-still .hx-acts { margin-top: 0; } .hx-still .hx-btn { min-height: 38px; font-size: 14px; }
 .hx-ask .hub-more { margin-top: 0; } .hx-ask .hub-more.on { margin-top: 10px; }
-.hx-foot-more { display: flex; justify-content: flex-end; margin-top: 2px; }
-.hx-foot-more .hub-more-btn { margin-left: auto; min-height: 0; padding: 6px 2px 2px 8px; border: 0; background: none; box-shadow: none; font-size: 13px; font-weight: 650; color: var(--faint); }
 .hx-ask .hub-answer { margin-top: 12px; }
 .hx-textbtn { all: unset; cursor: pointer; display: inline-block; margin-top: 8px; padding: 6px 4px; font-size: 13.5px; font-weight: 650; color: var(--muted); -webkit-tap-highlight-color: transparent; }
 
@@ -1712,15 +1752,12 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hx-ask.hero { z-index: 2; background: var(--card-hi); border-color: var(--line-hi); box-shadow: 0 18px 40px rgba(0, 0, 0, .45), 0 0 0 1px color-mix(in srgb, var(--amber) 9%, transparent); touch-action: pan-y; cursor: grab; }
 .hx-ask.hero:focus-visible { outline-offset: 2px; }
 .hx-ask.hero.drag { cursor: grabbing; user-select: none; }
-.hx-ask.hero .hx-head { align-items: center; gap: 11px; }
 .hx-ask.hero .hx-title { font-size: 19px; line-height: 1.18; }
 .hx-ask.hero .hx-thing.stage { padding: 0; border: 0; background: none; margin-top: 13px; }
 .hx-ask.hero .hx-vid { grid-template-columns: 148px 1fr; align-items: stretch; gap: 14px; }
-.hx-ask.hero .hx-poster.vid { width: 148px; }
+.hx-ask.hero .hx-vid:has(.hx-shot.playing) { grid-template-columns: 176px 1fr; }
 .hx-ask.hero .hx-play { width: 46px; height: 46px; margin: -23px 0 0 -23px; font-size: 17px; }
-.hx-ask.hero .hx-vtext { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; font-size: 13.5px; line-height: 1.42; }
-.hx-ask.hero .hx-vmeta { margin-bottom: auto; }
-.hx-vmeta .hx-meta { margin-top: 0; }
+.hx-ask.hero .hx-vtext { display: flex; flex-direction: column; justify-content: center; gap: 8px; font-size: 13.5px; line-height: 1.42; }
 .hx-ask.hero .hx-acts.one .hx-btn, .hx-ask.hero .hx-btn.full { min-height: 50px; font-size: 16px; }
 .hx-peek { all: unset; box-sizing: border-box; position: absolute; z-index: 1; left: 12px; right: 12px; bottom: 16px; height: 64px; border-radius: 22px; cursor: pointer; background: var(--card); border: 1px solid var(--line); opacity: .9; -webkit-tap-highlight-color: transparent; }
 .hx-peek.p2 { z-index: 0; left: 26px; right: 26px; bottom: 0; opacity: .6; }
@@ -1771,9 +1808,15 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .hx-lrows { display: grid; gap: 8px; padding-top: 10px; }
 .hx-lrow { overflow: hidden; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
 .hx-lhead { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px 10px 12px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hx-thumb { position: relative; flex: none; width: 44px; height: 44px; overflow: hidden; border-radius: 11px; background: var(--you); border: 1px solid var(--you-line); }
+.hx-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; } .hx-thumb.miss img { display: none; }
+.hx-lhead > .hx-tile.hx-small { margin: 0 7px; } /* a mark sits in the same 44px column as a picture, so every title starts on one line */
+.hx-thumb-play { position: absolute; right: 3px; bottom: 3px; display: grid; place-items: center; width: 16px; height: 16px; padding-left: 1px; border-radius: 50%; font-size: 7px; color: #fff; background: rgba(10, 9, 19, .7); }
 .hx-ltext { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .hx-ltitle { font-weight: 650; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.hx-lsub { font-size: 12.5px; color: var(--faint); } .hx-lsub.ask { font-weight: 650; color: var(--amber); }
+.hx-lsub { font-size: 12.5px; color: var(--faint); }
+.hx-lgroup { margin: 4px 4px 0; font-size: 12.5px; line-height: 1.4; color: var(--faint); } .hx-lgroup:not(:first-child) { margin-top: 10px; }
+.hx-lgroup b { font-weight: 700; color: var(--muted); } .hx-lgroup.ask b { color: var(--amber); }
 .hx-lhead .chev { font-size: 20px; color: var(--faint); transition: transform .3s var(--ease); } .hx-lhead[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .hx-lbody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .34s var(--ease); }
 .hx-lbody.on { grid-template-rows: 1fr; }
@@ -1784,7 +1827,8 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 
 @media (prefers-reduced-motion: no-preference) {
   .hx-live.ok .hx-dot, .hx-live.warn .hx-dot { animation: hxBreathe 2.6s ease-in-out infinite; } /* opacity only: the compositor's work */
-  .hx-poster.loading .hx-play { animation: hxBreathe 1.1s ease-in-out infinite; }
+  .hx-shot.loading .hx-play { animation: hxBreathe 1.1s ease-in-out infinite; }
+  .hx-shot.wait::after { animation: sheenBig 1.4s var(--ease) infinite; }
   .hx-acts.sent .hx-check { animation: hxCheck .24s var(--spring) backwards; }
   /* An answered card folds up (height and fade, 320 ms) while the rest close ranks; the next ask rises into its place; the
      header number rolls down by one (250 ms); a card that has a place in Done today slides there (the same view-transition name). */
@@ -1823,12 +1867,13 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 }
 @media (prefers-reduced-motion: reduce) {
   .hx-dot, .hx-check, .hx-play { animation: none !important; }
-  .hx-btn:active, .hx-tilebox:active, .hx-play:active { transform: none !important; }
+  .hx-btn:active, .hx-tilebox:active, .hx-play:active, button.hx-shot:active::before { transform: none !important; }
+  .hx-shot-img { transition: none; }
 }
 
 /* Honest freshness (Dec 20, 2026): one label for every place the page says how old its data is. LIVE only under 5 min. */
 .fresh-line { margin: 2px 0 0; font: 700 11px/1.3 var(--font-body); letter-spacing: .02em; color: var(--aqua); transition: color .45s var(--ease); min-height: 14px; }
-.fresh-line[data-band="aging"] { color: var(--amber); }
+.fresh-line[data-band="aging"] { color: var(--faint); } /* an age, not a warning: the list is rebuilt every few hours (hub.js LIST_STALE_MIN) */
 .fresh-line[data-band="stale"], .fresh-line[data-band="unknown"] { color: var(--amber); }
 .fresh-line[data-band="none"] { color: var(--faint); }
 .fresh-tag { font: 700 12px var(--font-body); color: var(--aqua); transition: color .45s var(--ease); }
@@ -1842,3 +1887,34 @@ html.work .gist { border-radius: 14px; background: var(--card); border-color: va
 .empty-card h3 { margin: 4px 0 0; font-size: 17px; line-height: 1.3; font-weight: 750; color: var(--fg); }
 .empty-card p { margin: 0; max-width: 34ch; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) { .empty-card { animation: popIn .32s var(--spring) backwards; } }
+
+/* ---------- 🧵 Queue (Dec 28, 2026): Muse Runner's queue, read live (site/feed/queue.js) ----------
+   Built from the Hub's own pieces: the hx-live chip (aqua, amber after 5 min, grey after 30), hub-panel, hub-job rows and
+   folds. This is the little the view adds. Its changes glide with the page's view transitions (a row is named by its
+   job, so a job moves from Next up to Running now as one row; 340 to 420 ms, eased); Reduce Motion makes them instant. */
+.q-top .hx-toprow { flex-wrap: wrap; } /* on the narrowest phones the chip drops under the headline instead of pushing the page wide */
+.q-top .hx-date { text-align: right; }
+/* The Hub's little bar holds five views now. On a phone they stay on one row: a touch less air in each (still 32 px tall). */
+.subseg[data-parent="hub"] .sub-tab { flex: none; padding: 0 10px; padding: 0 clamp(7px, 2.9cqi, 14px); font-size: clamp(12.5px, 3.9cqi, 13.5px); } /* five pills on one row at any phone width */
+.q-panel { padding: 6px 16px; }
+.q-machine { padding: 10px 0 6px; }
+.q-machine + .q-machine { margin-top: 0; border-top: 1px solid var(--line); }
+.q-machine h4 { margin: 0 0 2px; font-size: 14px; letter-spacing: 0; color: var(--fg); }
+.q-machine h4 .faint { font-weight: 600; }
+.q-machine.idle h4 { color: var(--muted); }
+.q-others { display: block; min-width: 0; } /* jobs no runner picks up, folded into one line (queue.js nextUp) */
+.q-others .hub-fold-head { flex-wrap: wrap; row-gap: 1px; }
+.q-others .hub-fold-head .hub-h { flex: 1; min-width: 0; }
+.q-others .hub-fold-head .faint { order: 3; flex: 1 0 100%; white-space: normal; } /* under the name, in full: a cut-off reason reads as a problem */
+.q-idle { margin: 2px 0 4px; font-size: 13px; color: var(--faint); }
+.q-idle.quiet, .q-warn .hub-now-sub { color: var(--amber); }
+.q-n { flex: none; width: 22px; height: 22px; margin: 0 -2px; border-radius: 50%; display: grid; place-items: center; font: 750 11.5px var(--font-body); font-variant-numeric: tabular-nums;
+  color: var(--muted); background: var(--soft); border: 1px solid var(--soft-line); transition: color .3s var(--ease), background-color .3s var(--ease), border-color .3s var(--ease); }
+.q-n.up { color: var(--aqua); background: color-mix(in srgb, var(--aqua) 10%, transparent); border-color: var(--os-line); }
+.q-up { color: var(--aqua); font-weight: 700; }
+.q-next .hub-now-title { font-weight: 600; }
+.q-out .hub-now-title { color: var(--muted); }
+.q-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.q-result { color: var(--muted); }
+.q-snap { margin-top: 8px; }
+.q-t { font-variant-numeric: tabular-nums; }

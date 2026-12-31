@@ -35,6 +35,7 @@ import { makeSocialRoutes, socialPing } from './social.js';
 import { makeConductorRoutes } from './conductor.js';
 import { makeHomeRoutes } from './home.js';
 import { makePosterRoutes } from './poster.js';
+import { makeQueueRoutes } from './queue.js';
 
 export const CONFIG = {
   owner: 'jasonmuse',
@@ -123,6 +124,9 @@ Object.assign(ROUTES, makeHomeRoutes({ HttpError, needUser, apiBase, ghHeaders, 
 // 📮 Poster (poster.js): Muse Poster's own queue and log (Notes/Poster/queue.json + posted.jsonl),
 // read when its tab opens. Read-only: it never writes back.
 Object.assign(ROUTES, makePosterRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, readWhole, branch: CONFIG.branch }));
+// 🧵 Queue (queue.js): Muse Runner's queue, read from Jobs/ itself at request time (what is running where, what
+// is next, what just finished), over the vault's snapshot (Notes/Muse Feed/queue.json). Read-only.
+Object.assign(ROUTES, makeQueueRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch, queueOf }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
@@ -513,7 +517,28 @@ function hubOf(v, rules) {
   // and fold what has aged. Each is passed field by field; an old hub.json without them gives '' and null.
   out.as_of = isoOf(v.as_of);
   out.asks = asksOf(v.asks);
+  out.pictures = askPicturesOf(v.pictures);
   return out;
+}
+// 🖼️ Every ask shows the thing (Dec 30, 2026; Moo: "There's still no pictures in any of the entries so I can't easily
+// see what I'm approving / looking at / going to need to do"). A picture or clip for an ask is one of the vault's own
+// "done/<file>" media (muse-os scripts/hub.py --media shrinks it and pushes it there); the picture route serves it
+// signed in, same origin, so the page's rules let it load. hub.json rows carry theirs as `poster` / `clip` / `media`;
+// an ask that lives only on the Conductor list gets its picture from hub.json's `pictures` map, keyed by the ask's id
+// (so nobody has to edit the Conductor's own file to show one). Only "done/…" and "pictures/…" paths pass.
+const OWN_MEDIA_PATH = /^(done|pictures)\/[A-Za-z0-9._-]{1,120}\.(jpe?g|png|webp|gif|mp4)$/;
+const ownMedia = (p) => (typeof p === 'string' && OWN_MEDIA_PATH.test(p) ? p : '');
+const mediaList = (list) => (Array.isArray(list) ? list : []).filter((m) => m && typeof m === 'object' && ownMedia(m.src)).slice(0, 6)
+  .map((m) => ({ src: m.src, kind: /\.mp4$/i.test(m.src) ? 'video' : 'image', ...(Number.isInteger(m.w) && Number.isInteger(m.h) && m.w > 0 && m.h > 0 ? { w: m.w, h: m.h } : {}), ...(ownMedia(m.poster) && !/\.mp4$/i.test(m.poster) ? { poster: m.poster } : {}), ...(clean(m.caption, 80) ? { caption: clean(m.caption, 80) } : {}) }));
+function askPicturesOf(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const [id, x] of Object.entries(v).slice(0, 200)) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._~@-]{0,99}$/.test(id) || !x || typeof x !== 'object' || Array.isArray(x)) continue;
+    const row = { poster: ownMedia(x.poster), clip: ownMedia(x.clip), media: mediaList(x.media), tap: clean(x.tap, 200) };
+    if (row.poster || row.clip || row.media.length || row.tap) out[id] = row;
+  }
+  return Object.keys(out).length ? out : null;
 }
 const isoOf = (t) => (typeof t === 'string' && Number.isFinite(Date.parse(t)) ? t.trim().slice(0, 40) : '');
 function asksOf(a) {
@@ -575,12 +600,17 @@ function needsOf(v) {
       unblocks: clean(x.unblocks, 300),
       link: https(x.link),
       added: day(x.added),
+      ...(isoOf(x.asked) ? { asked: isoOf(x.asked) } : {}), // when it was put back (live.js), if it was
       // Dec 18, 2026: approve-in-place + previews. `class` says whether this card is an approval
       // Jason can decide on the card ("approval") or a thing that is his to do ("his"); `approval`
       // is the sanitized payload an approval carries; `preview` / `preview_link` are https only.
       class: x.class === 'approval' || approval ? 'approval' : 'his',
       ...(approval ? { approval } : {}),
-      preview: https(x.preview),
+      // `preview` is the vault's own "done/<file>" picture or clip (the page can load it), or an https one (kept for
+      // the link; the page's rules block outside pictures). `tap` is one line: what his tap does.
+      preview: ownMedia(x.preview) || https(x.preview),
+      ...(ownMedia(x.clip) ? { clip: x.clip } : {}),
+      ...(clean(x.tap, 200) ? { tap: clean(x.tap, 200) } : {}),
       preview_link: https(x.preview_link),
     };
   });
@@ -723,6 +753,55 @@ function homeOf(v) {
     lessons: rows(v.lessons, 12).map((l) => ({ title: clean(l.title, 120), line: clean(l.line, 500), lives: clean(l.lives, 200) })),
     taps: rows(v.taps, 5).map((t) => ({ title: clean(t.title, 120), line: clean(t.line, 400), minutes: clean(t.minutes, 20), where: clean(t.where, 20), due: clean(t.due, 40), link: link(t.link) })),
     tapsMore: more ? { line: clean(more.line, 300), link: link(more.link) } : null,
+  };
+}
+
+// 🧵 Queue: only what the Queue view draws passes. The rows come from the vault's queue.json (muse-os
+// scripts/queue_status.py) and from queue.js's own read of Jobs/; either way every field is named here and capped.
+const QUEUE_FROM = ['waiting', 'overflow', 'backlog'];
+export function queueOf(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const rows = (x, max) => (Array.isArray(x) ? x : []).filter((y) => y && typeof y === 'object' && !Array.isArray(y) && clean(y.id, 160)).slice(0, max);
+  const stamp = (x) => (typeof x === 'string' && x.length <= 40 && Number.isFinite(Date.parse(x)) ? x : '');
+  const count = (x, max) => (Number.isInteger(x) && x > 0 ? Math.min(x, max) : 0);
+  const link = (x) => (typeof x === 'string' && x.length <= 400 && /^https:\/\/github\.com\/[^\s"<>]+$/.test(x) ? x : '');
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  const put = (row, key, value) => { if (value) row[key] = value; };
+  const job = (r) => {
+    const row = { id: clean(r.id, 160), title: clean(r.title, 140) || clean(r.id, 160), machine: clean(r.machine, 20) };
+    put(row, 'by', clean(r.by, 80)); put(row, 'project', clean(r.project, 40)); put(row, 'url', link(r.url));
+    return row;
+  };
+  return {
+    v: 1,
+    live: v.live === true, current: v.current === true, partial: v.partial === true,
+    as_of: stamp(v.as_of), by: clean(v.by, 80),
+    running: rows(v.running, 16).map((r) => {
+      const row = { ...job(r), started: stamp(r.started) };
+      put(row, 'interrupted', count(r.interrupted, 9)); put(row, 'stalled', r.stalled === true); put(row, 'unclaimed', r.unclaimed === true);
+      return row;
+    }),
+    next: rows(v.next, 120).filter((r) => QUEUE_FROM.includes(r.from)).map((r) => {
+      const row = { ...job(r), lands: clean(r.lands, 20), from: r.from };
+      put(row, 'priority', count(r.priority, 100)); put(row, 'agent', clean(r.agent, 20));
+      put(row, 'not_before', stamp(r.not_before)); put(row, 'queued', stamp(r.queued)); put(row, 'interrupted', count(r.interrupted, 9));
+      put(row, 'skip', clean(r.skip, 120)); put(row, 'held', clean(r.held, 120)); put(row, 'note', clean(r.note, 120));
+      const after = (Array.isArray(r.after) ? r.after : []).map((n) => clean(n, 80)).filter(Boolean).slice(0, 6);
+      if (after.length) row.after = after;
+      return row;
+    }),
+    done: rows(v.done, 20).filter((r) => stamp(r.finished)).map((r) => {
+      const row = { ...job(r), finished: stamp(r.finished), ok: r.ok === true ? true : r.ok === false ? false : null };
+      put(row, 'status', clean(r.status, 80)); put(row, 'result', clean(r.result, 240));
+      return row;
+    }),
+    machines: rows(v.machines, 6).map((m) => {
+      const row = { id: clean(m.id, 20), lanes: count(m.lanes, 9) || 1, seen: stamp(m.seen), last_finished: stamp(m.last_finished) };
+      put(row, 'quiet', m.quiet === true); put(row, 'waiting_since', stamp(m.waiting_since));
+      return row;
+    }),
+    parked: { total: count(obj(v.parked).total, 9999), overflow: count(obj(v.parked).overflow, 9999), ready: count(obj(v.parked).ready, 9999) },
+    limits: { timeout_min: count(obj(v.limits).timeout_min, 1440) || 60, stall_min: count(obj(v.limits).stall_min, 1440) || 75 },
   };
 }
 
