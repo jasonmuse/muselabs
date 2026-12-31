@@ -126,7 +126,7 @@ export function makePosterRoutes(h) {
     const queue = parseJSON(queueText);
     // A queue that's there but doesn't read is trouble, not an empty week: the page keeps its last board, or says
     // it can't load the queue, instead of drawing "nothing queued" for every account.
-    if (queueText !== null && !queue) throw new HttpError(502, 'bad_queue', 'queue.json is there but doesn’t read as JSON');
+    if (queueText !== null && !Array.isArray(queue?.items)) throw new HttpError(502, 'bad_queue', 'queue.json must contain an items array');
     const postedText = repo.posted && typeof repo.posted.text === 'string' ? repo.posted.text : null;
     const out = { poster: posterOf(queue, postedText) };
     const etag = `W/"${await digest(JSON.stringify(out))}"`;
