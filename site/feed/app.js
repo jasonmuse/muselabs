@@ -304,8 +304,9 @@
   // Dec 20 (overhaul round 2): the bar holds four tabs, and the nine pages it used to hold are views inside them: the
   // Hub (Today, Agents, Done, Home), Social (Posts, Queue), Projects, and Feed (For you, News). `tab` is still the page
   // he's on, by its old name, so every old link (#tab-done, #tab-conductor…) and every saved place still opens it.
-  const TABS = ['hub', 'conductor', 'done', 'home', 'social', 'poster', 'projects', 'feed', 'stream']; // (their order is the glide's direction)
-  const PARENT = { hub: 'hub', conductor: 'hub', done: 'hub', home: 'hub', social: 'social', poster: 'social', projects: 'projects', feed: 'feed', stream: 'feed' };
+  // Dec 28: the Hub has a fifth view, Queue (Muse Runner's queue, read live: queue.js); #tab-queue opens it.
+  const TABS = ['hub', 'conductor', 'done', 'home', 'queue', 'social', 'poster', 'projects', 'feed', 'stream']; // (their order is the glide's direction)
+  const PARENT = { hub: 'hub', conductor: 'hub', done: 'hub', home: 'hub', queue: 'hub', social: 'social', poster: 'social', projects: 'projects', feed: 'feed', stream: 'feed' };
   const BAR = [...document.querySelectorAll('#tabs .seg-tab')].map((b) => b.id.replace(/^tab-/, ''));
   const seg = $('#tabs .seg'); // the bar the tabs sit in (placeThumb)
   let pillSet = false; // has the pill been put under its tab yet (placeThumb)

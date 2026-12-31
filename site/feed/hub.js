@@ -486,6 +486,8 @@
     if (parked.length || parkedCount) parts.push(fold('jobs-parked', [el('span', { class: 'hub-h', text: `💤 Parked · ${parkedCount}` }), el('span', { class: 'faint', text: parkedCount > parked.length ? `${parked.length} listed here · the full list lives in the vault` : 'waiting for a day or a go' })], parked.length ? el('ul', { class: 'hub-now-list flat hub-jobs' }, parked.map((x) => row(x, 'parked'))) : el('p', { class: 'faint', text: 'Parked jobs wait in Jobs/later for their day or a go.' })));
     if (done.length) parts.push(fold('jobs-done', [el('span', { class: 'hub-h', text: 'Finished lately' }), el('span', { class: 'faint', text: done[0].finished ? `last ${ago(done[0].finished)}` : '' })], el('ul', { class: 'hub-now-list flat hub-jobs' }, done.map((x) => row(x, 'done')))));
     const bits = [running.length ? `${running.length} running` : 'none running', waiting.length && `${waiting.length} in line`, parkedCount && `${parkedCount} parked`].filter(Boolean);
+    // This fold is the agents' last report (about every 20 minutes). The Queue view reads the job folders themselves, live.
+    parts.push(el('button', { type: 'button', class: 'btn small hub-door', text: 'Open the live queue ›', onclick: () => goTab('queue') }));
     return fold('jobs', [el('span', { class: 'hub-h big' }, el('span', { class: 'hub-h2-e', 'aria-hidden': 'true', text: '🖥️' }), 'Jobs'), el('span', { class: 'faint', text: bits.join(' · ') })], parts);
   }
 
