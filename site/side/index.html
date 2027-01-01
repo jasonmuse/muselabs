@@ -322,8 +322,9 @@ form { position: relative; flex: 1; display: flex; flex-direction: column; }
     function foamLine(t) {
       const path = new Path2D(), dots = new Path2D();
       let along = 0, k = 0;
-      for (let i = 1; i < curve.length; i += 1) {
-        const [ax, ay] = curve[i - 1], [bx, by] = curve[i], d = Math.hypot(bx - ax, by - ay) || 1e-6;
+      const [ex, ey] = curve[curve.length - 1], [fx, fy] = curve[curve.length - 2], q0 = 30 / (Math.hypot(ex - fx, ey - fy) || 1), on = [...curve, [ex + (ex - fx) * q0, ey + (ey - fy) * q0]];   // run on past the edge of the screen
+      for (let i = 1; i < on.length; i += 1) {
+        const [ax, ay] = on[i - 1], [bx, by] = on[i], d = Math.hypot(bx - ax, by - ay) || 1e-6;
         for (; k * 9 < along + d; k += 1) {
           const q = (k * 9 - along) / d, n1 = noise(k), n2 = noise(k + 400), r = (5 + n1 * 8.5) * (wide ? 1.35 : 1), o = (n2 - 0.5) * 13 + (calm.matches ? 0 : Math.sin(t * (0.8 + n1) + k) * 1.1);
           const x = mix(ax, bx, q) - ((by - ay) / d) * o, y = mix(ay, by, q) + ((bx - ax) / d) * o;
@@ -418,7 +419,7 @@ form { position: relative; flex: 1; display: flex; flex-direction: column; }
       wake();
     }
     const edge = (q, x0, x1, y0, y1, above) => {
-      const at = mix(y0 - 24, y1 + 30, q.p * q.p * (3 - 2 * q.p)), far = above ? y0 - 200 : y1 + 200, path = new Path2D();
+      const at = mix(y0 - 24, y1 + 30, q.p * q.p * (3 - 2 * q.p)) - (above ? 0 : 1.2), far = above ? y0 - 200 : y1 + 200, path = new Path2D();
       path.moveTo(x0, far); path.lineTo(x1, far);
       for (let i = 24; i >= 0; i -= 1) { const k = i / 24; path.lineTo(mix(x0, x1, k), at + Math.sin(k * 15 + q.p * 3) * 9 + Math.sin(k * 33 + 1) * 5); }
       path.closePath();
@@ -438,7 +439,7 @@ form { position: relative; flex: 1; display: flex; flex-direction: column; }
           const img = pic(who, q.style, q[who]);
           if (!img) continue;
           ctx.save();
-          if (!whole) { if (who === "beer") ctx.clip(paths.gold, "evenodd"); else ctx.clip(paths.brown); }
+          if (!whole) { if (who === "poop") ctx.clip(paths.brown); else if (q.beer !== q.poop) ctx.clip(paths.gold, "evenodd"); }   // same color on both sides: no seam to see
           turn(); ctx.drawImage(img, x - w / 2, y, w, h); ctx.restore();
         }
         ctx.restore();
