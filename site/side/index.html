@@ -437,8 +437,7 @@ form { position: relative; flex: 1; display: flex; flex-direction: column; }
         for (const over of pours.slice(i + 1)) ctx.clip(edge(over, ...box, false));
         ctx.save(); turn(); ctx.globalAlpha = 0.2; ctx.drawImage(shades[q.style], x - w / 2 + w * 0.03, y + w * 0.034, w, h); ctx.restore();
         for (const who of whole ? [whole] : SIDES) {
-          const img = pic(who, q.style, q[who]);
-          if (!img) continue;
+          const img = pic(who, q.style, q[who]) || shades[q.style];   // a plain dark shirt stands in while its picture is still on the way
           ctx.save();
           if (!whole) { if (who === "poop") ctx.clip(paths.brown); else if (q.beer !== q.poop) ctx.clip(paths.gold, "evenodd"); }   // same color on both sides: no seam to see
           turn(); ctx.drawImage(img, x - w / 2, y, w, h); ctx.restore();
@@ -448,7 +447,22 @@ form { position: relative; flex: 1; display: flex; flex-direction: column; }
     }
 
     /* the clock */
-    let raf = 0, last = 0, now = 0, touched = 0, slow = 0, ghost = null;
+    let raf = 0, last = 0, now = 0, touched = 0, slow = 0, usual = 16, trial = null, settled = false, ghost = null;
+    // An older phone gets a lighter canvas. But a phone saving battery holds every page to 30 frames a second, and a lighter
+    // canvas can't help there: so try one step down, and if the frames didn't get quicker, go back to sharp and stop trying.
+    function pace(gap, busy) {
+      if (settled || gap > 200) return;
+      if (trial) {
+        trial.sum += gap; trial.n += 1;
+        if (trial.n < 30) return;
+        if (trial.sum / trial.n > trial.was * 0.75) { cap = trial.cap; settled = true; } else if (cap < 1.2e6) settled = true;
+        trial = null; slow = 0; layout();
+        return;
+      }
+      if (!busy) return;
+      slow = gap > 24 ? slow + 1 : Math.max(0, slow - 0.5); usual = mix(usual, gap, 0.15);
+      if (slow > 24) { trial = { cap, was: usual, sum: 0, n: 0 }; cap = Math.min(cap, W * H * scale * scale) * 0.5; layout(); }
+    }
     const wake = () => { touched = performance.now(); if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
     const moving = () => pours.some((q) => q.p < 1) || (words.beer && words.poop && seen.words < 1) || (fontReady && seen.title < 1) || (pours.length && rise.v > 0.001) || line.some((p) => Math.abs(p.to - p.v) > 0.0006 || Math.abs(p.s) > 0.004);
     function paint() {
@@ -459,10 +473,10 @@ form { position: relative; flex: 1; display: flex; flex-direction: column; }
       foamLine(now); shirt(u, paths, now); pool(now);
     }
     function frame(ts) {
-      raf = 0;
+      raf = -1;   // busy drawing: a wake() from in here must not start a second loop
       const gap = last ? ts - last : 16, dt = Math.min(0.05, gap / 1000), busy = moving();
       if (!busy && !calm.matches && last && gap < 30 && ts - touched > 9000) { raf = requestAnimationFrame(frame); return; }   // left alone for a while, half speed is plenty for bubbles
-      if (last && busy) { slow = gap > 24 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 24 && cap > 1e6) { cap *= 0.55; slow = 0; layout(); } }   // an older phone gets a lighter canvas
+      if (last && !calm.matches) pace(gap, busy);
       last = ts;
       if (calm.matches) for (const p of [...line, rise, lean, slosh, slosh2]) { p.v = p.to; p.s = 0; }
       else {
@@ -482,7 +496,7 @@ form { position: relative; flex: 1; display: flex; flex-direction: column; }
         ghost.a -= dt / 0.24;
         if (ghost.a > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = ghost.a; ctx.drawImage(ghost.c, 0, 0); ctx.globalAlpha = 1; } else ghost = null;
       }
-      if (!calm.matches || ghost || moving()) raf = requestAnimationFrame(frame);
+      raf = !calm.matches || ghost || moving() ? requestAnimationFrame(frame) : 0;
     }
     const still = () => { if (calm.matches && canvas.width && !ghost) { const c = sheet(canvas.width, canvas.height); c.getContext("2d").drawImage(canvas, 0, 0); ghost = { c, a: 1 }; } };
 
