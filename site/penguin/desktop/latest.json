@@ -1,9 +1,9 @@
 {
- "cp": 56,
- "file": "cp56.bin",
- "sha256": "266343af34f07a7dd910a6d97bd5c15fe4752eea887f145671361d7c6075b28b",
- "sig": "+OnyzbPRYi9qEzoLikmCCW2pfiuvOhhs+0A/mOdgoScOZvg5i+kwI7Sqn7/yKcy3V3S58FHqgfgoHqbtLgKTCQ==",
+ "cp": 57,
+ "file": "cp57.bin",
+ "sha256": "6ff5543e545c5978b644e6c9a71581375c8d81259e86867146ce05f40241ed69",
+ "sig": "3DX3lveKxO1rGAcFP7M4whVZ3JgXvALfnLX1mShI6VHrLtTujERWuxRyYSgB+zIdtAZNTUoZhVHxzFmBBtk8Dg==",
  "electron": "44.10.1",
- "note": "Your penguins think now: they remember things, worry a little ahead and mind when the music stops. Also new: presents, a tidier WaddlePod, a smoother jukebox and lots of little fixes.",
- "at": "2026-12-23T13:15:27.559Z"
+ "note": "New: penguin races where you pick who wins, and a penguin drop. Hold a fish over your runner for a snack. From level 20 they wear a few things at once. The King Slime splits. The game starts faster and they think out loud less. A penguin may ask how you like it.",
+ "at": "2027-01-01T14:22:42.761Z"
 }
