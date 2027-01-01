@@ -513,7 +513,6 @@
   const day10 = (v) => str(v).slice(0, 10);
   const dayText = (d) => { const t = Date.parse(`${day10(d)}T12:00:00`); return t ? new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') : ''; };
   const weekdayOf = (d) => { const t = Date.parse(`${day10(d)}T12:00:00`); return t ? new Date(t).toLocaleDateString(undefined, { weekday: 'short' }) : ''; };
-  const isToday = (v) => { const t = ms(v); return !!t && new Date(t).toLocaleDateString('en-CA') === new Date().toLocaleDateString('en-CA'); };
   const hm = (v) => { const t = ms(v); return t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '') : ''; };
   const repoOf = (p) => str(p.repo).split('/').pop() || str(p.id).split('~')[0];
 
@@ -601,7 +600,10 @@
     return rows;
   }
   // Done today: what he answered here, what the vault closed today, and the Done tab's cards, newest first.
+  const bostonDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
   function doneRows() {
+    const today = bostonDay.format(Date.now());
+    const isToday = (v) => { const t = ms(v); return !!t && bostonDay.format(t) === today; };
     const A = hub.asks || {}; const rows = new Map();
     const put = (id, title, why, at, sent) => { if (!title || !isToday(at)) return; const prev = rows.get(id); if (!prev || ms(at) > ms(prev.at)) rows.set(id, { id, title, why, at, sent }); };
     for (const c of arr(A.closed)) put(str(c.id), str(c.title) || titleById.get(str(c.id)) || '', str(c.why), c.at, false);
