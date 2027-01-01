@@ -28,7 +28,7 @@ test('the bar holds four tabs, each in the same shape, and every view sits under
   }
   // Every page keeps its view, and every view is reachable: a bar tab, or a button in the little bar under it. Nothing is a dead tab.
   const views = [...HTML.matchAll(/\bid="view-([a-z]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(views, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'queue', 'social', 'stream']);
+  assert.deepEqual(views, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'queue', 'radio', 'social', 'stream']);
   const subs = [...HTML.matchAll(/class="sub-tab"[^>]*data-view="([a-z]+)"/g)].map((m) => m[1]);
   const reach = new Set([...tabs.map((t) => t.id), ...subs]);
   for (const v of views) assert.ok(reach.has(v), `view ${v} has no way in`);
@@ -38,7 +38,7 @@ test('the app opens every old name: #tab-done, #tab-conductor, #tab-poster, #tab
   const m = /const TABS = \[([^\]]+)\]/.exec(APP);
   assert.ok(m, 'app.js lists the views');
   const names = [...m[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]).sort();
-  assert.deepEqual(names, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'queue', 'social', 'stream']);
+  assert.deepEqual(names, ['conductor', 'done', 'feed', 'home', 'hub', 'poster', 'projects', 'queue', 'radio', 'social', 'stream']);
   assert.match(APP, /const hashTab = \(\) => \{ const m = \/\^#tab-\(\[a-z\]\+\)\$\/\.exec\(location\.hash\); return m && TABS\.includes\(m\[1\]\)/, 'a link can still name any of them');
   assert.match(APP, /window\.MuseNav = /, 'the pages open each other through MuseNav, not through a tab button');
 });

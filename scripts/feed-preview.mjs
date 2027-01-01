@@ -17,8 +17,12 @@
 // something starts or finishes every few checks. Its other states: ?queue=stuck (a claim with nothing behind it, a file no
 // runner took, a computer that stopped taking jobs), ?queue=quiet (nothing running), ?queue=down (the route fails),
 // ?queue=none (no queue to show), and ?queue=main to go back.
+// The Radio (Hub › Radio, or /feed/#tab-radio) is a made-up station whose asks are done about 8 seconds after they are
+// sent. Its other states: ?radio=busy, ?radio=old, ?radio=down. RADIO_JSON=<path to a radio.json> starts it from that
+// list instead (its songs on air and off air, no asks), for a GIF against the radio's own list; the file is only read.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseBoard } from '../feed-api/projects.js';
@@ -27,6 +31,7 @@ import { posterOf } from '../feed-api/poster.js';
 import { createHash } from 'node:crypto';
 import { liveQueue, learn } from '../feed-api/queue.js';
 import { queueOf } from '../feed-api/index.js';
+import { fromSnapshot } from '../feed-api/radio-panel.js';
 
 const ROOT = fileURLToPath(new URL('../site/', import.meta.url));
 const PORT = Number(process.env.PORT) || 8788;
@@ -662,8 +667,65 @@ async function api(req, res, path, url) {
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag }); return res.end(); }
     return json(res, 200, out, { etag });
   }
+  // 📻 Radio: made-up songs and asks that move by themselves (an ask is done about 8 seconds after it is sent; a
+  // YouTube or Spotify link lands on Wanted instead). ?radio=old shows the note's old copy, ?radio=down a failed read.
+  if (path === 'radio' || path.startsWith('radio/')) return radioPreview(req, res, path);
   if (req.method === 'POST' && path === 'prefs') return json(res, 200, { ok: true });
   if (req.method === 'POST' && path === 'auth/out') return json(res, 200, { ok: true });
+  return json(res, 404, { error: 'not_found' });
+}
+
+// ---------- 📻 the Radio's made-up station ----------
+const RADIO = {
+  on: [['a1b2c3d4', 'Sample Sunrise', '2:10', 'mine'], ['b2c3d4e5', 'Pocket Synth', '1:52', 'mine'], ['c3d4e5f6', 'Tiny Band - Lemon Shop', '3:04', 'dropped'], ['d4e5f6a7', 'Cloud Bossa', '2:41', 'suno'],
+    ['e5f6a7b8', 'Made Up Trio - Rainy Arcade', '4:12', 'dropped'], ['f6a7b8c9', 'Night Market Loop', '1:33', 'mine'], ['a7b8c9d0', 'Pretend Composer - Boss Theme 2', '2:58', 'other'], ['b8c9d0e1', 'Snow Tiles', '1:47', 'mine']]
+    .map(([id, title, length, made]) => ({ id, title, length, made })),
+  off: [['c9d0e1f2', 'Old Demo', '1:01', 'mine', 'mine'], ['d0e1f2a3', 'Somebody Else - Loud Song', '3:30', 'other', 'removed'], ['e1f2a3b4', 'Sample Artist - Benched Tune', '2:20', 'other', 'benched']]
+    .map(([id, title, length, made, why]) => ({ id, title, length, made, why })),
+  requests: [{ id: '20261230-201500-aa11bb', at: min(45), kind: 'add', state: 'wanted', link: 'https://youtu.be/sample', source: 'YouTube', title: 'Sample Artist - A Song From YouTube', note: 'YouTube links aren’t ripped. Add the mp3 and it goes on air.', updated: min(44) }],
+};
+if (process.env.RADIO_JSON) { // a real list (the radio PC's radio.json), read once; its songs pass the route's own allowlist
+  const real = JSON.parse(readFileSync(process.env.RADIO_JSON, 'utf8'));
+  RADIO.on = (Array.isArray(real.on_air) ? real.on_air : []).map(({ id, title, length, made }) => ({ id, title, length, made }));
+  RADIO.off = (Array.isArray(real.off_air) ? real.off_air : []).map(({ id, title, length, made, why }) => ({ id, title, length, made, why }));
+  RADIO.requests = [];
+}
+let radioNow = ''; // the page's ?radio= (busy, old, down), kept from its last load like ?queue=
+const radioId = () => { const d = new Date(); return `${d.toISOString().slice(0, 10).replace(/-/g, '')}-${d.toISOString().slice(11, 19).replace(/:/g, '')}-${Math.random().toString(16).slice(2, 8)}`; };
+function radioTick() {
+  for (const q of RADIO.requests) {
+    if (!['queued', 'working'].includes(q.state) || Date.now() - Date.parse(q.at) < 8000) continue;
+    q.updated = iso(Date.now());
+    if (q.kind === 'remove') { const i = RADIO.on.findIndex((s) => s.id === q.song); if (i >= 0) RADIO.off.unshift({ ...RADIO.on.splice(i, 1)[0], why: 'removed' }); Object.assign(q, { state: 'done', note: 'Off air. It’s on the bench: bring it back any time.' }); }
+    else if (q.kind === 'restore') { const i = RADIO.off.findIndex((s) => s.id === q.song); if (i >= 0) { const { why, ...s } = RADIO.off.splice(i, 1)[0]; RADIO.on.push(s); } Object.assign(q, { state: 'done', note: 'Back on air from the next song change.' }); }
+    else if (q.link && /youtu|spotify/.test(q.link)) Object.assign(q, { state: 'wanted', title: q.title || 'A song from that link', note: `${q.source} links aren’t ripped. Add the mp3 and it goes on air.` });
+    else { RADIO.on.push({ id: Math.random().toString(16).slice(2, 10).padEnd(8, '0'), title: q.title || 'New song', length: '2:30', made: q.file && q.file.mine ? 'mine' : 'dropped' }); Object.assign(q, { state: 'done', note: 'On air from the next song change.' }); if (q.file && q.file.wants) { const w = RADIO.requests.find((x) => x.id === q.file.wants); if (w) Object.assign(w, { state: 'done', note: 'You added the mp3.' }); } }
+  }
+}
+async function radioPreview(req, res, path) {
+  const mode = radioNow;
+  await new Promise((done) => { setTimeout(done, 300); });
+  if (mode === 'down') return json(res, 502, { error: 'github' });
+  radioTick();
+  if (req.method === 'GET' && path === 'radio') {
+    const extra = mode === 'busy' ? [{ id: radioId(), at: iso(Date.now()), kind: 'remove', state: 'queued', song: 'b8c9d0e1', title: 'Snow Tiles', note: '', updated: '' }, { id: '20261230-203000-cc22dd', at: min(3), kind: 'add', state: 'working', title: 'Tiny Band - New One', file: { size: 5e6, parts: 2, mine: false }, note: 'In the songs folder; on air from the next song change.', updated: min(1) }, { id: '20261230-202000-dd33ee', at: min(12), kind: 'add', state: 'failed', title: 'voice memo', file: { size: 9e5, parts: 1, mine: false }, note: 'muse-pro couldn’t read that file as music. Try another copy.', updated: min(11) }] : [];
+    const out = { radio: { live: mode !== 'old', as_of: mode === 'old' ? iso(Date.now() - 7 * 864e5) : min(1), count: RADIO.on.length, ...(({ on, off }) => ({ on, off }))(fromSnapshot({ on_air: RADIO.on, off_air: RADIO.off })), requests: [...extra, ...RADIO.requests].sort((a, b) => b.id.localeCompare(a.id)), limits: { part: 4 * 1024 * 1024, file: 30 * 1024 * 1024 } } };
+    const etag = tag([createHash('sha1').update(JSON.stringify(out)).digest('hex')]);
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag }); return res.end(); }
+    return json(res, 200, out, { etag });
+  }
+  const b = await bodyOf(req);
+  if (path === 'radio/add') {
+    if (b.link) { const q = { id: radioId(), at: iso(Date.now()), kind: 'add', state: 'queued', link: String(b.link).trim(), source: /youtu/.test(b.link) ? 'YouTube' : /spotify/.test(b.link) ? 'Spotify' : 'an mp3 link', title: '', note: '', updated: '' }; RADIO.requests.push(q); return json(res, 200, { request: q }); }
+    if (b.file) { const q = { id: radioId(), at: iso(Date.now()), kind: 'add', state: 'uploading', title: String(b.file.name || 'song').replace(/\.mp3$/i, ''), file: { size: b.file.size, parts: b.file.parts, mine: b.file.mine === true, ...(b.file.wants ? { wants: b.file.wants } : {}) }, note: '', updated: '' }; RADIO.requests.push(q); return json(res, 200, { request: q }); }
+    return json(res, 400, { error: 'empty' });
+  }
+  if (path === 'radio/part') { const q = RADIO.requests.find((x) => x.id === b.id); if (!q) return json(res, 404, { error: 'not_found' }); if (b.n >= q.file.parts) Object.assign(q, { state: 'queued', at: iso(Date.now()) }); return json(res, 200, { ok: true, n: b.n, ...(b.n >= q.file.parts ? { request: q } : {}) }); }
+  if (path === 'radio/remove' || path === 'radio/restore') {
+    const kind = path.slice(6); const song = (kind === 'remove' ? RADIO.on : RADIO.off).find((s) => s.id === b.song);
+    if (!song) return json(res, 404, { error: kind === 'remove' ? 'not_on_air' : 'not_off_air' });
+    const q = { id: radioId(), at: iso(Date.now()), kind, state: 'queued', song: song.id, title: song.title, note: '', updated: '' }; RADIO.requests.push(q); return json(res, 200, { request: q });
+  }
   return json(res, 404, { error: 'not_found' });
 }
 
@@ -673,6 +735,7 @@ const server = createServer(async (req, res) => {
   let path = decodeURIComponent(url.pathname);
   if (path.endsWith('/')) path += 'index.html';
   if (/^\/feed\/(index\.html)?$/.test(url.pathname) && url.searchParams.has('queue')) queueNow = /^\w+$/.test(url.searchParams.get('queue')) && url.searchParams.get('queue') !== 'main' ? url.searchParams.get('queue') : '';
+  if (/^\/feed\/(index\.html)?$/.test(url.pathname) && url.searchParams.has('radio')) radioNow = /^\w+$/.test(url.searchParams.get('radio')) && url.searchParams.get('radio') !== 'main' ? url.searchParams.get('radio') : '';
   if (/^\/feed\/(index\.html)?$/.test(url.pathname) && url.searchParams.has('hub')) hubNow = /^\w+$/.test(url.searchParams.get('hub')) && url.searchParams.get('hub') !== 'main' ? url.searchParams.get('hub') : ''; // (?hub=main goes back to the full sample)
   const file = normalize(join(ROOT, path));
   if (!file.startsWith(normalize(ROOT))) { res.writeHead(403); return res.end(); }

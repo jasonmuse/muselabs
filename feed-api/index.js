@@ -36,6 +36,7 @@ import { makeConductorRoutes } from './conductor.js';
 import { makeHomeRoutes } from './home.js';
 import { makePosterRoutes } from './poster.js';
 import { makeQueueRoutes } from './queue.js';
+import { makeRadioRoutes } from './radio-panel.js';
 
 export const CONFIG = {
   owner: 'jasonmuse',
@@ -127,6 +128,9 @@ Object.assign(ROUTES, makePosterRoutes({ HttpError, needUser, apiBase, ghHeaders
 // 🧵 Queue (queue.js): Muse Runner's queue, read from Jobs/ itself at request time (what is running where, what
 // is next, what just finished), over the vault's snapshot (Notes/Muse Feed/queue.json). Read-only.
 Object.assign(ROUTES, makeQueueRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch, queueOf }));
+// 📻 Radio (radio-panel.js): Muse Radio's songs, and his asks to add one (a link or an mp3), take one off air or bring
+// one back. It writes only request files (and an mp3's pieces) next to the feed; muse-pro does them.
+Object.assign(ROUTES, makeRadioRoutes({ HttpError, needUser, apiBase, ghHeaders, vaultTrouble, digest, place, branch: CONFIG.branch, getFile, putFile, readBody }));
 
 // Keys pasted through a terminal can carry a stray newline or space; never let that break a header.
 function tidyEnv(env) {
