@@ -30,5 +30,7 @@
 /assets/links.js       200
 /radio/               200               Muse Radio's page (the live stream, clips, sponsor and song asks)
 /radio/songs/         200               Muse Radio's song list (the stream's description links it)
+/side/                200               BEER or POOP: the two word shirts on one screen, one button to Fourthwall's checkout
+/side/share.jpg       200               the picture shown when /side/ is shared
 /feed/                200               Muse Feed, Moo's private feed (its sign-in page; not in the sitemap)
 /feed/api/ping        200               Muse Feed's API is deployed (says only whether its keys are set)
