@@ -11,6 +11,15 @@
   // Only plain https links and this site's own paths are ever linked.
   const safe = (url) => typeof url === "string" && (/^https:\/\//.test(url) || (url.startsWith("/") && !url.startsWith("//")));
 
+  // A card with "track" says which of the two pages sent the visitor, so /side/ can pass it on to checkout.
+  const page = location.pathname.startsWith("/shop") ? "muselabs-shop" : "muselabs-links";
+  const tracked = (item) => {
+    if (!item.track || external(item.url)) return item.url;
+    const url = new URL(item.url, location.origin);
+    url.searchParams.set("utm_source", page);
+    return url.pathname + url.search + url.hash;
+  };
+
   const thumb = (item) => {
     const box = el("span", "thumb");
     if (item.icon) {
@@ -64,7 +73,7 @@
   const shopCards = (shop, email) => shop.map((item) => {
     const live = item.status === "live" && safe(item.url);
     const card = el(live ? "a" : "div", "card shop" + (item.cover ? " has-cover" : ""));
-    if (live) { card.href = item.url; if (external(item.url)) card.rel = "noopener"; }
+    if (live) { card.href = tracked(item); if (external(item.url)) card.rel = "noopener"; }
     if (item.cover && safe(item.cover)) {
       const box = el("span", "cover");
       const img = el("img", item.pixel ? "pixel" : "");
@@ -74,7 +83,7 @@
     }
     card.append(el("span", "emoji", item.emoji), el("h3", "", item.title), el("p", "", item.blurb));
     const foot = el("div", "foot");
-    foot.append(el("span", live ? "chip" : "chip dim", live ? "Get it" + (item.store ? " on " + item.store : "") : "Coming soon"));
+    foot.append(el("span", live ? "chip" : "chip dim", live ? item.cta || "Get it" + (item.store ? " on " + item.store : "") : "Coming soon"));
     if (item.price) foot.append(el("span", "price", item.price));
     if (!live) foot.append(notifyLink(email, item.title, item.notify || "Tell me when it's here"));
     card.append(foot);
